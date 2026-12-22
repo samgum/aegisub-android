@@ -21,6 +21,8 @@ data class PlaybackState(
     val isDummyVideo: Boolean = false,
     val dummyCheckerboard: Boolean = true,
     val dummyColorArgb: Int = 0xFF181E29.toInt(),
+    /** 播放器错误（文件失效、授权被撤销、编码不支持）；null 表示正常。 */
+    val errorMessage: String? = null,
 )
 
 /**

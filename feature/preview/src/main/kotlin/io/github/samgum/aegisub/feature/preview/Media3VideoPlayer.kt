@@ -1,5 +1,6 @@
 package io.github.samgum.aegisub.feature.preview
 
+import androidx.media3.common.PlaybackException
 import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.C
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import javax.inject.Inject
 
 /**
@@ -102,6 +104,22 @@ class Media3VideoPlayer @Inject constructor(
                 )
                 inspectVideoFormat()
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (_state.value.isDummyVideo) return
+                // SAF 授权被撤销 / 文件被删除 / 编码不支持：不能停留在"有媒体但黑屏"的状态
+                stopPolling()
+                _state.value = _state.value.copy(
+                    isReady = false,
+                    isPlaying = false,
+                    durationMs = 0L,
+                    positionMs = 0L,
+                    videoWidth = 0,
+                    videoHeight = 0,
+                    colorInfoLabel = "",
+                    errorMessage = error.message ?: error.errorCodeName,
+                )
+            }
         })
     }
 
@@ -153,8 +171,14 @@ class Media3VideoPlayer @Inject constructor(
         _state.value = _state.value.copy(
             isDummyVideo = false,
             isPlaying = false,
+            isReady = false,
+            durationMs = 0L,
+            positionMs = 0L,
+            videoWidth = 0,
+            videoHeight = 0,
             isHdr = false,
             colorInfoLabel = "",
+            errorMessage = null,
         )
         exoPlayer.setMediaItem(MediaItem.fromUri(uri))
         exoPlayer.prepare()
@@ -290,13 +314,18 @@ class Media3VideoPlayer @Inject constructor(
         _state.value = _state.value.copy(isPlaying = true)
         dummyClockJob = scope.launch {
             var lastRealtime = SystemClock.elapsedRealtime()
+            // 以 Double 累计播放位置：每 25ms 截断一次 toLong() 会让 0.25x 慢放累积掉约 4% 的时间
+            var positionExact = _state.value.positionMs.toDouble()
             while (isActive) {
                 delay(POLL_INTERVAL_MS)
                 val now = SystemClock.elapsedRealtime()
-                val elapsed = ((now - lastRealtime) * _state.value.speed).toLong()
+                val elapsed = (now - lastRealtime) * _state.value.speed
                 lastRealtime = now
                 val cur = _state.value
-                val nextPos = cur.positionMs + elapsed
+                // 外部 seekTo 改变了位置时以新位置为准
+                if (abs(positionExact - cur.positionMs) > 1.0) positionExact = cur.positionMs.toDouble()
+                positionExact += elapsed
+                val nextPos = positionExact.toLong()
                 val limit = stopAtPositionMs
                 if (limit != null && nextPos >= limit) {
                     stopAtPositionMs = null

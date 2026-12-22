@@ -32,6 +32,8 @@ interface ProjectRepository {
     suspend fun touchLastOpened(id: Long, now: Long)
     suspend fun getMediaUri(id: Long): String?
     suspend fun setMediaUri(id: Long, mediaUri: String)
+    /** 关闭视频/音频后清除持久化的媒体引用。 */
+    suspend fun clearMediaUri(id: Long) {}
 }
 
 class RoomProjectRepository(
@@ -59,15 +61,14 @@ class RoomProjectRepository(
     }
 
     override suspend fun updateContent(id: Long, content: String, now: Long) {
-        val entity = dao.getById(id) ?: return
-        dao.update(entity.copy(content = content, updatedAt = now))
+        // 只更新内容列，避免整行回写把并发的重命名/媒体变更覆盖掉
+        dao.updateContent(id, content, now)
     }
 
     override suspend fun rename(id: Long, newName: String, now: Long) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
-        val entity = dao.getById(id) ?: return
-        dao.update(entity.copy(name = trimmed, updatedAt = now))
+        dao.updateName(id, trimmed, now)
     }
 
     override suspend fun delete(id: Long) = dao.deleteById(id)
@@ -80,6 +81,11 @@ class RoomProjectRepository(
         dao.updateMediaUri(id, mediaUri)
     }
 
+    override suspend fun clearMediaUri(id: Long) {
+        dao.updateMediaUri(id, null)
+    }
+
     private fun ProjectEntity.toModel() =
         Project(id = id, name = name, format = format, updatedAt = updatedAt, lastOpenedAt = lastOpenedAt, mediaUri = mediaUri)
 }
+

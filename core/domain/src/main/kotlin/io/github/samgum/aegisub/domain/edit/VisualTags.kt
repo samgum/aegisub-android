@@ -1,6 +1,7 @@
 package io.github.samgum.aegisub.domain.edit
 
 import io.github.samgum.aegisub.domain.model.AssColor
+import io.github.samgum.aegisub.domain.model.AssStyle
 import kotlin.math.roundToInt
 
 /**
@@ -27,7 +28,10 @@ object VisualTags {
     private val FRY_ARG_RE = Regex("""\\fry-?\d+(?:\.\d+)?""")
     private val FSCX_ARG_RE = Regex("""\\fscx\d+(?:\.\d+)?""")
     private val FSCY_ARG_RE = Regex("""\\fscy\d+(?:\.\d+)?""")
-    private val AN_ARG_RE = Regex("""\\an[1-9]""")
+    private val AN_ARG_RE = Regex("""\\an([1-9])""")
+    private val LEGACY_A_RE = Regex("""\\a(\d{1,2})(?![0-9(])""")
+    private val WRAP_RE = Regex("""\\q([0-3])""")
+    private val PBO_RE = Regex("""\\pbo(-?\d+)""")
     private val MOVE_ARG_RE = Regex("""\\move\([^)]*\)""")
     private val FAD_ARG_RE = Regex("""\\fad\([^)]*\)""")
     private val FADE7_ARG_RE = Regex("""\\fade\([^)]*\)""")
@@ -157,7 +161,16 @@ object VisualTags {
     // ---------------- \an 对齐 ----------------
 
     fun getAlignment(text: String): Int? =
-        AN_ARG_RE.find(text)?.value?.lastOrNull()?.digitToIntOrNull()
+        AN_ARG_RE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: run {
+            // SSA 旧式 \a<1-11>（ASS 中仍被 VSFilter/libass 接受），转换为 \an 编号
+            LEGACY_A_RE.find(text)?.groupValues?.get(1)?.toIntOrNull()?.let { AssStyle.ssaToAss(it) }
+        }
+
+    /** 行内 `\q0..3` 换行模式（取最后一次出现）；无则 null（由脚本 WrapStyle 决定）。 */
+    fun getWrapStyle(text: String): Int? = WRAP_RE.findAll(text).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+
+    /** 行内 `\pbo<offset>` 绘图基线偏移。 */
+    fun getPbo(text: String): Int = PBO_RE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     fun setAlignment(text: String, an: Int): String {
         if (an !in 1..9) return text

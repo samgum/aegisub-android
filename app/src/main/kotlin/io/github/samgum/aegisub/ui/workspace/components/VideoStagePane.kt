@@ -125,6 +125,8 @@ fun VideoStagePane(
     onCopyTextToClipboard: (String) -> Unit = {},
     showTypesettingStrip: Boolean = true,
     compactControls: Boolean = false,
+    /** 按字体名解析 [Fonts] 内嵌字体；返回 null 时回退系统字体。 */
+    fontResolver: (String) -> FontFamily? = { null },
     modifier: Modifier = Modifier,
 ) {
     val playResX = script.getScriptInfo("PlayResX")?.toIntOrNull()?.takeIf { it > 0 } ?: 1920
@@ -287,6 +289,17 @@ fun VideoStagePane(
                 ) {
                     if (hasMedia) {
                         PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+                        playback.errorMessage?.let { msg ->
+                            Text(
+                                text = "无法播放该媒体：$msg\n请在“视频”菜单中重新打开或关闭媒体。",
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .background(Color(0xCC000000), MaterialTheme.shapes.small)
+                                    .padding(12.dp),
+                            )
+                        }
                     } else {
                         DummyVideoBackdrop(
                             checkerboard = playback.dummyCheckerboard,
@@ -297,6 +310,10 @@ fun VideoStagePane(
                     SubtitleOverlay(
                         renderInfos = renderInfos,
                         modifier = Modifier.fillMaxSize(),
+                        // 外层 Box 已按视频宽高比定尺寸：字幕直接映射到整个容器
+                        videoAspectRatio = null,
+                        scriptWrapStyle = script.getScriptInfo("WrapStyle")?.toIntOrNull()?.coerceIn(0, 3) ?: 0,
+                        fontResolver = fontResolver,
                     )
 
                     if (showSafeArea) {
@@ -687,3 +704,4 @@ internal object SubTimeFmt {
         return "%d:%02d:%02d.%02d".format(h, m, s, cs)
     }
 }
+

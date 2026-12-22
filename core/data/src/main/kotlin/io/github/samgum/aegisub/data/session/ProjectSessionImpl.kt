@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +61,11 @@ internal class ProjectSessionImpl(
     private val _canRedo = MutableStateFlow(false)
     override val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
+    /** 自上次回写以来是否有改动；[flush] 据此决定是否需要立即保存。 */
+    @Volatile
+    private var dirty = false
+    private var closed = false
+
     init {
         // 防抖回写：script 变化后（跳过加载首版本）回写 Room
         scope.launch {
@@ -69,9 +75,31 @@ internal class ProjectSessionImpl(
                 .drop(1)
                 .debounce(AUTOSAVE_DEBOUNCE_MS)
                 .collect { script ->
-                    repo.updateContent(projectId, AssFormat.write(script), System.currentTimeMillis())
+                    save(script)
                 }
         }
+    }
+
+    private suspend fun save(script: AssScript) {
+        if (closed) return
+        runCatching { repo.updateContent(projectId, AssFormat.write(script), System.currentTimeMillis()) }
+            .onSuccess { dirty = false }
+    }
+
+    /** 立即回写未保存的改动（在离开页面 / 进程即将被回收时调用，避免丢掉防抖窗口内的编辑）。 */
+    override fun flush() {
+        val s = stack ?: return
+        if (!dirty) return
+        val snapshot = s.current
+        scope.launch { save(snapshot) }
+    }
+
+    /** 关闭会话：取消自动保存并释放撤销栈。 */
+    override fun close() {
+        if (closed) return
+        closed = true
+        scope.cancel()
+        stack = null
     }
 
     /** 触发异步加载。由 [ProjectSessionManager.open] 调用；幂等（重复调用仅加载一次）。 */
@@ -136,6 +164,7 @@ internal class ProjectSessionImpl(
             val withIds = parsed.withEvents(parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong()) })
             // 作为新撤销点提交（复用 commit 路径，触发防抖回写）
             s.commit(withIds, "restore")
+            dirty = true
             _script.value = s.current
             syncFlags()
         } catch (e: Exception) {
@@ -145,7 +174,9 @@ internal class ProjectSessionImpl(
 
     private fun commit(newScript: AssScript) {
         val s = stack ?: return
-        s.commit(newScript, "edit")
+        val depth = s.commit(newScript, "edit")
+        if (depth < 0) return
+        dirty = true
         _script.value = s.current
         syncFlags()
     }

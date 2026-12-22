@@ -55,6 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -113,6 +116,8 @@ fun WorkspaceScreen(
     val keyframesMs by viewModel.keyframesMs.collectAsStateWithLifecycle()
     val timecodesMs by viewModel.timecodesMs.collectAsStateWithLifecycle()
     val activeSubtitles by viewModel.activeSubtitles.collectAsStateWithLifecycle()
+val embeddedFonts by viewModel.embeddedFonts.collectAsStateWithLifecycle()
+val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[name.lowercase()] } }
     val visualToolMode by viewModel.visualToolMode.collectAsStateWithLifecycle()
     val displayPreset by viewModel.displayPreset.collectAsStateWithLifecycle()
     val snapshots by viewModel.snapshots.collectAsStateWithLifecycle()
@@ -286,12 +291,23 @@ fun WorkspaceScreen(
                 }
             }
 
+            // 硬件键盘事件只会派发给"拥有焦点的节点"或其祖先；没有任何子控件获得焦点时（例如平板/DeX 刚打开工程），
+            // 事件不会到达 Scaffold。因此让工作台本身可获焦并在进入/失去文本框焦点时拿回焦点，
+            // 保证 Ctrl+Z / G / Space 等热键在任何时候都能触发。
+            val workspaceFocusRequester = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { workspaceFocusRequester.requestFocus() } }
+            LaunchedEffect(isTextInputFocused) {
+                if (!isTextInputFocused) runCatching { workspaceFocusRequester.requestFocus() }
+            }
+
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .focusRequester(workspaceFocusRequester)
+                    .focusable()
                     .onPreviewKeyEvent { keyEv ->
                         if (keyEv.type != KeyEventType.KeyDown || activeDialog != null) return@onPreviewKeyEvent false
 
@@ -449,6 +465,7 @@ fun WorkspaceScreen(
                         },
                         showTypesettingStrip = showStrip,
                         compactControls = compact,
+                        fontResolver = fontResolver,
                         modifier = mod,
                     )
                 }

@@ -97,7 +97,15 @@ private class FakeProjectDao : ProjectDao {
         store[id]?.let { store[id] = it.copy(lastOpenedAt = ts) }
     }
 
-    override suspend fun updateMediaUri(id: Long, uri: String) {
+    override suspend fun updateContent(id: Long, content: String, updatedAt: Long) {
+        store[id]?.let { store[id] = it.copy(content = content, updatedAt = updatedAt) }
+    }
+
+    override suspend fun updateName(id: Long, name: String, updatedAt: Long) {
+        store[id]?.let { store[id] = it.copy(name = name, updatedAt = updatedAt) }
+    }
+
+    override suspend fun updateMediaUri(id: Long, uri: String?) {
         store[id]?.let { store[id] = it.copy(mediaUri = uri) }
     }
 }

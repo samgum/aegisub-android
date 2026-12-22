@@ -279,10 +279,39 @@ private suspend fun readSubtitleFile(context: Context, uri: Uri): Pair<String, S
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             ?: (uri.lastPathSegment ?: context.getString(R.string.home_subtitle_fallback))
         val content = context.contentResolver.openInputStream(uri)?.use { stream ->
-            stream.bufferedReader().readText()
+            decodeSubtitleBytes(stream.readBytes())
         } ?: ""
         name to content
     }
+
+/**
+ * 按 BOM / 严格 UTF-8 / GB18030 / Big5 / Shift_JIS 顺序解码字幕文件。
+ * 国内常见的 GBK 字幕不是合法 UTF-8，直接按 UTF-8 读会变成乱码；GB18030 兼容 GBK 与 GB2312。
+ */
+internal fun decodeSubtitleBytes(bytes: ByteArray): String {
+    if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+        return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+    }
+    if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+        return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+    }
+    if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+        return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+    }
+    val strictUtf8 = runCatching {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString()
+    }.getOrNull()
+    if (strictUtf8 != null) return strictUtf8
+    for (charsetName in listOf("GB18030", "Big5", "Shift_JIS")) {
+        val decoded = runCatching { String(bytes, java.nio.charset.Charset.forName(charsetName)) }.getOrNull()
+        if (decoded != null) return decoded
+    }
+    return String(bytes, Charsets.UTF_8)
+}
 
 @Composable
 private fun ProjectCard(
@@ -297,6 +326,7 @@ private fun ProjectCard(
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     Box {
         Card(
@@ -374,8 +404,22 @@ private fun ProjectCard(
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                onClick = { menuExpanded = false; onDelete() },
+                onClick = { menuExpanded = false; confirmDelete = true },
             )
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除工程？") },
+            text = { Text("「${project.name}」及其全部历史快照与书签将被永久删除，此操作无法撤销。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
     }
 }

@@ -105,7 +105,8 @@ fun KaraokeTimeline(
                         .width(with(density) { handlePx.toDp() })
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.onSurface)
-                        .pointerInput(durs, widthPx, totalCs) {
+                        // 不能把 durs 作为 key：拖拽过程中它会变化，导致手势被取消、onDragEnd 永远不触发
+                        .pointerInput(widthPx, totalCs) {
                             detectDragGestures(
                                 onDragEnd = { onCommit(KaraokeSyllables.build(durs)) },
                             ) { change, dragAmount ->

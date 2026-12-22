@@ -1,9 +1,13 @@
 package io.github.samgum.aegisub.ui.workspace
 
+import android.content.Context
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.samgum.aegisub.data.ai.AiAnalysisService
 import io.github.samgum.aegisub.data.ai.PlatformChineseTransliterator
 import io.github.samgum.aegisub.data.repository.Bookmark
@@ -74,15 +78,20 @@ import io.github.samgum.aegisub.feature.preview.PlaybackState
 import io.github.samgum.aegisub.feature.preview.VideoPlayer
 import io.github.samgum.aegisub.feature.preview.audio.WaveformExtractor
 import io.github.samgum.aegisub.feature.preview.components.VisualToolMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -119,6 +128,7 @@ sealed interface WorkspaceUiState {
  * @author 伤感咩吖
  */
 @HiltViewModel
+@OptIn(FlowPreview::class)
 class WorkspaceViewModel @Inject constructor(
     manager: ProjectSessionManager,
     private val projectRepo: ProjectRepository,
@@ -128,6 +138,7 @@ class WorkspaceViewModel @Inject constructor(
     private val player: VideoPlayer,
     private val extractor: WaveformExtractor,
     val aiService: AiAnalysisService,
+    @ApplicationContext private val appContext: Context,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -189,7 +200,22 @@ class WorkspaceViewModel @Inject constructor(
                 }
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    }.debounce(OVERFLOW_DEBOUNCE_MS)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** 事件 id 集合只在脚本变化时重建，避免 25ms 播放 tick 每次对全部事件做 O(n) 映射。 */
+    private val eventIdSet: StateFlow<Set<Long>> = session.script
+        .map { script -> script?.events?.mapTo(HashSet(script.events.size)) { it.id } ?: emptySet() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** 脚本 [Fonts] 附件解包后的字体：键为小写字体族名（文件名去掉 SSA "_0" 标记与扩展名）。 */
+    private val _embeddedFonts = MutableStateFlow<Map<String, FontFamily>>(emptyMap())
+    val embeddedFonts: StateFlow<Map<String, FontFamily>> = _embeddedFonts.asStateFlow()
+    private var embeddedFontsKey: String? = null
+
+    /** 音频提取任务：重新挂载/关闭媒体时取消，避免旧结果覆盖新结果。 */
+    private var extractionJobs: List<Job> = emptyList()
+    private var extractionGeneration = 0
 
     /** 实时叠加字幕列表（支持 \move / \fad / \t / \kf 逐帧动态求值）。 */
     val activeSubtitles: StateFlow<List<SubtitleRenderInfo>> = combine(session.script, player.state) { script, pb ->
@@ -221,13 +247,21 @@ class WorkspaceViewModel @Inject constructor(
         _activeEventId,
         _selectedIds,
         overflowMapFlow,
-    ) { bundle, pb, activeId, selected, overflows ->
+        eventIdSet,
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val bundle = values[0] as CoreScriptBundle
+        val pb = values[1] as PlaybackState
+        val activeId = values[2] as Long?
+        val selected = values[3] as Set<Long>
+        val overflows = values[4] as Map<Long, SubtitleOverflowDetector.OverflowResult>
+        val eventIds = values[5] as Set<Long>
         when {
             bundle.error != null -> WorkspaceUiState.Error(bundle.error)
             bundle.script == null -> WorkspaceUiState.Loading
             else -> {
                 val events = bundle.script.events
-                val resolvedActive = activeId?.takeIf { id -> events.any { it.id == id } }
+                val resolvedActive = activeId?.takeIf { id -> id in eventIds }
                     ?: events.firstOrNull()?.id
                 WorkspaceUiState.Ready(
                     projectName = bundle.name,
@@ -236,7 +270,7 @@ class WorkspaceViewModel @Inject constructor(
                     playback = pb,
                     activeEventId = resolvedActive,
                     currentVisibleEventId = ActiveSubtitleResolver.activeEvent(bundle.script, pb.positionMs)?.id,
-                    selectedIds = selected.intersect(events.map { it.id }.toSet()),
+                    selectedIds = selected.intersect(eventIds),
                     settings = bundle.settings,
                     overflowMap = overflows,
                 )
@@ -255,6 +289,37 @@ class WorkspaceViewModel @Inject constructor(
                 _hasMedia.value = true
                 extractAudioAndKeyframes(uri)
             }
+        }
+        // [Fonts] 内嵌字体：解包到缓存目录后交给预览渲染层，保证预览字体与压制结果一致
+        viewModelScope.launch {
+            session.script.collect { script -> loadEmbeddedFonts(script) }
+        }
+    }
+
+    private fun loadEmbeddedFonts(script: AssScript?) {
+        val fonts = script?.attachments.orEmpty().filter { it.group == AttachmentGroup.FONT }
+        val key = fonts.joinToString("|") { "${it.fileName}:${it.encodedData.length}" }
+        if (key == embeddedFontsKey) return
+        embeddedFontsKey = key
+        if (fonts.isEmpty()) {
+            _embeddedFonts.value = emptyMap()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = File(appContext.cacheDir, "embedded-fonts").apply { mkdirs() }
+            val map = HashMap<String, FontFamily>()
+            for (att in fonts) {
+                runCatching {
+                    val file = File(dir, "${att.fileName.hashCode()}-${att.displayFileName}")
+                    if (!file.exists() || file.length() == 0L) file.writeBytes(att.decodeBytes())
+                    // 先用系统字体引擎校验文件确实是可解析的字体，再交给 Compose
+                    android.graphics.Typeface.createFromFile(file)
+                    val family = att.displayFileName.substringBeforeLast('.')
+                    map[family.lowercase()] = FontFamily(Font(file))
+                }
+            }
+            // 同一脚本在解包期间被替换时丢弃本次结果
+            if (key == embeddedFontsKey) _embeddedFonts.value = map
         }
     }
 
@@ -308,10 +373,15 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     fun closeMedia() {
+        extractionJobs.forEach { it.cancel() }
+        extractionJobs = emptyList()
+        extractionGeneration++
         player.openDummyVideo()
         _hasMedia.value = false
         _waveform.value = null
         _spectrogram.value = null
+        _keyframesMs.value = emptyList()
+        viewModelScope.launch { projectRepo.clearMediaUri(projectId) }
     }
 
     fun openDummyVideo(
@@ -348,15 +418,24 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     private fun extractAudioAndKeyframes(uri: String) {
-        viewModelScope.launch {
-            val kfs = extractor.extractKeyframesMs(uri)
-            if (kfs.isNotEmpty()) _keyframesMs.value = kfs
-        }
-        viewModelScope.launch {
-            val analysis = extractor.extractFull(uri, bucketCount = 4096, frameCount = 512, bins = 64)
-            _waveform.value = analysis?.waveform
-            _spectrogram.value = analysis?.spectrogram
-        }
+        // 取消上一次的提取，并用代数令牌丢弃已启动但尚未完成的旧结果
+        extractionJobs.forEach { it.cancel() }
+        val generation = ++extractionGeneration
+        _waveform.value = null
+        _spectrogram.value = null
+        extractionJobs = listOf(
+            viewModelScope.launch {
+                val kfs = extractor.extractKeyframesMs(uri)
+                if (kfs.isNotEmpty() && generation == extractionGeneration) _keyframesMs.value = kfs
+            },
+            viewModelScope.launch {
+                val analysis = extractor.extractFull(uri, bucketCount = 4096, frameCount = 512, bins = 64)
+                if (generation == extractionGeneration) {
+                    _waveform.value = analysis?.waveform
+                    _spectrogram.value = analysis?.spectrogram
+                }
+            },
+        )
     }
 
     fun importKeyframesText(content: String) {
@@ -642,15 +721,24 @@ class WorkspaceViewModel @Inject constructor(
 
     fun deleteTargetLines() {
         val sel = _selectedIds.value
+        val events = session.script.value?.events.orEmpty()
         if (sel.isNotEmpty()) {
+            // 删除后把活动行移到被删行的下一行（否则上一行），避免网格跳回第 1 行
+            val firstIdx = events.indexOfFirst { it.id in sel }
+            val neighbour = events.drop(firstIdx + sel.size.coerceAtLeast(1)).firstOrNull { it.id !in sel }
+                ?: events.take(firstIdx.coerceAtLeast(0)).lastOrNull()
             session.editEvents { SelectionOps.deleteByIds(it, sel) }
             _selectedIds.value = emptySet()
+            neighbour?.let { _activeEventId.value = it.id }
         } else {
             val id = activeEvent()?.id ?: return
+            val idx = events.indexOfFirst { it.id == id }
+            val neighbour = events.getOrNull(idx + 1)?.takeIf { it.id != id } ?: events.getOrNull(idx - 1)
             session.editEvents { list ->
-                val idx = list.indexOfFirst { it.id == id }
-                if (idx >= 0) LineOps.delete(list, idx) else list
+                val i = list.indexOfFirst { it.id == id }
+                if (i >= 0) LineOps.delete(list, i) else list
             }
+            neighbour?.let { _activeEventId.value = it.id }
         }
     }
 
@@ -1201,7 +1289,15 @@ class WorkspaceViewModel @Inject constructor(
     fun redo() = session.redo()
 
     override fun onCleared() {
+        // 防抖自动保存可能还差几百毫秒：离开页面前把未保存的改动立刻写盘
+        session.flush()
+        extractionJobs.forEach { it.cancel() }
         player.release()
         super.onCleared()
     }
+
+    private companion object {
+        const val OVERFLOW_DEBOUNCE_MS = 300L
+    }
 }
+

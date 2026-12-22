@@ -38,6 +38,23 @@ data class StyledTextSpan(
 )
 
 /**
+ * `\p<scale>` 矢量绘图段：保存原始绘图指令与当前生效的颜色/描边，由渲染层解析为路径。
+ * 坐标单位 = 2^(1-scale) 个脚本像素（与 libass 一致），`pbo` 为基线偏移（正数向上移动）。
+ */
+data class DrawingSpec(
+    val commands: String,
+    val scale: Int,
+    val primaryColor: AssColor,
+    val outlineColor: AssColor,
+    val shadowColor: AssColor,
+    val outlineWidth: Double,
+    val shadowWidth: Double,
+    val scaleX: Double,
+    val scaleY: Double,
+    val pbo: Int,
+)
+
+/**
  * 渲染一条叠加字幕所需的完整信息：
  * 既保留旧字段（`text`/`style`/`margins`/`playResX`/`playResY`/`pos`）兼容既有测试，
  * 又提供按当前时间点 `positionMs` 实时求值后的动态位置（`\move`）、旋转（`\frz`/`\frx`/`\fry` + `\org`）、
@@ -70,6 +87,12 @@ data class SubtitleRenderInfo(
     val clipRect: VisualTags.ClipRect? = null,
     val vectorClip: VisualTags.VectorClip? = null,
     val spans: List<StyledTextSpan> = emptyList(),
+    /** `\p` 矢量绘图段（按出现顺序）。 */
+    val drawings: List<DrawingSpec> = emptyList(),
+    /** 行内 `\q` 换行模式；null 表示未指定（由脚本 WrapStyle 决定）。 */
+    val wrapStyle: Int? = null,
+    /** 行内是否含 `\t(...)` 动画（有动画的行不参与碰撞检测，与 libass 一致）。 */
+    val hasAnimation: Boolean = false,
 )
 
 /**
@@ -204,6 +227,24 @@ object ActiveSubtitleResolver {
         var pendingKaraokeDurMs: Long? = null
         var pendingKaraokeSweep = false
         var drawingMode = 0
+        var curPbo = 0
+        var curWrapStyle: Int? = VisualTags.getWrapStyle(event.text)
+        val drawings = mutableListOf<DrawingSpec>()
+        val drawingBuf = StringBuilder()
+        var drawingScale = 0
+
+        fun flushDrawing() {
+            if (drawingBuf.isNotEmpty()) {
+                drawings += DrawingSpec(
+                    commands = drawingBuf.toString().trim(),
+                    scale = drawingScale,
+                    primaryColor = curPrimary, outlineColor = curOutline, shadowColor = curShadow,
+                    outlineWidth = curBord, shadowWidth = curShad,
+                    scaleX = curScaleX, scaleY = curScaleY, pbo = curPbo,
+                )
+            }
+            drawingBuf.setLength(0)
+        }
 
         fun applySingleTag(name: String, rawVal: String, interpFactor: Float = 1f) {
             val v = rawVal.trim()
@@ -285,7 +326,14 @@ object ActiveSubtitleResolver {
                     pendingKaraokeDurMs = cs * 10L
                     pendingKaraokeSweep = (name == "kf" || name == "K")
                 }
-                "p" -> drawingMode = v.toIntOrNull() ?: 0
+                "p" -> {
+                    val newMode = v.toIntOrNull() ?: 0
+                    if (newMode == 0 && drawingMode > 0) flushDrawing()
+                    if (newMode > 0 && drawingBuf.isEmpty()) drawingScale = newMode
+                    drawingMode = newMode
+                }
+                "pbo" -> curPbo = v.toIntOrNull() ?: 0
+                "q" -> curWrapStyle = v.toIntOrNull()?.coerceIn(0, 3)
                 "r" -> {
                     val rst = if (v.isEmpty()) baseStyle else script.styles.firstOrNull { it.name == v } ?: baseStyle
                     curFont = rst.font; curFs = rst.fontSize
@@ -308,7 +356,10 @@ object ActiveSubtitleResolver {
                     applyOverrideString(b.inner, relMs, totalDurMs, ::applySingleTag)
                 }
                 is RawSeg.PlainText -> {
-                    if (drawingMode > 0) continue
+                    if (drawingMode > 0) {
+                        drawingBuf.append(b.value)
+                        continue
+                    }
                     val kDur = pendingKaraokeDurMs
                     val kProg: Float? = if (kDur != null) {
                         val segStart = karaokeCursorMs
@@ -350,8 +401,10 @@ object ActiveSubtitleResolver {
             }
         }
 
+        if (drawingMode > 0) flushDrawing()
+
         return SubtitleRenderInfo(
-            text = event.strippedText,
+            text = event.text,
             style = baseStyle,
             margins = margins,
             playResX = playResX,
@@ -371,6 +424,9 @@ object ActiveSubtitleResolver {
             clipRect = clipRect,
             vectorClip = vecClip,
             spans = spans,
+            drawings = drawings,
+            wrapStyle = curWrapStyle,
+            hasAnimation = event.text.contains("\\t("),
         )
     }
 
@@ -458,8 +514,19 @@ object ActiveSubtitleResolver {
                 continue
             }
 
-            // 常规标签：兼容 \1c..\4c 與 \1a..\4a 数字前缀标签名
+            // 常规标签：标签名只取到值开始处。`\fn字体名`、`\r样式名` 的值也是字母，必须特判，
+            // 否则 "\fnImpact" 会被整体当成标签名；兼容 \1c..\4c 與 \1a..\4a 数字前缀标签名
             val nameStart = i
+            val nextTwo = if (i + 1 < inner.length) inner.substring(i, i + 2) else ""
+            if (nextTwo == "fn" || (inner[i] == 'r' && i + 1 < inner.length && inner[i + 1].isLetter() && nextTwo != "rnd")) {
+                // 值为名称（字体名 / 样式名）：取到下一个反斜杠为止
+                val name = if (nextTwo == "fn") "fn" else "r"
+                i += name.length
+                val valStart = i
+                while (i < inner.length && inner[i] != '\\') i++
+                applyTag(name, inner.substring(valStart, i), 1f)
+                continue
+            }
             if (i + 1 < inner.length && inner[i] in '1'..'4' && (inner[i + 1] == 'c' || inner[i + 1] == 'a')) {
                 i += 2
             } else {

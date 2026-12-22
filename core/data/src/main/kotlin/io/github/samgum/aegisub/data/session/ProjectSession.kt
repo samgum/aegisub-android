@@ -53,4 +53,10 @@ interface ProjectSession {
 
     fun undo()
     fun redo()
+
+    /** 立即回写未保存的改动（离开页面时调用，避免丢掉防抖窗口内的编辑）。 */
+    fun flush() {}
+
+    /** 关闭会话：释放撤销栈与自动保存（工程被删除时调用）。 */
+    fun close() {}
 }

@@ -11,6 +11,7 @@ import io.github.samgum.aegisub.domain.audio.Spectrogram
 import io.github.samgum.aegisub.domain.audio.SpectrogramData
 import io.github.samgum.aegisub.domain.audio.Waveform
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
 import javax.inject.Inject
@@ -34,7 +35,8 @@ class MediaCodecWaveformExtractor @Inject constructor(
 ) : WaveformExtractor {
 
     override suspend fun extract(uri: String, bucketCount: Int): Waveform? = withContext(Dispatchers.Default) {
-        extractStreamingAnalysis(uri, bucketCount.coerceAtLeast(256), computeSpectrogram = false, frameCount = 0, bins = 0)?.waveform
+        val isCancelled: () -> Boolean = { !coroutineContext.isActive }
+        extractStreamingAnalysis(uri, bucketCount.coerceAtLeast(256), computeSpectrogram = false, frameCount = 0, bins = 0, isCancelled)?.waveform
     }
 
     override suspend fun extractFull(
@@ -43,12 +45,14 @@ class MediaCodecWaveformExtractor @Inject constructor(
         frameCount: Int,
         bins: Int,
     ): AudioAnalysis? = withContext(Dispatchers.Default) {
+        val isCancelled: () -> Boolean = { !coroutineContext.isActive }
         extractStreamingAnalysis(
             uri = uri,
             bucketCount = bucketCount.coerceAtLeast(512),
             computeSpectrogram = true,
             frameCount = frameCount.coerceAtLeast(128),
             bins = bins.coerceAtLeast(32),
+            isCancelled = isCancelled,
         )
     }
 
@@ -93,6 +97,7 @@ class MediaCodecWaveformExtractor @Inject constructor(
         computeSpectrogram: Boolean,
         frameCount: Int,
         bins: Int,
+        isCancelled: () -> Boolean = { false },
     ): AudioAnalysis? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -107,11 +112,19 @@ class MediaCodecWaveformExtractor @Inject constructor(
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
                 format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1_000L)
             } else 0L
+            val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8_000)
+            } else 48_000
 
             val peaks = FloatArray(bucketCount)
             // 频谱降采样缓冲：最多保留约 262,144 个单声道样本用于全局概览频谱，杜绝长视频 OOM
             val maxSpecSamples = 262_144
             val specRing = if (computeSpectrogram) FloatArray(maxSpecSamples) else FloatArray(0)
+            // 固定每 8 帧取一个样本只能覆盖开头约 44 秒；按总时长计算抽取步长，让频谱样本铺满整条音频
+            val totalFramesEstimate = if (durationUs > 0L) durationUs * sampleRate / 1_000_000L else 0L
+            val specStride = if (totalFramesEstimate > maxSpecSamples) {
+                ((totalFramesEstimate + maxSpecSamples - 1) / maxSpecSamples).coerceAtLeast(1L)
+            } else 1L
             var specWriteCount = 0
             var totalFramesDecoded = 0L
             var lastPtsUs = 0L
@@ -129,6 +142,8 @@ class MediaCodecWaveformExtractor @Inject constructor(
             val fallbackChunkPeaks = if (durationUs <= 0L) ArrayList<Float>(2048) else null
 
             while (!outputDone) {
+                // 工程关闭或重新挂载媒体后及时退出，避免几小时的长片在后台继续解码
+                if (isCancelled()) throw kotlinx.coroutines.CancellationException("audio extraction cancelled")
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(timeoutUs)
                     if (inIdx >= 0) {
@@ -168,13 +183,13 @@ class MediaCodecWaveformExtractor @Inject constructor(
                             if (normPeak > chunkMax) chunkMax = normPeak
 
                             if (durationUs > 0L) {
-                                val estUs = info.presentationTimeUs + (f * 1_000_000L) / 48_000L
+                                val estUs = info.presentationTimeUs + (f * 1_000_000L) / sampleRate
                                 val bIdx = ((estUs.toDouble() / durationUs.toDouble()) * bucketCount)
                                     .toInt().coerceIn(0, bucketCount - 1)
                                 if (normPeak > peaks[bIdx]) peaks[bIdx] = normPeak
                             }
 
-                            if (computeSpectrogram && (totalFramesDecoded % 8L == 0L) && specWriteCount < maxSpecSamples) {
+                            if (computeSpectrogram && (totalFramesDecoded % specStride == 0L) && specWriteCount < maxSpecSamples) {
                                 specRing[specWriteCount++] = ((monoSum / channels) / 32_768f).coerceIn(-1f, 1f)
                             }
                             totalFramesDecoded++
@@ -231,3 +246,4 @@ class MediaCodecWaveformExtractor @Inject constructor(
         const val SPECTROGRAM_FFT_SIZE = 512
     }
 }
+

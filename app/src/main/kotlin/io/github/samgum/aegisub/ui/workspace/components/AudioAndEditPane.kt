@@ -445,8 +445,9 @@ fun AegisubSubsEditBox(
                         onFocusChanged = onInputFocusChanged,
                         onValueChange = { raw ->
                             startInput = raw
-                            runCatching { SubTime.parseAss(raw) }.onSuccess { s ->
-                                onTimesChange(s.millis, event.end.millis)
+                            // 只在输入成为完整时间戳（H:MM:SS.cc）时提交，避免每敲一个字符就被重新格式化而无法输入
+                            if (TIME_INPUT.matches(raw.trim())) {
+                                runCatching { SubTime.parseAss(raw) }.onSuccess { s -> onTimesChange(s.millis, event.end.millis) }
                             }
                         },
                     )
@@ -461,8 +462,8 @@ fun AegisubSubsEditBox(
                         onFocusChanged = onInputFocusChanged,
                         onValueChange = { raw ->
                             endInput = raw
-                            runCatching { SubTime.parseAss(raw) }.onSuccess { e ->
-                                onTimesChange(event.start.millis, e.millis)
+                            if (TIME_INPUT.matches(raw.trim())) {
+                                runCatching { SubTime.parseAss(raw) }.onSuccess { e -> onTimesChange(event.start.millis, e.millis) }
                             }
                         },
                     )
@@ -564,7 +565,10 @@ fun AegisubSubsEditBox(
             // 台词输入框：支持键盘 Enter 提交下一句、Shift+Enter 插入 \N、Ctrl+B/I/U 快捷加粗斜体
             OutlinedTextField(
                 value = event.text,
-                onValueChange = onTextChange,
+                onValueChange = { raw ->
+                    // 软键盘的回车会插入真实换行；ASS 正文必须是单行，转换为 \N（与桌面 Shift+Enter 一致）
+                    onTextChange(AssEvent.serializeText(raw))
+                },
                 visualTransformation = remember { AssSyntaxVisualTransformation() },
                 textStyle = MaterialTheme.typography.bodyMedium,
                 minLines = if (compactMode) 1 else 2,
@@ -960,3 +964,6 @@ private fun hsvToRgb(h: Float, s: Float, v: Float): Triple<Int, Int, Int> {
         ((b1 + m) * 255f).toInt().coerceIn(0, 255),
     )
 }
+
+/** 完整的时间戳输入（H:MM:SS.cc 或 .mmm），满足后才提交到脚本，避免每敲一个字符就被重新格式化。 */
+private val TIME_INPUT = Regex("""^\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}$""")

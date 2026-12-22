@@ -88,7 +88,8 @@ val DEFAULT_HOTKEYS: Map<HotkeyAction, KeyCombo> = mapOf(
     HotkeyAction.JOIN_KARAOKE to KeyCombo(false, true, true, Key.J.keyCode),
     HotkeyAction.MOVE_LINE_UP to KeyCombo(false, false, true, Key.DirectionUp.keyCode),
     HotkeyAction.MOVE_LINE_DOWN to KeyCombo(false, false, true, Key.DirectionDown.keyCode),
-    HotkeyAction.INSERT_BEFORE to KeyCombo(true, false, false, Key.I.keyCode),
+    // Ctrl+I 留给正文编辑框的斜体快捷键（与桌面 Aegisub 一致），"在之前插入行" 改用 Ctrl+Alt+I
+    HotkeyAction.INSERT_BEFORE to KeyCombo(true, false, true, Key.I.keyCode),
     HotkeyAction.INSERT_AFTER to KeyCombo(true, true, false, Key.I.keyCode),
     HotkeyAction.COPY_LINES to KeyCombo(true, true, false, Key.C.keyCode),
     HotkeyAction.PASTE_LINES to KeyCombo(true, true, false, Key.V.keyCode),

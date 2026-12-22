@@ -819,7 +819,7 @@ fun SgmyAiAnalysisSheet(
                         Button(
                             onClick = {
                                 viewModel.saveAiSettings(
-                                    enabled = true,
+                                    enabled = settings.aiEnabled,
                                     providerIndex = providerIdx,
                                     baseUrl = baseUrl,
                                     model = model,
@@ -896,7 +896,9 @@ fun SgmyAiAnalysisSheet(
                     Text(if (loading) "正在请求 AI…" else "开始分析")
                 }
 
-                if (outputText.isNotBlank() && activeEvent != null) {
+                // 只有"翻译 / 润色"的结果才是可直接替换正文的文本；语法分析的输出是说明，不能写回字幕
+                val canWriteBack = taskMode != AiAnalysisService.TaskMode.GRAMMAR_ANALYSIS
+                if (canWriteBack && outputText.isNotBlank() && activeEvent != null) {
                     OutlinedButton(
                         onClick = {
                             viewModel.updateEventText(activeEvent.id, outputText.lineSequence().first().trim())

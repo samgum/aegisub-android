@@ -133,7 +133,8 @@ fun VisualTypesettingOverlay(
                     }
                 }
             }
-            .pointerInput(playResX, playResY, mode, liveVecPoints, currentVectorClip) {
+            // liveVecPoints 在拖拽/点击中会变化，不能作为 key（否则手势被重置）；lambda 内通过状态委托读取最新值
+            .pointerInput(playResX, playResY, mode) {
                 detectTapGestures { tapOffset ->
                     val pt = project(tapOffset, boxSize, playResX, playResY)
                     hoverCoord = pt
@@ -157,7 +158,7 @@ fun VisualTypesettingOverlay(
                     }
                 }
             }
-            .pointerInput(playResX, playResY, mode, currentClipRect, currentVectorClip) {
+            .pointerInput(playResX, playResY, mode) {
                 detectDragGestures(
                     onDragStart = { offset ->
                         val pt = project(offset, boxSize, playResX, playResY)

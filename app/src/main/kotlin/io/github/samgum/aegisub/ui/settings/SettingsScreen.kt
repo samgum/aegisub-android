@@ -27,6 +27,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +131,8 @@ fun SettingsScreen(
                     value = cpsInput,
                     onValueChange = { v ->
                         cpsInput = v
-                        v.toIntOrNull()?.coerceIn(10, 60)?.let(viewModel::setCpsWarningThreshold)
+                        // 只在输入落在合法区间时提交；边输入边钳制会让 "2"→"10"、"25" 无法输入
+                        v.toIntOrNull()?.takeIf { it in 10..60 }?.let(viewModel::setCpsWarningThreshold)
                     },
                     label = { Text("CPS 语速预警阈值") },
                     singleLine = true,
@@ -231,8 +236,15 @@ fun SettingsScreen(
             onDismissRequest = { capturingAction = null },
             title = { Text("重新绑定热键") },
             text = {
+                // 对话框内容本身必须拥有焦点，按键事件才会到达这里的 onPreviewKeyEvent
+                val captureFocus = remember { FocusRequester() }
+                LaunchedEffect(action) { runCatching { captureFocus.requestFocus() } }
                 Box(
-                    Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                    Modifier
+                    .fillMaxWidth()
+                    .focusRequester(captureFocus)
+                    .focusable()
+                    .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown) {
                             hotkeyVM.setBinding(
                                 action,

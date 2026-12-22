@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.samgum.aegisub.data.repository.Project
 import io.github.samgum.aegisub.data.repository.ProjectRepository
+import io.github.samgum.aegisub.data.session.ProjectSessionManager
 import io.github.samgum.aegisub.domain.edit.ScriptInfoOps
 import io.github.samgum.aegisub.domain.format.AssFormat
 import io.github.samgum.aegisub.domain.format.SubtitleImport
@@ -32,6 +33,7 @@ import javax.inject.Inject
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repo: ProjectRepository,
+    private val sessionManager: ProjectSessionManager,
 ) : ViewModel() {
 
     val projects: StateFlow<List<Project>> = repo.observeProjects()
@@ -101,6 +103,11 @@ class HomeViewModel @Inject constructor(
     }
 
     fun deleteProject(projectId: Long) {
-        viewModelScope.launch { repo.delete(projectId) }
+        viewModelScope.launch {
+            repo.delete(projectId)
+            // 释放该工程的共享会话（撤销栈 + 自动保存协程），避免反复删除后内存持续累积
+            sessionManager.close(projectId)
+        }
     }
 }
+

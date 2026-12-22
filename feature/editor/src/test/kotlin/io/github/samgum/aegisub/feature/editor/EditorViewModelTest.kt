@@ -244,7 +244,8 @@ class EditorViewModelTest {
         val after = v.currentScript()!!.events
         assertEquals(1, after.size)
         // 文本拼接
-        assertEquals("HelloWorld", after[0].text)
+        // 与桌面 Aegisub 的 "Join (concatenate)" 一致：以空格连接
+        assertEquals("Hello World", after[0].text)
     }
 
     @Test fun line_action_split_doubles_count() = runTest(dispatcher) {
