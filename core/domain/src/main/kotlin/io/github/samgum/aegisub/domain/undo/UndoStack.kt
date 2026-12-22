@@ -31,6 +31,8 @@ class SnapshotUndoStack<T>(
     override val canRedo: Boolean get() = future.isNotEmpty()
 
     override fun commit(next: T, description: String): Int {
+        // 内容未变化时不产生撤销点，避免"切换了但没有效果"的操作污染撤销栈
+        if (next == current) return past.size
         past.addLast(current)
         // limit = 最大可撤销深度：past 最多保留 limit 条历史版本
         while (past.size > limit) past.removeFirst()

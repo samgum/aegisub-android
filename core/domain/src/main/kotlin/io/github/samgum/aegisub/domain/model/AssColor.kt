@@ -37,7 +37,13 @@ value class AssColor(val argb: Int) {
 
         /** 安全解析 ASS 颜色；遇到非法十六进制返回 null。 */
         fun parseAssOrNull(raw: String): AssColor? {
-            val hex = raw.trim()
+            val cleaned = raw.trim()
+            // SSA v4 样式行使用十进制 BGR（如 16777215 = 白色）；与 libaegisub 解析器一致，纯十进制优先按十进制解释。
+            if (cleaned.isNotEmpty() && cleaned.all { it.isDigit() }) {
+                val v = cleaned.toLongOrNull() ?: return null
+                return AssColor((v and 0xFF).toInt(), ((v shr 8) and 0xFF).toInt(), ((v shr 16) and 0xFF).toInt(), 255)
+            }
+            val hex = cleaned
                 .removePrefix("&H").removePrefix("&h")
                 .removePrefix("H").removePrefix("h")
                 .removeSuffix("&").removeSuffix("H").removeSuffix("h")

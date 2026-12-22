@@ -8,6 +8,7 @@ import io.github.samgum.aegisub.domain.model.DialogueBlock
 import io.github.samgum.aegisub.domain.time.SubTime
 import kotlinx.collections.immutable.toPersistentList
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -15,6 +16,8 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
 import kotlin.random.Random
 
 /**
@@ -266,7 +269,18 @@ object AutomationEngine {
         val noText: Boolean,
         val keepTags: Boolean,
         val templateText: String,
+        /** `template syl fx 名称`：只应用于带 `{-名称}` 行内特效标记的音节；null = 全部音节。 */
+        val fx: String? = null,
     )
+
+    /** 音节行内特效标记（karaskel：标签块内的 `\-name`，如 `{\k20\-emph}`）；同时兼容独立的 `{-name}` 块。 */
+    private val inlineFxInTag = Regex("""\\-([A-Za-z0-9_]+)(?=[\\}]|\s*$)""")
+    private val inlineFxRe = Regex("""\{\s*-([A-Za-z0-9_]+)\s*\}""")
+
+    private fun inlineFxOf(syl: KaraokeSyllables.Syllable): String? =
+        inlineFxInTag.find(syl.blockInner)?.groupValues?.get(1)
+            ?: inlineFxRe.find(syl.blockInner)?.groupValues?.get(1)
+            ?: inlineFxRe.find(syl.text)?.groupValues?.get(1)
 
     data class TemplaterResult(
         val script: AssScript,
@@ -297,6 +311,7 @@ object AutomationEngine {
             var noBlank = false
             var noText = false
             var keepTags = false
+            var fxName: String? = null
 
             var i = 1
             while (i < tokens.size) {
@@ -309,6 +324,11 @@ object AutomationEngine {
                     "noblank" -> noBlank = true
                     "notext" -> noText = true
                     "keeptags" -> keepTags = true
+                    "fx" -> {
+                        tokens.getOrNull(i + 1)?.takeIf { it.isNotBlank() }?.let { fxName = it; i++ }
+                    }
+                    "fxgroup" -> i++ // 分组修饰符仅影响桌面端的勾选界面，这里按"全部应用"处理
+                    "multi" -> Unit
                     "repeat", "loop" -> {
                         val n = tokens.getOrNull(i + 1)?.toIntOrNull()
                         if (n != null && n > 0) {
@@ -329,6 +349,7 @@ object AutomationEngine {
                 noText = noText,
                 keepTags = keepTags,
                 templateText = ev.text,
+                fx = fxName,
             )
         }
 
@@ -428,7 +449,8 @@ object AutomationEngine {
                                                 "si" to (sIdx + 1).toDouble(),
                                             )
                                             append(evaluateTemplateString(tpl.templateText, sVars, ev.style))
-                                            append(syl.text)
+                                            // 与 kara-templater 一致：默认剥离音节自带标签，keeptags 才原样保留
+                                            append(if (tpl.keepTags) "{" + syl.blockInner + "}" + syl.text else syl.strippedText)
                                             curRelMs += sDur
                                         }
                                     }
@@ -449,9 +471,12 @@ object AutomationEngine {
                             var curXOffset = lineLeft
                             parsedSyls.forEachIndexed { sIdx, syl ->
                                 val sDur = syl.centiseconds * 10L
-                                val sylW = max(estCharW * 0.5, syl.text.length * estCharW)
+                                val sylPlain = syl.strippedText
+                                val inlineFx = inlineFxOf(syl)
+                                val sylW = max(estCharW * 0.5, sylPlain.length * estCharW)
                                 val sylCenterX = curXOffset + sylW / 2.0
-                                if (!(tpl.noBlank && (syl.text.isBlank() || sDur <= 0L))) {
+                                val fxMatches = tpl.fx == null || tpl.fx.equals(inlineFx, ignoreCase = true)
+                                if (fxMatches && !(tpl.noBlank && (sylPlain.isBlank() || sDur <= 0L))) {
                                     val sVars = mapOf(
                                         "layer" to tpl.layer.toDouble(),
                                         "lstart" to lStart.toDouble(),
@@ -482,7 +507,9 @@ object AutomationEngine {
                                         "maxj" to tpl.loops.toDouble(),
                                     )
                                     val expanded = evaluateTemplateString(tpl.templateText, sVars, ev.style)
-                                    val finalTxt = if (tpl.noText) expanded else expanded + syl.text
+                                    // keeptags：与 karaskel 一致保留音节原始内容（含 {\k} 标签块）
+                                    val sylOutput = if (tpl.keepTags) "{" + syl.blockInner + "}" + syl.text else sylPlain
+                                    val finalTxt = if (tpl.noText) expanded else expanded + sylOutput
                                     outputEvents += ev.copy(
                                         id = nextId++,
                                         comment = false,
@@ -498,40 +525,65 @@ object AutomationEngine {
                         }
 
                         TemplateMode.CHAR -> {
-                            val chars = linePlain.toList()
-                            chars.forEachIndexed { cIdx, ch ->
-                                if (!(tpl.noBlank && ch.isWhitespace())) {
-                                    val charX = lineLeft + (cIdx + 0.5) * estCharW
-                                    val cVars = mapOf(
-                                        "layer" to tpl.layer.toDouble(),
-                                        "lstart" to lStart.toDouble(),
-                                        "lend" to lEnd.toDouble(),
-                                        "ldur" to lDur.toDouble(),
-                                        "lmid" to lMid.toDouble(),
-                                        "start" to 0.0,
-                                        "end" to lDur.toDouble(),
-                                        "dur" to lDur.toDouble(),
-                                        "mid" to (lDur / 2.0),
-                                        "ci" to (cIdx + 1).toDouble(),
-                                        "charn" to chars.size.toDouble(),
-                                        "x" to charX,
-                                        "y" to lineY,
-                                        "lleft" to lineLeft,
-                                        "lcenter" to lineCenterX,
-                                        "lright" to lineRight,
-                                        "j" to loopIdx.toDouble(),
-                                        "maxj" to tpl.loops.toDouble(),
-                                    )
-                                    val expanded = evaluateTemplateString(tpl.templateText, cVars, ev.style)
-                                    outputEvents += ev.copy(
-                                        id = nextId++,
-                                        comment = false,
-                                        layer = tpl.layer,
-                                        effect = "fx",
-                                        text = if (tpl.noText) expanded else expanded + ch,
-                                    )
-                                    generatedCount++
+                            // 与 kara-templater 的 apply_one_syllable_template(char) 一致：在每个音节内部逐字递归，
+                            // 因此 $start/$end/$dur/$si/$kdur 等取音节的时间，$ci/$charn 按音节内字符计数。
+                            var curRelMs = 0L
+                            var curXOffset = lineLeft
+                            parsedSyls.forEachIndexed { sIdx, syl ->
+                                val sDur = syl.centiseconds * 10L
+                                val sylPlain = syl.strippedText
+                                val inlineFx = inlineFxOf(syl)
+                                val fxMatches = tpl.fx == null || tpl.fx.equals(inlineFx, ignoreCase = true)
+                                val chars = sylPlain.toList()
+                                if (fxMatches) {
+                                    val sylW = max(estCharW * 0.5, chars.size * estCharW)
+                                    chars.forEachIndexed { cInSyl, ch ->
+                                        if (!(tpl.noBlank && ch.isWhitespace())) {
+                                            val charX = curXOffset + (cInSyl + 0.5) * estCharW
+                                            val cVars = mapOf(
+                                                "layer" to tpl.layer.toDouble(),
+                                                "lstart" to lStart.toDouble(),
+                                                "lend" to lEnd.toDouble(),
+                                                "ldur" to lDur.toDouble(),
+                                                "lmid" to lMid.toDouble(),
+                                                "start" to curRelMs.toDouble(),
+                                                "end" to (curRelMs + sDur).toDouble(),
+                                                "dur" to sDur.toDouble(),
+                                                "mid" to (curRelMs + sDur / 2.0),
+                                                "sstart" to curRelMs.toDouble(),
+                                                "send" to (curRelMs + sDur).toDouble(),
+                                                "sdur" to sDur.toDouble(),
+                                                "kdur" to syl.centiseconds.toDouble(),
+                                                "si" to (sIdx + 1).toDouble(),
+                                                "syln" to parsedSyls.size.toDouble(),
+                                                "ci" to (cInSyl + 1).toDouble(),
+                                                "charn" to chars.size.toDouble(),
+                                                "x" to charX,
+                                                "y" to lineY,
+                                                "left" to curXOffset,
+                                                "center" to (curXOffset + sylW / 2.0),
+                                                "right" to (curXOffset + sylW),
+                                                "width" to sylW,
+                                                "lleft" to lineLeft,
+                                                "lcenter" to lineCenterX,
+                                                "lright" to lineRight,
+                                                "j" to loopIdx.toDouble(),
+                                                "maxj" to tpl.loops.toDouble(),
+                                            )
+                                            val expanded = evaluateTemplateString(tpl.templateText, cVars, ev.style)
+                                            outputEvents += ev.copy(
+                                                id = nextId++,
+                                                comment = false,
+                                                layer = tpl.layer,
+                                                effect = "fx",
+                                                text = if (tpl.noText) expanded else expanded + ch,
+                                            )
+                                            generatedCount++
+                                        }
+                                    }
                                 }
+                                curRelMs += sDur
+                                curXOffset += max(estCharW * 0.5, chars.size * estCharW)
                             }
                         }
                     }
@@ -549,6 +601,11 @@ object AutomationEngine {
     private val dollarVarRe = Regex("""\$([a-zA-Z_][a-zA-Z0-9_]*)""")
     private val bangExprRe = Regex("""!([^!]*)!""")
 
+    /**
+     * 展开模板字符串：`$var` 替换为数值，`!表达式!` 交给 [MiniMathParser]。
+     * 表达式无法完整求值（未知变量、不支持的 Lua 语法）时，整个 `!...!` 原样保留，与 kara-templater 的失败行为一致，
+     * 而不是静默输出错误的数字。
+     */
     private fun evaluateTemplateString(template: String, vars: Map<String, Double>, styleName: String): String {
         fun replaceVars(input: String): String = dollarVarRe.replace(input) { m ->
             val key = m.groupValues[1].lowercase()
@@ -560,9 +617,9 @@ object AutomationEngine {
         }
 
         val afterBang = bangExprRe.replace(template) { m ->
-            val exprWithVars = replaceVars(m.groupValues[1])
-            val evaluated = runCatching { MiniMathParser(exprWithVars, vars).parse() }.getOrNull()
-            if (evaluated != null && evaluated.isFinite()) formatNumber(evaluated) else exprWithVars
+            val raw = m.groupValues[1]
+            val evaluated = runCatching { MiniMathParser(replaceVars(raw), vars).parseFully() }.getOrNull()
+            if (evaluated != null && evaluated.isFinite()) formatNumber(evaluated) else m.value
         }
 
         return replaceVars(afterBang)
@@ -574,18 +631,88 @@ object AutomationEngine {
         else "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
     }
 
-    // 轻量安全的递归下降数学求值器（支持加减乘除模幂括号与常用 math 函数）。
+    /**
+     * 轻量递归下降求值器，覆盖 kara-templater 常用的表达式子集：
+     * `+ - * / % ^`（`^` 右结合且一元负号优先级低于幂，与 Lua 一致：`-2^2 == -4`）、比较 `== ~= < <= > >=`、
+     * 逻辑 `and or not`、`math.sin/cos/abs/floor/ceil/min/max/pi/random`、`math.random` 的区间为闭区间 `[m,n]`（Lua 语义）。
+     * 遇到任何不认识的记号抛出 [IllegalArgumentException]，由调用方决定保留原文。
+     */
     private class MiniMathParser(val src: String, val vars: Map<String, Double>) {
         private var pos = 0
 
-        fun parse(): Double {
-            val v = parseAddSub()
+        private fun fail(what: String): Nothing =
+            throw IllegalArgumentException("Unsupported expression at $what: '${src.substring(pos.coerceAtMost(src.length))}'")
+
+        /** 完整解析：结尾必须恰好用尽输入。 */
+        fun parseFully(): Double {
+            val v = parseOr()
             skipSpaces()
+            if (pos != src.length) fail("col $pos")
             return v
         }
 
         private fun skipSpaces() {
             while (pos < src.length && src[pos].isWhitespace()) pos++
+        }
+
+        private fun peekWord(): String? {
+            skipSpaces()
+            val start = pos
+            while (pos < src.length && (src[pos].isLetterOrDigit() || src[pos] == '_')) pos++
+            if (pos == start) return null
+            return src.substring(start, pos).lowercase()
+        }
+
+        private fun parseOr(): Double {
+            var left = parseAnd()
+            while (true) {
+                val save = pos
+                val w = peekWord()
+                if (w == "or") {
+                    val right = parseAnd()
+                    if (!isTruthy(left)) left = right
+                } else { pos = save; break }
+            }
+            return left
+        }
+
+        private fun parseAnd(): Double {
+            var left = parseComparison()
+            while (true) {
+                val save = pos
+                val w = peekWord()
+                if (w == "and") {
+                    val right = parseComparison()
+                    if (isTruthy(left)) left = right
+                } else { pos = save; break }
+            }
+            return left
+        }
+
+        private fun isTruthy(v: Double) = v != 0.0
+
+        private fun parseComparison(): Double {
+            val left = parseAddSub()
+            skipSpaces()
+            val op = when {
+                pos + 1 < src.length && src.startsWith("==", pos) -> "=="
+                pos + 1 < src.length && src.startsWith("~=", pos) -> "~="
+                pos + 1 < src.length && src.startsWith("<=", pos) -> "<="
+                pos + 1 < src.length && src.startsWith(">=", pos) -> ">="
+                pos < src.length && (src[pos] == '<' || src[pos] == '>') -> src[pos].toString()
+                else -> null
+            }
+            if (op == null) return left
+            pos += op.length
+            val right = parseAddSub()
+            return when (op) {
+                "==" -> if (left == right) 1.0 else 0.0
+                "~=" -> if (left != right) 1.0 else 0.0
+                "<" -> if (left < right) 1.0 else 0.0
+                "<=" -> if (left <= right) 1.0 else 0.0
+                ">" -> if (left > right) 1.0 else 0.0
+                else -> if (left >= right) 1.0 else 0.0
+            }
         }
 
         private fun parseAddSub(): Double {
@@ -604,37 +731,30 @@ object AutomationEngine {
         }
 
         private fun parseMulDiv(): Double {
-            var left = parsePow()
+            var left = parseUnary()
             while (true) {
                 skipSpaces()
                 if (pos >= src.length) break
                 val op = src[pos]
                 if (op == '*' || op == '/' || op == '%') {
                     pos++
-                    val right = parsePow()
+                    val right = parseUnary()
                     left = when (op) {
                         '*' -> left * right
-                        '/' -> if (right == 0.0) 0.0 else left / right
-                        else -> if (right == 0.0) 0.0 else left % right
+                        '/' -> if (right == 0.0) fail("division by zero") else left / right
+                        else -> if (right == 0.0) fail("modulo by zero") else left % right
                     }
                 } else break
             }
             return left
         }
 
-        private fun parsePow(): Double {
-            var base = parseUnary()
-            skipSpaces()
-            if (pos < src.length && src[pos] == '^') {
-                pos++
-                val exp = parseUnary()
-                base = base.pow(exp)
-            }
-            return base
-        }
-
         private fun parseUnary(): Double {
             skipSpaces()
+            if (pos >= src.length) fail("operand")
+            val w = peekWord()
+            if (w == "not") return if (isTruthy(parseUnary())) 0.0 else 1.0
+            if (w != null) { pos -= w.length; skipSpaces() } // 回退：交给 parsePrimary 处理标识符
             if (pos < src.length && src[pos] == '-') {
                 pos++
                 return -parseUnary()
@@ -643,23 +763,36 @@ object AutomationEngine {
                 pos++
                 return parseUnary()
             }
-            return parsePrimary()
+            return parsePow()
+        }
+
+        /** `a ^ b`：右结合；指数可以带一元负号（`2^-3`）。 */
+        private fun parsePow(): Double {
+            val base = parsePrimary()
+            skipSpaces()
+            if (pos < src.length && src[pos] == '^') {
+                pos++
+                val exp = parseUnary()
+                return base.pow(exp)
+            }
+            return base
         }
 
         private fun parsePrimary(): Double {
             skipSpaces()
-            if (pos >= src.length) return 0.0
+            if (pos >= src.length) fail("operand")
             if (src[pos] == '(') {
                 pos++
-                val inner = parseAddSub()
+                val inner = parseOr()
                 skipSpaces()
                 if (pos < src.length && src[pos] == ')') pos++
+                else fail(")")
                 return inner
             }
             if (src[pos].isDigit() || src[pos] == '.') {
                 val start = pos
                 while (pos < src.length && (src[pos].isDigit() || src[pos] == '.')) pos++
-                return src.substring(start, pos).toDoubleOrNull() ?: 0.0
+                return src.substring(start, pos).toDoubleOrNull() ?: fail("number")
             }
             if (src[pos].isLetter() || src[pos] == '_') {
                 val start = pos
@@ -671,37 +804,50 @@ object AutomationEngine {
                     val args = mutableListOf<Double>()
                     skipSpaces()
                     if (pos < src.length && src[pos] != ')') {
-                        args += parseAddSub()
+                        args += parseOr()
                         skipSpaces()
                         while (pos < src.length && src[pos] == ',') {
                             pos++
-                            args += parseAddSub()
+                            args += parseOr()
                             skipSpaces()
                         }
                     }
                     if (pos < src.length && src[pos] == ')') pos++
+                    else fail(")")
                     val a0 = args.getOrElse(0) { 0.0 }
                     val a1 = args.getOrElse(1) { 0.0 }
                     return when (ident.removePrefix("math.")) {
                         "sin" -> sin(a0)
                         "cos" -> cos(a0)
+                        "tan" -> tan(a0)
                         "abs" -> abs(a0)
                         "floor" -> floor(a0)
-                        "min" -> min(a0, a1)
-                        "max" -> max(a0, a1)
+                        "ceil" -> ceil(a0)
+                        "sqrt" -> if (a0 < 0) fail("sqrt") else sqrt(a0)
+                        "min" -> args.min()
+                        "max" -> args.max()
                         "rad" -> Math.toRadians(a0)
+                        "deg" -> Math.toDegrees(a0)
                         "random" -> when (args.size) {
                             0 -> Random.nextDouble()
-                            1 -> Random.nextInt(1, a0.toInt().coerceAtLeast(2)).toDouble()
-                            else -> Random.nextInt(a0.toInt(), (a1.toInt() + 1).coerceAtLeast(a0.toInt() + 1)).toDouble()
+                            1 -> {
+                                val n = a0.toInt()
+                                if (n < 1) fail("random") else Random.nextInt(1, n + 1).toDouble()
+                            }
+                            else -> {
+                                val lo = a0.toInt(); val hi = a1.toInt()
+                                if (hi < lo) fail("random") else Random.nextInt(lo, hi + 1).toDouble()
+                            }
                         }
-                        else -> 0.0
+                        else -> fail(ident)
                     }
                 }
                 if (ident == "math.pi" || ident == "pi") return Math.PI
-                return vars[ident] ?: 0.0
+                return vars[ident] ?: fail(ident)
             }
-            return 0.0
+            fail("col $pos")
         }
     }
 }
+
+

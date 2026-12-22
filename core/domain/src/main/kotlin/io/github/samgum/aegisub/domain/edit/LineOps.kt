@@ -144,44 +144,71 @@ object LineOps {
     }
 
     /**
-     * 仿桌面 Aegisub `Recombine Lines`：处理双人交叉重叠时间轴（A, A+B, B 拆合重组）。
+     * 仿桌面 Aegisub `Recombine Lines`（`command/edit.cpp: edit_line_recombine`）：
+     * 处理被拆分/合并过的双人对话（1 / 1+2 / 2 这类三行结构），按**文本**而不是按时间重叠判断：
+     * - 相邻两行文本相同 → 保留一行并扩展时间；
+     * - 下一行以当前行文本开头（或当前行以下一行文本结尾）→ 吸收其时间并去掉重复部分；
+     * - 无法合并的行原样保留。
      */
     fun recombineLines(events: List<AssEvent>, indices: List<Int>): List<AssEvent> {
-        val sorted = indices.filter { it in events.indices }.distinct().sorted()
-        if (sorted.size != 2) return events
-        val a = events[sorted[0]]
-        val b = events[sorted[1]]
-        if (a.end.micros <= b.start.micros || b.end.micros <= a.start.micros) return events
+        val sortedIdx = indices.filter { it in events.indices }.distinct().sorted()
+        if (sortedIdx.size < 2) return events
+        val sel = sortedIdx.map { events[it].copy(text = trimLineBreaks(events[it].text)) }.toMutableList()
+        val removed = mutableSetOf<Int>() // sel 中的下标
 
-        var nid = nextId(events)
-        val out = mutableListOf<AssEvent>()
-        val first = if (a.start.micros <= b.start.micros) a else b
-        val second = if (first === a) b else a
-
-        if (first.start.micros < second.start.micros) {
-            out += first.copy(end = second.start)
-        }
-        val overlapEnd = minOf(first.end.micros, second.end.micros)
-        if (second.start.micros < overlapEnd) {
-            out += first.copy(
-                id = if (out.isEmpty()) first.id else nid++,
-                start = second.start,
-                end = SubTime.ofMicros(overlapEnd),
-                text = "${first.text}\\N${second.text}",
-            )
-        }
-        if (first.end.micros > second.end.micros) {
-            out += first.copy(id = nid++, start = second.end, end = first.end)
-        } else if (second.end.micros > first.end.micros) {
-            out += second.copy(id = second.id, start = first.end, end = second.end)
+        fun expand(dst: Int, src: AssEvent) {
+            val d = sel[dst]
+            sel[dst] = d.copy(start = minOf(d.start, src.start), end = maxOf(d.end, src.end))
         }
 
-        val mut = events.toMutableList()
-        mut.removeAt(sorted[1])
-        mut.removeAt(sorted[0])
-        mut.addAll(sorted[0], out)
-        return mut
+        /** [a] 以 [b] 开头：去掉 [a] 的该前缀并吸收 [b] 的时间。 */
+        fun checkStart(a: Int, b: Int): Boolean {
+            val ta = sel[a].text; val tb = sel[b].text
+            if (!ta.startsWith(tb)) return false
+            sel[a] = sel[a].copy(text = trimLineBreaks(ta.substring(tb.length)))
+            expand(a, sel[b]); return true
+        }
+
+        /** [a] 以 [b] 结尾。 */
+        fun checkEnd(a: Int, b: Int): Boolean {
+            val ta = sel[a].text; val tb = sel[b].text
+            if (!ta.endsWith(tb)) return false
+            sel[a] = sel[a].copy(text = trimLineBreaks(ta.substring(0, ta.length - tb.length)))
+            expand(a, sel[b]); return true
+        }
+
+        val last = sel.lastIndex
+        for (cur in 0 until last) {
+            if (cur in removed) continue
+            var d2 = cur + 1
+            // 1, 1+2 (or 2+1), 2 → 1, 2, 2：删除重复行并扩展时间
+            if (sel[cur].text == sel[d2].text) {
+                expand(d2, sel[cur]); removed += cur; continue
+            }
+            // 1, 1+2, 1 → 1, 2, [空]
+            if (sel[cur].text.isEmpty()) { removed += cur; continue }
+            if (d2 == last && sel[d2].text.isEmpty()) { removed += d2; continue }
+
+            while (d2 <= last && checkStart(d2, cur)) d2++      // 1, 1+2
+            while (d2 <= last && checkEnd(d2, cur)) d2++        // 1, 2+1
+            while (d2 <= last && checkEnd(cur, d2)) d2++        // 1+2, 2
+            while (d2 <= last && checkStart(cur, d2)) d2++      // 2+1, 2
+        }
+
+        val removedOriginal = sortedIdx.filterIndexed { i, _ -> i in removed }.toSet()
+        val replaced = sortedIdx.mapIndexed { i, orig -> orig to sel[i] }.toMap()
+        return events.mapIndexedNotNull { i, e ->
+            when {
+                i in removedOriginal -> null
+                i in replaced -> replaced.getValue(i).let { r -> e.copy(start = r.start, end = r.end, text = r.text) }
+                else -> e
+            }
+        }
     }
+
+    /** 去掉文本首尾的空格、制表符与 `\n`/`\N`/`\h`（`trim_text`）。 */
+    private fun trimLineBreaks(text: String): String =
+        text.replace(Regex("""^([ \t]+|\\[nNh])+"""), "").replace(Regex("""([ \t]+|\\[nNh])+$"""), "")
 
     /**
      * 仿桌面 Aegisub `Timing -> Make Times Continuous`：使相邻字幕行首尾无缝衔接。
@@ -238,7 +265,7 @@ object LineOps {
         val joined = first.copy(
             start = SubTime.ofMicros(selected.minOf { it.start.micros }),
             end = SubTime.ofMicros(selected.maxOf { it.end.micros }),
-            text = if (concatenateText) selected.joinToString("") { it.text } else first.text,
+            text = if (concatenateText) selected.joinToString(" ") { it.text } else first.text,
         )
         val selectedSet = sorted.toSet()
         val result = ArrayList<AssEvent>(events.size - sorted.size + 1)

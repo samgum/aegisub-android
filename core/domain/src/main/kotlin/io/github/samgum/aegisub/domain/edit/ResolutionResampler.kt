@@ -4,6 +4,7 @@ import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.Margins
 import kotlinx.collections.immutable.toPersistentList
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -41,11 +42,9 @@ object ResolutionResampler {
         val sx = toW.toDouble() / fromW
         val sy = toH.toDouble() / fromH
 
-        val newEvents = if (options.scalePositions) {
-            script.events.map { e -> e.copy(text = scalePositionTags(e.text, sx, sy)) }.toPersistentList()
-        } else {
-            script.events
-        }
+        val newEvents = script.events.map { e ->
+            e.copy(text = scaleInlineTags(e.text, sx, sy, options.scalePositions, options.scaleBorders))
+        }.toPersistentList()
         val newStyles = script.styles.map { scaleStyle(it, sx, sy, options.scaleBorders) }.toPersistentList()
         var info = ScriptInfoOps.set(script.info, "PlayResX", toW.toString())
         info = ScriptInfoOps.set(info, "PlayResY", toH.toString())
@@ -53,21 +52,56 @@ object ResolutionResampler {
         return script.copy(events = newEvents, styles = newStyles, info = info.toPersistentList())
     }
 
-    /** 缩放文本中的 {\pos}/{\move} 坐标（无则原样返回）。 */
-    private fun scalePositionTags(text: String, sx: Double, sy: Double): String {
+    /**
+     * 缩放行内标签（与桌面 Aegisub 的 `dialog_resample.cpp` 一致）：
+     * - 位置类（[scalePositions]）：`\pos`、`\move`、`\org`、矩形 `\clip`/`\iclip`（按各自轴）；
+     * - 尺寸类（[scaleBorders] 控制描边/阴影）：`\fs`/`\fscy` 按 Y 轴，`\fscx` 按 X 轴，`\fsp` 按 X 轴，
+     *   `\bord`/`\shad` 按 Y 轴；矢量 `\clip(m …)` 的坐标在桌面端不缩放（以 `\(i)clip(scale,…)` 的 scale 表达）。
+     */
+    fun scaleInlineTags(text: String, sx: Double, sy: Double, scalePositions: Boolean, scaleBorders: Boolean): String {
+        if (!text.contains('\\')) return text
         var t = text
-        VisualTags.getPos(t)?.let { (x, y) ->
-            t = VisualTags.setPos(t, (x * sx).roundToInt(), (y * sy).roundToInt())
+        if (scalePositions) {
+            VisualTags.getPos(t)?.let { (x, y) ->
+                t = VisualTags.setPos(t, (x * sx).roundToInt(), (y * sy).roundToInt())
+            }
+            VisualTags.getMove(t)?.let { m ->
+                t = VisualTags.setMove(
+                    t,
+                    (m.x1 * sx).roundToInt(), (m.y1 * sy).roundToInt(),
+                    (m.x2 * sx).roundToInt(), (m.y2 * sy).roundToInt(),
+                    m.t1, m.t2,
+                )
+            }
+            t = Regex("""\\org\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)""").replace(t) { m ->
+                "\\org(${fmt(m.groupValues[1].toDouble() * sx)},${fmt(m.groupValues[2].toDouble() * sy)})"
+            }
+            t = Regex("""\\(i?clip)\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)""").replace(t) { m ->
+                val g = m.groupValues
+                "\\${g[1]}(${fmt(g[2].toDouble() * sx)},${fmt(g[3].toDouble() * sy)},${fmt(g[4].toDouble() * sx)},${fmt(g[5].toDouble() * sy)})"
+            }
         }
-        VisualTags.getMove(t)?.let { m ->
-            t = VisualTags.setMove(
-                t,
-                (m.x1 * sx).roundToInt(), (m.y1 * sy).roundToInt(),
-                (m.x2 * sx).roundToInt(), (m.y2 * sy).roundToInt(),
-                m.t1, m.t2,
-            )
+        // 字号/缩放/字距与样式字号一样始终缩放；描边/阴影受 scaleBorders 控制
+        t = scaleTag(t, "fs", sy)
+        t = scaleTag(t, "fscy", sy)
+        t = scaleTag(t, "fscx", sx)
+        t = scaleTag(t, "fsp", sx)
+        if (scaleBorders) {
+            t = scaleTag(t, "bord", sy)
+            t = scaleTag(t, "shad", sy)
         }
         return t
+    }
+
+    private fun scaleTag(text: String, tag: String, factor: Double): String =
+        Regex("""\\$tag(-?\d+(?:\.\d+)?)""").replace(text) { m ->
+            val v = m.groupValues[1].toDouble()
+            "\\$tag${fmt(v * factor)}"
+        }
+
+    private fun fmt(v: Double): String {
+        val r = v.roundToInt()
+        return if (abs(v - r) < 1e-6) r.toString() else "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
     }
 
     /** 缩放单个样式的字号/描边/阴影/边距。 */

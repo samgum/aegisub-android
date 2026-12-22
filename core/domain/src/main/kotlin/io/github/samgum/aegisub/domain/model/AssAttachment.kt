@@ -18,13 +18,14 @@ data class AssAttachment(
     val group: AttachmentGroup,
     val encodedData: String,
 ) {
-    /** 提取用于显示的真实文件名（去除 SSA `.ttf` 编码后缀 `_0`）。 */
+    /** 提取用于显示的真实文件名（去除 SSA `.ttf` 编码后缀 `_0`，与 Aegisub `GetFileName` 一致）。 */
     val displayFileName: String
         get() {
             if (group != AttachmentGroup.FONT || !fileName.endsWith(".ttf", ignoreCase = true)) return fileName
-            val base = fileName.dropLast(4)
-            val lastUnder = base.lastIndexOf('_')
-            return if (lastUnder > 0) base.substring(0, lastUnder) + fileName.takeLast(4) else fileName
+            val lastUnder = fileName.lastIndexOf('_')
+            // 只在最后一个下划线后全是数字（SSA 编码标记）时去除，避免把 "Sarasa_Gothic.ttf" 误截成 "Sarasa.ttf"
+            if (lastUnder <= 0 || !fileName.substring(lastUnder + 1, fileName.length - 4).all { it.isDigit() }) return fileName
+            return fileName.substring(0, lastUnder) + ".ttf"
         }
 
     /** 估算解码后原始字节大小。 */
@@ -44,9 +45,13 @@ data class AssAttachment(
 
     companion object {
         fun fromBytes(rawFileName: String, group: AttachmentGroup, bytes: ByteArray): AssAttachment {
+            // 与 Aegisub AssAttachment(path, group) 一致：字体一律加 SSA 编码标记 "_0"（已带标记的除外）。
+            val alreadyMarked = rawFileName.dropLast(4).let { base ->
+                base.contains('_') && base.substringAfterLast('_').all { it.isDigit() } && base.substringAfterLast('_').isNotEmpty()
+            }
             val storedName = if (group == AttachmentGroup.FONT &&
                 rawFileName.endsWith(".ttf", ignoreCase = true) &&
-                !rawFileName.dropLast(4).contains('_')
+                !alreadyMarked
             ) {
                 rawFileName.dropLast(4) + "_0" + rawFileName.takeLast(4)
             } else {
@@ -88,7 +93,8 @@ object AssUuCodec {
             for (i in 0 until outCount) {
                 sb.append((arr[i] + 33).toChar())
                 written++
-                if (insertLineBreaks && written == 80 && (pos + 3 < bytes.size || i + 1 < outCount)) {
+                // 与 libaegisub/ass/uuencode.cpp 完全一致：仅在还有后续完整 3 字节块时于第 80 列换行
+                if (insertLineBreaks && written == 80 && pos + 3 < bytes.size) {
                     written = 0
                     sb.append("\n")
                 }

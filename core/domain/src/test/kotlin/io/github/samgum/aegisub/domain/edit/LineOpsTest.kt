@@ -126,7 +126,7 @@ class LineOpsTest {
         val b = ev(1, startMs = 2_000, endMs = 5_000, text = "Bar")
         val r = LineOps.joinConcatenate(listOf(a, b), indices = listOf(0, 1))
         assertEquals(1, r.size)
-        assertEquals("FooBar", r[0].text)
+        assertEquals("Foo Bar", r[0].text)
         assertEquals(1_000L, r[0].start.millis) // min start
         assertEquals(5_000L, r[0].end.millis)   // max end
         assertEquals(0L, r[0].id)               // 留首 id
@@ -147,7 +147,7 @@ class LineOpsTest {
         val events = listOf(ev(0, text = "A"), ev(1, text = "X"), ev(2, text = "B"))
         val r = LineOps.joinConcatenate(events, indices = listOf(0, 2))
         assertEquals(2, r.size)
-        assertEquals("AB", r[0].text)
+        assertEquals("A B", r[0].text)
         // 中间未选中行保留
         assertEquals("X", r[1].text)
     }
@@ -275,3 +275,4 @@ class LineOpsTest {
         assertEquals(Margins(10, 20, 30), r[1].margins)
     }
 }
+

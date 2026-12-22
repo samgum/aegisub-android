@@ -33,7 +33,8 @@ class VttFormatTest {
 
     @Test fun write_strips_override_tags() {
         val out = VttFormat.write(script("{\\b1}粗{\\b0}体"))
-        assertTrue(out.contains("粗体"))
+        // 与 Aegisub 的 SRT 写出一致：\b/\i/\u/\s 转成 HTML 行内标签，其余覆盖标签剥离
+        assertTrue(out.contains("<b>粗</b>体"), out)
         assertTrue(!out.contains("\\b"))
     }
 

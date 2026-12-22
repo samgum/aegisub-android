@@ -71,17 +71,26 @@ data class AssEvent(
     /**
      * 序列化为 Dialogue/Comment 行。
      * @param msPrecision true=毫秒（H:MM:SS.mmm，3 位），false=厘秒（H:MM:SS.cc，2 位，ASS 标准）。
+     * @param ssa true=SSA v4 写法（`Dialogue: Marked=0,...`，首列 Layer 替换为 Marked）。
      */
-    fun toLine(msPrecision: Boolean = false): String {
+    fun toLine(msPrecision: Boolean = false, ssa: Boolean = false): String {
         val kind = if (comment) "Comment" else "Dialogue"
         val parts = listOf(
-            layer.toString(), start.toAssString(msPrecision), end.toAssString(msPrecision), style, actor,
-            margins.left.toString(), margins.right.toString(), margins.vertical.toString(), effect, text,
+            if (ssa) "Marked=0" else layer.toString(), start.toAssString(msPrecision), end.toAssString(msPrecision),
+            sanitizeField(style), sanitizeField(actor),
+            margins.left.toString(), margins.right.toString(), margins.vertical.toString(), sanitizeField(effect),
+            serializeText(text),
         )
         return "$kind: " + parts.joinToString(",")
     }
 
     companion object {
+        /** 字段值中的逗号会破坏 10 列结构，与桌面 Aegisub 一致替换为分号。 */
+        fun sanitizeField(value: String): String = value.replace(',', ';')
+
+        /** 事件文本中的真实换行必须写成 `\N`，否则保存后的文件会被截断成多行。 */
+        fun serializeText(text: String): String =
+            text.replace("\r\n", "\\N").replace("\r", "\\N").replace("\n", "\\N")
         private val PUNCTUATION_TYPES = setOf(
             Character.CONNECTOR_PUNCTUATION.toInt(),
             Character.DASH_PUNCTUATION.toInt(),
@@ -93,14 +102,16 @@ data class AssEvent(
         )
 
         fun parse(line: String): AssEvent {
-            val trimmed = line.trim()
+            // 只去掉行首空白与行尾换行符：正文（第 10 列）的首尾空格必须原样保留，与桌面 Aegisub 一致。
+            val trimmed = line.trimStart().trimEnd('\r', '\n')
             val comment = trimmed.startsWith("Comment:", ignoreCase = true)
             val kind = if (comment) "Comment" else "Dialogue"
             require(trimmed.startsWith("$kind:", ignoreCase = true)) { "Not a Dialogue/Comment line: $line" }
-            val body = trimmed.substringAfter(":").trim()
-            // 前 9 字段按逗号切，第 10 个（文本）保留全部（含逗号）
-            val f = body.split(",", limit = 10).map { it.trim() }
-            require(f.size == 10) { "Invalid Dialogue line: expected 10 fields, got ${f.size}" }
+            val body = trimmed.substringAfter(":").trimStart()
+            // 前 9 字段按逗号切并去空白，第 10 个（文本）保留全部（含逗号、首尾空格）
+            val raw = body.split(",", limit = 10)
+            require(raw.size == 10) { "Invalid Dialogue line: expected 10 fields, got ${raw.size}" }
+            val f = raw.mapIndexed { i, s -> if (i < 9) s.trim() else s }
             return AssEvent(
                 comment = comment,
                 layer = f[0].toIntOrNull() ?: 0,

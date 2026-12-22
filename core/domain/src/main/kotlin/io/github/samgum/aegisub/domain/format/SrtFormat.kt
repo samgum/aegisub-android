@@ -2,11 +2,11 @@ package io.github.samgum.aegisub.domain.format
 
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssScript
-import io.github.samgum.aegisub.domain.time.SubTime
-import kotlinx.collections.immutable.toPersistentList
 
 /**
- * SRT 编解码。
+ * SubRip（SRT）编解码。
+ * - 读取：以时间轴行为界切分提示（空行含空格、缺序号也能正确切开）；`<i>/<b>/<u>/<s>/<font>` 转为 ASS 标签；多行正文以 `\N` 连接。
+ * - 写出：跳过 Comment 行；`\N` 还原为换行；`{\b\i\u\s}` 转回 HTML 标签。
  *
  * @author 伤感咩吖
  */
@@ -14,34 +14,20 @@ object SrtFormat : SubtitleFormat {
     override val name = "srt"
     override val extensions = listOf(".srt")
 
-    private val timeLine = Regex("""\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}""")
+    override fun canRead(content: String): Boolean =
+        content.replace("\r\n", "\n").lines().any { it.contains("-->") && TimedText.parseTiming(it) != null }
 
-    override fun canRead(content: String): Boolean = timeLine.containsMatchIn(content)
-
-    override fun read(text: String, options: ReadOptions): AssScript {
-        val events = mutableListOf<AssEvent>()
-        val blocks = text.replace("\r\n", "\n").split("\n\n")
-        var idx = 0L
-        for (block in blocks) {
-            val lines = block.trim().lines().filter { it.isNotBlank() }
-            if (lines.size < 2) continue
-            val timeIdx = lines.indexOfFirst { timeLine.containsMatchIn(it) }
-            if (timeIdx < 0) continue
-            val (a, b) = lines[timeIdx].split("-->")
-            val start = SubTime.parseSrt(a.trim())
-            val end = SubTime.parseSrt(b.trim())
-            val body = lines.drop(timeIdx + 1).joinToString("\n")
-            events += AssEvent(id = idx++, row = events.size, start = start, end = end, text = body)
-        }
-        return AssScript(events = events.toPersistentList())
-    }
+    override fun read(text: String, options: ReadOptions): AssScript = TimedText.cuesToScript(TimedText.splitCues(text))
 
     override fun write(script: AssScript, options: WriteOptions): String = buildString {
-        script.events.forEachIndexed { i, e ->
-            appendLine(i + 1)
+        var n = 0
+        for (e in script.events) {
+            if (e.comment) continue
+            n++
+            appendLine(n)
             appendLine("${e.start.toSrtString()} --> ${e.end.toSrtString()}")
-            appendLine(e.strippedText)
-            if (i < script.events.size - 1) appendLine()
+            appendLine(TimedText.toHtmlText(e))
+            appendLine()
         }
     }
 }

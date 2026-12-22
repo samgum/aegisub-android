@@ -213,7 +213,8 @@ object FullTimingProcessor {
 object SortSelectedLines {
     /** 仅对 [selectedIds] 命中的槽位做稳定排序，未选中的行保留在原本下标位置不动（复刻 `grid/sort/.../selected`）。 */
     fun apply(events: List<AssEvent>, selectedIds: Set<Long>, key: SortKey, order: SortOrder = SortOrder.ASCENDING): List<AssEvent> {
-        if (selectedIds.size < 2) return SortLines.apply(events, key, order)
+        // 与桌面 Aegisub 一致：少于 2 行选中时不做任何事（全脚本排序走 SortLines）
+        if (selectedIds.size < 2) return events
         val positions = events.indices.filter { events[it].id in selectedIds }
         if (positions.size < 2) return events
         val sortedSubset = SortLines.apply(positions.map { events[it] }, key, order)
@@ -333,7 +334,10 @@ object FindReplaceStepper {
         val startIdx = events.indexOfFirst { it.id == afterEventId }.let { if (it < 0) 0 else (it + 1) % events.size }
         for (offset in events.indices) {
             val ev = events[(startIdx + offset) % events.size]
-            val hay = extractField(ev, field)
+            // "跳过标签" 字段与 replaceInEvent 一样按纯文本块分别匹配，保证"找到即可替换"
+            val hay = if (field == TargetField.STRIPPED_TEXT) {
+                DialogueBlock.parse(ev.text).filterIsInstance<DialogueBlock.Plain>().joinToString("\n") { it.text }
+            } else extractField(ev, field)
             if (FindReplace.count(hay, query, useRegex, ignoreCase) > 0) return ev.id
         }
         return null

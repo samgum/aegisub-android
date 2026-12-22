@@ -40,5 +40,5 @@ object TxtFormat : SubtitleFormat {
     }
 
     override fun write(script: AssScript, options: WriteOptions): String =
-        script.events.joinToString("\n") { it.strippedText }
+        script.events.joinToString("\n") { TimedText.toPlainText(it) }
 }

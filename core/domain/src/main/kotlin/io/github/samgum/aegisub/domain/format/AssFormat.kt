@@ -11,6 +11,11 @@ import kotlinx.collections.immutable.toPersistentList
 /**
  * ASS (V4+) / SSA (V4) 编解码（支持 `[Script Info]`、`[V4+ Styles]`、`[Events]` 以及 `[Fonts]` / `[Graphics]` 内嵌附件无损往返）。
  *
+ * 解析要点（对齐 Aegisub `ass_parser.cpp`）：
+ * - 附件段内的 UUEncoded 数据行先于段头判断：数据字符集（33..96）包含 `[` 与 `]`，一行 80 字符的数据完全可能以 `[` 开头、`]` 结尾。
+ * - `[V4 Styles]` 的样式按 SSA v4 的 18 列布局解释（十进制颜色、SSA Alignment 编号），`Format:` 行存在时按字段名取值。
+ * - 正文（Dialogue 第 10 列）不做 trim，首尾空格原样保留。
+ *
  * @author 伤感咩吖
  */
 class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
@@ -20,7 +25,7 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
     override fun canRead(content: String): Boolean =
         content.contains("[Script Info]", ignoreCase = true)
 
-    private enum class Section { INFO, STYLES, EVENTS, FONTS, GRAPHICS, OTHER }
+    private enum class Section { INFO, STYLES, STYLES_SSA, EVENTS, FONTS, GRAPHICS, OTHER }
 
     override fun read(text: String, options: ReadOptions): AssScript {
         val info = mutableListOf<AssInfo>()
@@ -33,6 +38,7 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         var pendingAttName: String? = null
         var pendingAttGroup: AttachmentGroup? = null
         val pendingAttData = StringBuilder()
+        var styleFormatFields: List<String>? = null
 
         fun flushAttachment() {
             val name = pendingAttName
@@ -48,11 +54,19 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
-            if (line.startsWith("[") && line.endsWith("]")) {
+
+            val inAttachmentSection = section == Section.FONTS || section == Section.GRAPHICS
+            val isSectionHeader = line.startsWith("[") && line.endsWith("]") && line.length > 2
+            // 附件数据行可能形如 "[q!A...z]"：只要是合法的 UUEncode 数据行就按数据处理，而不是当成段头。
+            val looksLikeUuData = line.length <= 80 && line.all { it.code in 33..96 }
+
+            if (isSectionHeader && !(inAttachmentSection && pendingAttName != null && looksLikeUuData)) {
                 flushAttachment()
+                styleFormatFields = null
                 section = when (line.lowercase()) {
                     "[script info]" -> Section.INFO
-                    "[v4+ styles]", "[v4 styles]", "[v4 styles+]" -> Section.STYLES
+                    "[v4+ styles]", "[v4 styles+]" -> Section.STYLES
+                    "[v4 styles]" -> Section.STYLES_SSA
                     "[events]" -> Section.EVENTS
                     "[fonts]" -> Section.FONTS
                     "[graphics]" -> Section.GRAPHICS
@@ -73,16 +87,38 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
                         pendingAttData.append(line)
                     }
                 }
-                else -> {
+                Section.STYLES, Section.STYLES_SSA -> {
                     when {
-                        line.startsWith("Format:", ignoreCase = true) -> Unit
-                        line.startsWith("Style:", ignoreCase = true) -> styles += AssStyle.parse(line)
-                        line.startsWith("Dialogue:", ignoreCase = true) ||
-                            line.startsWith("Comment:", ignoreCase = true) ->
-                            events += AssEvent.parse(line).copy(id = eventIdx++, row = events.size)
-                        section == Section.INFO -> AssInfo.parse(line)?.let { info += it }
+                        line.startsWith("Format:", ignoreCase = true) ->
+                            styleFormatFields = line.substringAfter(':').split(',').map { it.trim() }
+                        line.startsWith("Style:", ignoreCase = true) -> {
+                            val parsed = runCatching {
+                                AssStyle.parse(line, ssa = section == Section.STYLES_SSA, formatFields = styleFormatFields)
+                            }.getOrElse {
+                                // Format 行与实际列数不符时退回按位置解析，尽量不丢样式
+                                runCatching { AssStyle.parse(line, ssa = false, formatFields = null) }.getOrNull()
+                            }
+                            parsed?.let { styles += it }
+                        }
                     }
                 }
+                Section.EVENTS -> {
+                    when {
+                        line.startsWith("Dialogue:", ignoreCase = true) ||
+                            line.startsWith("Comment:", ignoreCase = true) ->
+                            runCatching { AssEvent.parse(raw) }
+                                .getOrNull()
+                                ?.let { events += it.copy(id = eventIdx++, row = events.size) }
+                    }
+                }
+                Section.INFO -> {
+                    if (AssInfo.isVerbatimLine(line)) {
+                        info += AssInfo.rawLine(raw.trimEnd('\r', '\n'))
+                    } else {
+                        AssInfo.parse(line)?.let { info += it }
+                    }
+                }
+                Section.OTHER -> Unit
             }
         }
         flushAttachment()
@@ -97,26 +133,31 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
 
     override fun write(script: AssScript, options: WriteOptions): String = buildString {
         val scriptType = if (ssaMode) "v4.00" else "v4.00+"
-        val stylesHeader = if (ssaMode) "[V4 Styles]" else "[V4+ Styles]"
         val msPrecision = options.timePrecision == TimePrecision.THREE_MS
 
         appendLine("[Script Info]")
         val infoLines = script.info.toMutableList()
-        if (infoLines.none { it.key.equals("ScriptType", true) }) {
+        val scriptTypeIdx = infoLines.indexOfFirst { it.key.equals("ScriptType", true) }
+        if (scriptTypeIdx >= 0) {
+            // 以当前格式的类型为准，避免把 .ass 另存为 .ssa 后仍写着 v4.00+
+            infoLines[scriptTypeIdx] = AssInfo("ScriptType", scriptType)
+        } else {
             infoLines.add(0, AssInfo("ScriptType", scriptType))
         }
         infoLines.forEach { appendLine(it.toLine()) }
         appendLine()
 
-        appendLine(stylesHeader)
-        appendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
-        (if (script.styles.isEmpty()) listOf(AssStyle()) else script.styles).forEach { appendLine(it.toStyleLine()) }
-        appendLine()
+        appendLine(if (ssaMode) "[V4 Styles]" else "[V4+ Styles]")
+        if (ssaMode) {
+            appendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, OutlineColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding")
+        } else {
+            appendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
+        }
+        (if (script.styles.isEmpty()) listOf(AssStyle()) else script.styles).forEach {
+            appendLine(if (ssaMode) it.toSsaStyleLine() else it.toStyleLine())
+        }
 
-        appendLine("[Events]")
-        appendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
-        script.events.forEach { appendLine(it.toLine(msPrecision)) }
-
+        // 与 Aegisub 的写出顺序一致：[Fonts] / [Graphics] 位于 [Events] 之前
         val fonts = script.attachments.filter { it.group == AttachmentGroup.FONT }
         if (fonts.isNotEmpty()) {
             appendLine()
@@ -130,6 +171,15 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
             appendLine("[Graphics]")
             graphics.forEach { appendLine(it.toAssLines()) }
         }
+
+        appendLine()
+        appendLine("[Events]")
+        if (ssaMode) {
+            appendLine("Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
+        } else {
+            appendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
+        }
+        script.events.forEach { appendLine(it.toLine(msPrecision, ssa = ssaMode)) }
     }
 }
 
