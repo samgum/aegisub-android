@@ -94,6 +94,25 @@ class MatroskaDemuxerTest {
         assertEquals("Bye", result.script.events[1].text)
     }
 
+    @Test fun import_mkvtoolnix_9_column_block_keeps_commas_in_text() {
+        // mkvtoolnix 的存储格式没有 Start/End 占位列，正文里的逗号必须完整保留
+        val track = MatroskaDemuxer.SubtitleTrack(3, "Signs", "jpn", "S_TEXT/ASS", true, false)
+        val cues = listOf(
+            MatroskaDemuxer.Cue(1_000, 2_000, "0,1,Sign,,0,0,0,,Hello, world, again"),
+            MatroskaDemuxer.Cue(3_000, 1_000, "1,0,Default,,10,20,30,blur,One comma, kept"),
+            MatroskaDemuxer.Cue(4_000, 1_000, "2,0,Default,,0,0,0,,No comma"),
+        )
+        val r = MkvSubtitleImport.toScript(track, cues)
+        assertEquals(3, r.importedLines)
+        assertEquals("Hello, world, again", r.script.events[0].text)
+        assertEquals(1, r.script.events[0].layer)
+        assertEquals("Sign", r.script.events[0].style)
+        assertEquals("One comma, kept", r.script.events[1].text)
+        assertEquals("blur", r.script.events[1].effect)
+        assertEquals(io.github.samgum.aegisub.domain.model.Margins(10, 20, 30), r.script.events[1].margins)
+        assertEquals("No comma", r.script.events[2].text)
+        assertEquals(listOf("Sign"), r.addedStyles)
+    }
     @Test fun bitmap_track_reports_unsupported() {
         val track = MatroskaDemuxer.SubtitleTrack(3, "", "eng", "S_HDMV/PGS", false, false)
         val r = MkvSubtitleImport.toScript(track, emptyList())
@@ -108,5 +127,6 @@ class MatroskaDemuxerTest {
         assertArrayEquals(att.data, a.decodeBytes())
     }
 }
+
 
 

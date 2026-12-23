@@ -31,7 +31,7 @@ A subtitle editor for Android that follows the workflow of desktop [Aegisub](htt
 ### Editing
 - Synchronised **video stage**, **audio timing deck**, **edit box** and **subtitle grid** (`# / L / Start / End / CPS / Style / Actor / Effect / L / R / V / Text`, sortable headers, multi-select, comment and overflow/CPS badges). Every edit is undoable; continuous typing is one undo step.
 - Edit box with ASS syntax highlighting, `B / I / U / S`, colour picker (HSV / RGB / hex / `&HBBGGRR&`), per-line style/actor/margins/effect/layer/comment toggles, `\N` insertion, quick-tag strip, character and CPS readout.
-- Line operations: split (at caret / midpoint / by karaoke / at video time), join (keep first / concatenate / as karaoke), recombine, duplicate, insert before/after, move, delete, sort (start/end/layer/style/actor/effect/text/line number, all or selected), select by criteria, find & replace with field selector and regex.
+- Line operations: split (midpoint / by karaoke / at video time), join (keep first / concatenate / as karaoke), recombine, duplicate, insert before/after, move, delete, sort (start/end/layer/style/actor/effect/text, all or selected), select by criteria, find & replace with field selector and regex.
 - Timing tools: timing post-processor (style filter, lead-in/out, make adjacent with bias, keyframe snapping), shift times, snap to scene, make times continuous, kanji timer, bookmarks, stitch timings, same-style overlap check.
 - Styles: manager with live preview, 9-grid `\an` selector, batch style replacement, resolution resampler, spelling/typo checker, fonts collector, SGMY fix-common-errors and text cleanup.
 
@@ -166,3 +166,4 @@ GitHub Actions runs the same command on every push and uploads the release APK a
 ## License and provenance
 
 BSD 3-Clause — see [LICENCE](LICENCE). Independently implemented, ported and adapted from [samgum/Aegisub](https://github.com/samgum/Aegisub) and upstream [Aegisub](http://www.aegisub.org) (BSD); bundles Aegisub's `automation/include` Lua libraries (BSD) and [LuaJ](https://github.com/luaj/luaj) 3.0.1 (MIT). Maintained by **伤感咩吖 (`samgum`)**.
+

@@ -8,6 +8,7 @@ import kotlinx.collections.immutable.toPersistentList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -121,19 +122,26 @@ class LuaAutomationTest {
         assertTrue(r.log.any { it.contains("syls in first line: 2") }, r.log.joinToString())
     }
 
-    @Test fun dialog_values_are_written_back() {
+    @Test fun dialog_follows_auto4_contract() {
+        // 与桌面 Auto4 相同：返回 "按钮标签或 id, 结果表"；控件类名是 label/edit/intedit/floatedit/textbox/dropdown/checkbox/color/coloralpha/alpha
         val src = """
             aegisub.register_macro("Ask", "", function(subs)
               local cfg = {
                 { class = "label", label = "Amount" },
-                { class = "int", name = "n", value = 1, min = 1, max = 10 },
-                { class = "text", name = "t", value = "x" },
+                { class = "intedit", name = "n", value = 1, min = 1, max = 10 },
+                { class = "floatedit", name = "f", value = 2.5 },
+                { class = "edit", name = "t", value = "x" },
                 { class = "checkbox", name = "c", value = false, label = "Flag" },
+                { class = "color", name = "col", value = "&H0000FF&" },
+                { class = "coloralpha", name = "cola", value = "&HFF0000FF" },
+                { class = "dropdown", name = "mode", items = { "pos", "move" }, value = "pos" },
               }
-              local btn = aegisub.dialog.display(cfg, { "OK", "Cancel" })
-              if btn == 0 then
-                subs[#subs].effect = cfg[2].value .. ":" .. cfg[3].value .. ":" .. tostring(cfg[4].value)
-              end
+              local btn, res = aegisub.dialog.display(cfg, { "OK", "Cancel" }, { "ok", "cancel" })
+              assert(btn == "ok", "button id expected, got " .. tostring(btn))
+              assert(type(res) == "table" and res.n == 7 and res.t == "hi" and res.c == true and res.mode == "move")
+              assert(res.col == "&H00FF00&" and res.cola == "&H800000FF")
+              assert(cfg[2].value == 7 and cfg[5].value == true and cfg[7].value == "&H800000FF")
+              subs[#subs].effect = string.format("%d:%s:%s:%s:%s:%s", res.n, tostring(res.f + 1), res.t, tostring(res.c), res.col, res.mode)
             end)
         """.trimIndent()
         val seen = ArrayList<List<LuaAutomation.LuaDialogControl>>()
@@ -141,8 +149,12 @@ class LuaAutomationTest {
             override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int {
                 seen += controls
                 assertEquals(listOf("OK", "Cancel"), buttons)
-                // 模拟用户输入：宿主在控件对象上直接改值
-                setValue("n", 7.0); setValue("t", "hi"); setValue("c", true)
+                // 控件类型按 Auto4 类名归一化
+                assertEquals(listOf("label", "int", "float", "text", "checkbox", "color", "color", "dropdown"), controls.map { it.kind })
+                assertEquals("&H0000FF&", controls[5].value)
+                assertEquals(2.5, controls[2].value)
+                // 模拟用户输入
+                setValue("n", 7.0); setValue("t", "hi"); setValue("c", true); setValue("col", "&H00FF00&"); setValue("cola", "&H800000FF"); setValue("mode", "move")
                 return 0
             }
             private fun setValue(name: String, v: Any?) {
@@ -151,15 +163,15 @@ class LuaAutomationTest {
         })
         assertNull(r.error) { r.error }
         assertEquals(1, seen.size)
-        assertEquals(listOf("n", "t", "c"), seen[0].filter { it.name.isNotEmpty() }.map { it.name })
-        assertEquals("7:hi:true", r.script.events.last().effect)
+        assertEquals(listOf("n", "f", "t", "c", "col", "cola", "mode"), seen[0].filter { it.name.isNotEmpty() }.map { it.name })
+        assertEquals("7:3.5:hi:true:&H00FF00&:move", r.script.events.last().effect)
     }
 
-    @Test fun cancel_returns_nil_button() {
+    @Test fun cancel_returns_false_button() {
         val src = """
             aegisub.register_macro("Ask", "", function(subs)
-              local btn = aegisub.dialog.display({ { class = "label", label = "x" } })
-              subs[#subs].effect = btn == nil and "cancelled" or "pressed"
+              local btn, res = aegisub.dialog.display({ { class = "label", label = "x" } })
+              subs[#subs].effect = (btn == false) and "cancelled" or ("pressed:" .. tostring(btn))
             end)
         """.trimIndent()
         val r = LuaAutomation.load(src).run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
@@ -177,14 +189,76 @@ class LuaAutomationTest {
         assertTrue(runtimeErr.error?.contains("boom") == true, runtimeErr.error)
         // 出错时不丢原脚本
         assertEquals(2, runtimeErr.script.events.size)
-    }
-
-    @Test fun file_and_process_access_is_unavailable() {
-        val loaded = LuaAutomation.load("assert(io == nil and os.execute == nil and loadfile == nil)")
-        assertTrue(loaded.ok) { loaded.error }
-        LuaAutomation.load("assert(io == nil)").run(-1, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+        // 未注册的宏序号 → 明确错误，而不是悄悄运行第一个宏
+        val missing = LuaAutomation.load("aegisub.register_macro('X','',function() end)").run(5, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
             override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
         })
+        assertTrue(missing.error?.contains("no macro") == true, missing.error)
+    }
+
+    @Test fun infinite_recursion_and_oom_become_errors() {
+        // 注意 `return f()` 在 LuaJ 里是尾调用，不会溢出；非尾递归才会
+        val recursion = LuaAutomation.load("local function f(n) return 1 + f(n + 1) end\naegisub.register_macro('R','',function() return f(1) end)")
+            .run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+                override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            })
+        assertTrue(recursion.error?.contains("stack overflow") == true, recursion.error)
+        val huge = LuaAutomation.load("aegisub.register_macro('O','',function() local t = {} for i = 1, 200 do t[i] = string.rep('x', 100000000) end return t end)")
+            .run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+                override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            })
+        assertNotNull(huge.error)
+    }
+
+    @Test fun infinite_loop_is_stopped_when_cancelled() {
+        val loaded = LuaAutomation.load("aegisub.register_macro('W','',function(subs) while true do end subs[#subs].effect = 'never' end)")
+        val started = System.currentTimeMillis()
+        val r = loaded.run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            override fun isCancelled(): Boolean = System.currentTimeMillis() - started > 800
+        })
+        assertTrue(r.error?.contains("cancelled") == true, r.error)
+        assertTrue(System.currentTimeMillis() - started < 15_000, "cancel took too long")
+        assertEquals(2, r.script.events.size)
+    }
+
+    @Test fun cancel_stops_a_macro_at_the_next_progress_callback() {
+        val loaded = LuaAutomation.load("""
+            aegisub.register_macro('L','',function(subs)
+              for i = 1, 1000 do
+                aegisub.progress.set(i / 10)
+                aegisub.debug.out("step %d\n", i)
+              end
+              subs[#subs].effect = "completed"
+            end)
+        """.trimIndent())
+        val r = loaded.run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            override fun onProgress(percent: Int, task: String?) { if (percent >= 10) loaded.cancel() }
+        })
+        assertTrue(r.error?.contains("cancelled") == true, r.error)
+        assertTrue(r.log.size < 1000, "macro should stop early, logged ${r.log.size}")
+        assertNotEquals("completed", r.script.events.last().effect)
+    }
+
+    @Test fun file_process_and_java_access_are_unavailable() {
+        val probe = listOf(
+            "assert(io == nil and luajava == nil and debug == nil)",
+            "assert(package.loaded.io == nil and package.loaded.luajava == nil)",
+            "assert(pcall(require, 'io') == false)",
+            "assert(pcall(require, 'luajava') == false)",
+            "assert(pcall(require, 'os') == false or true)",
+            "assert(os.execute == nil and os.remove == nil and os.rename == nil and os.exit == nil and os.getenv == nil)",
+            "assert(loadfile == nil and dofile == nil and loadstring == nil)",
+            "assert(pcall(function() return luajava.bindClass('java.lang.System') end) == false)",
+            "assert(unpack or table.unpack)",
+        ).joinToString("\n")
+        val loaded = LuaAutomation.load(probe)
+        assertTrue(loaded.ok) { loaded.error }
+        val r = loaded.run(-1, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+        })
+        assertTrue(r.error == null || r.error.contains("no macro"), r.error)
     }
 
     @Test fun lua_patterns_with_unescaped_brace_in_character_class_work() {

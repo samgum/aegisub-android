@@ -17,15 +17,23 @@ import org.luaj.vm2.lib.ThreeArgFunction
 import org.luaj.vm2.lib.TwoArgFunction
 import org.luaj.vm2.lib.VarArgFunction
 import org.luaj.vm2.lib.ZeroArgFunction
-import org.luaj.vm2.lib.jse.JsePlatform
+import org.luaj.vm2.lib.BaseLib
+import org.luaj.vm2.lib.Bit32Lib
+import org.luaj.vm2.lib.CoroutineLib
+import org.luaj.vm2.lib.PackageLib
+import org.luaj.vm2.lib.TableLib
+import org.luaj.vm2.lib.StringLib
+import org.luaj.vm2.compiler.LuaC
+import org.luaj.vm2.lib.jse.JseMathLib
+import org.luaj.vm2.lib.jse.JseOsLib
 
 /**
  * Automation 4 / Lua 脚本运行时（基于纯 Java 的 LuaJ 3.0，无需 LuaJIT 或 NDK）。
  *
  * 提供 Aegisub Auto4 的 `aegisub.*` API 子集，以及 `subs` 这条按 1 起始索引的行集合：
  * - `aegisub.register_macro(name, description, fn[, validation])`、`aegisub.progress.*`、`aegisub.debug.out`
- * - `aegisub.dialog.display(config)`：把 `label/int/float/text/textbox/dropdown/checkbox/color/coloralpha` 控件
- *   交给宿主 UI 渲染（见 [LuaAutomationHost.displayDialog]），并把用户的输入回写到 config 表
+ * - `aegisub.dialog.display(config, buttons, button_ids)`：`label/edit/intedit/floatedit/textbox/dropdown/checkbox/color/coloralpha/alpha`
+ *   控件交给宿主 UI 渲染（见 [LuaAutomationHost.displayDialog]）；返回 `按钮标签或 id, 结果表`（取消返回 `false`），并把输入回写到 config 表
  * - `aegisub.text_extents(style, text)`：没有字体引擎，用字宽估算（CJK 1em，ASCII 约 0.55em）
  * - `aegisub.video_size()`、`aegisub.project_properties()`、`aegisub.gettext`、`aegisub.set_undo_point`
  * - `include("karaskel.lua")` 等：随包携带上游 Aegisub 的 `automation/include` 库（BSD）
@@ -33,7 +41,9 @@ import org.luaj.vm2.lib.jse.JsePlatform
  * `subs[i]` 返回一个普通的 Lua 表（字段与 Auto4 相同）；脚本结束后按表里的值重建脚本，
  * 因此脚本必须把修改后的表写回 `subs[i] = line`（与桌面一致）。`subs.insert / delete / deleterange` 直接操作该表。
  *
- * 不支持：`aegisub.ffi`、`re`（需要 lpeg）、`io`/`os` 文件系统操作、MoonScript。
+ * 沙箱：不装载 IoLib / LuajavaLib，`io`、`luajava`、`os` 的文件与进程函数、`dofile`、`loadfile`、`debug` 均不可用，
+ * `require` 只能取到已注册的模块。不支持：`aegisub.ffi`、`re`（需要 lpeg）、MoonScript。
+ * 宏在 [Result.cancel] 后会在 progress / debug / text_extents / dialog 等回调处中断；纯计算死循环无法被打断。
  *
  * @author 伤感咩吖
  */
@@ -87,13 +97,16 @@ class LuaAutomation private constructor(
     )
 
     private val macros = mutableListOf<Pair<Macro, LuaValue>>()
-    private val log = mutableListOf<String>()
+    private val log = java.util.Collections.synchronizedList(mutableListOf<String>())
     private var host: Host = object : Host {
         override fun displayDialog(controls: List<LuaDialogControl>, buttons: List<String>): Int? = null
     }
 
     companion object {
-    /** 把 Lua 模式中字符类 `[...]` 之外、未被 `%` 转义的 `}` 改写为 `%}`。 */
+        /** 单个宏的最长运行时间；超过后强制停止脚本线程。 */
+        const val MACRO_TIMEOUT_MS = 5 * 60 * 1000L
+
+    /** 把 Lua 模式中字符类 `[...]` 之外、未被 `%` 转义的 `}` 改写为单元素字符类 `[}]`（`%bxy` 的两个字符原样保留）。 */
     internal fun escapeStrayClosingBraces(pattern: String): String {
         val sb = StringBuilder(pattern.length + 8)
         var inClass = false
@@ -304,72 +317,140 @@ class LuaAutomation private constructor(
             return null
         }
 
-        /** 编译并执行脚本的顶层代码，收集注册的宏。失败时 [error] 为 Lua 错误信息。 */
+        /** 编译并执行脚本的顶层代码，收集注册的宏。失败时 [error] 为错误信息（不会抛出）。 */
         fun load(source: String, scriptName: String = "macro.lua"): Result {
-            val engine = LuaAutomation(JsePlatform.standardGlobals(), scriptName)
+            val engine = LuaAutomation(sandboxedGlobals(), scriptName)
             return try {
                 engine.usePureStringPatterns()
                 // 顶层代码就会调用 aegisub.register_macro / include，所以 API 必须在加载前可用
                 engine.installAegisubApi(AssScript.default(), LuaTable())
                 engine.globals.load(source, scriptName).call()
                 Result(engine.macros.map { it.first }, null, engine, engine.log.toList())
-            } catch (e: LuaError) {
-                Result(emptyList(), e.message ?: e.toString(), null, engine.log.toList())
+            } catch (e: Throwable) {
+                // 死循环递归会抛 StackOverflowError、超大字符串会 OOM：都要变成错误信息而不是让应用崩溃
+                Result(emptyList(), e.luaMessage(), null, engine.log.toList())
             }
         }
 
+        /**
+         * 沙箱化的全局环境：与 JsePlatform.standardGlobals() 相同的标准库，但**不装载** IoLib 与 LuajavaLib
+         * （后者可绑定任意 Java 类、执行进程），并把 `package.loaded.io / luajava`、`package.loaders` 之外的搜索路径、
+         * `os` 的文件与进程函数、`dofile / loadfile / loadstring` 全部置空。
+         */
+        private fun sandboxedGlobals(): Globals = Globals().also { g ->
+            g.load(BaseLib())
+            g.load(PackageLib())
+            g.load(Bit32Lib())
+            g.load(TableLib())
+            g.load(StringLib())
+            g.load(CoroutineLib())
+            g.load(JseMathLib())
+            g.load(JseOsLib())
+            LuaC.install(g)
+            g.set("io", LuaValue.NIL)
+            g.set("dofile", LuaValue.NIL)
+            g.set("loadfile", LuaValue.NIL)
+            g.set("loadstring", LuaValue.NIL)
+            g.get("os").let { os -> if (os.istable()) {
+                for (k in listOf("execute", "remove", "rename", "exit", "getenv", "tmpname", "clock")) os.set(k, LuaValue.NIL)
+            } }
+            g.get("package").let { pkg -> if (pkg.istable()) {
+                pkg.get("loaded").let { loaded -> if (loaded.istable()) { loaded.set("io", LuaValue.NIL); loaded.set("luajava", LuaValue.NIL) } }
+                // 只保留 preload 搜索器：require 只能取到已注册的模块（aegisub.util / aegisub.unicode）
+                pkg.get("loaders").let { loaders -> if (loaders.istable()) { loaders.set(2, LuaValue.NIL); loaders.set(3, LuaValue.NIL); loaders.set(4, LuaValue.NIL) } }
+                pkg.get("searchers").let { searchers -> if (searchers.istable()) { searchers.set(2, LuaValue.NIL); searchers.set(3, LuaValue.NIL); searchers.set(4, LuaValue.NIL) } }
+                pkg.set("searchpath", LuaValue.NIL)
+            } }
+            g.set("luajava", LuaValue.NIL)
+            g.set("debug", LuaValue.NIL)
+        }
+
+        private fun Throwable.luaMessage(): String = when (this) {
+            is LuaError -> message ?: toString()
+            is StackOverflowError -> "stack overflow (infinite recursion?)"
+            is OutOfMemoryError -> "out of memory"
+            else -> "${javaClass.simpleName}: $message"
+        }
     }
 
     /** [load] 的结果：宏列表，或错误。 */
     class Result(val macros: List<Macro>, val error: String?, private val engine: LuaAutomation?, val log: List<String>) {
         internal fun enginePatternRewrites(): Int = engine?.patternRewrites ?: -1
         val ok: Boolean get() = error == null
+
         fun run(macroIndex: Int, script: AssScript, selectedIds: Set<Long>, activeId: Long?, host: Host): RunResult {
             val e = engine ?: return RunResult(script, log, error ?: "script not loaded", false)
             return e.runMacro(macroIndex, script, selectedIds, activeId, host)
         }
+
+        /** 请求停止正在运行的宏：progress / debug / text_extents / dialog 等回调处会中断。纯计算死循环无法被打断。 */
+        fun cancel() { engine?.cancelled = true }
     }
 
     // ------------------------------------------------------------------ 运行
 
-    private fun runMacro(macroIndex: Int, script: AssScript, selectedIds: Set<Long>, activeId: Long?, host: Host): RunResult {
-        this.host = host
-        val entry = macros.firstOrNull { it.first.index == macroIndex } ?: macros.firstOrNull()
-            ?: return RunResult(script, log.toList(), "no macro registered", false)
-        log.clear()
-        val subs = toSubs(script)
-        val selected = LuaTable().also { t -> selectedIds.forEachIndexed { i, id -> script.events.indexOfFirst { e -> e.id == id }.takeIf { it >= 0 }?.let { t.set(i + 1, LuaValue.valueOf(it + 1)) } } }
-        val activeIndex = activeId?.let { id -> script.events.indexOfFirst { e -> e.id == id } }?.takeIf { it >= 0 }?.plus(1)
-        val activeLine = activeIndex?.let { subs.get(it) } ?: LuaValue.NIL
-        return try {
-            installAegisubApi(script, subs)
-            entry.second.call(subs, selected, activeLine)
-            RunResult(fromSubs(subs, script), log.toList(), null, host.isCancelled())
-        } catch (e: LuaError) {
-            RunResult(fromSubs(subs, script), log.toList(), e.message ?: e.toString(), false)
-        }
+    @Volatile
+    private var cancelled = false
+    private var currentScript: AssScript = AssScript.default()
+
+    private fun logSnapshot(): List<String> = synchronized(log) { log.toList() }
+
+    private fun checkCancelled() {
+        if (cancelled || host.isCancelled()) { cancelled = false; throw LuaError("cancelled") }
     }
 
-    // ------------------------------------------------------------------ 基础库（禁用文件系统 / 进程）
+    private fun runMacro(macroIndex: Int, script: AssScript, selectedIds: Set<Long>, activeId: Long?, host: Host): RunResult {
+        this.host = host
+        cancelled = false
+        currentScript = script
+        val entry = macros.firstOrNull { it.first.index == macroIndex }
+            ?: return RunResult(script, log.toList(), "no macro #${macroIndex + 1} registered", false)
+        log.clear()
+        val subs = toSubs(script)
+        val selected = LuaTable().also { t ->
+            var n = 0
+            for (id in selectedIds) {
+                val idx = script.events.indexOfFirst { e -> e.id == id }
+                if (idx >= 0) t.set(++n, LuaValue.valueOf(idx + 1))
+            }
+        }
+        val activeIndex = activeId?.let { id -> script.events.indexOfFirst { e -> e.id == id } }?.takeIf { it >= 0 }?.plus(1)
+        val activeLine = activeIndex?.let { subs.get(it) } ?: LuaValue.NIL
 
-    init {
-        // 手机上没有桌面 Aegisub 的文件系统语义；io/os 的写操作一律不可用，避免脚本误删用户文件
-        globals.set("io", LuaValue.NIL)
-        globals.get("os").let { os -> if (os.istable()) { os.set("execute", LuaValue.NIL); os.set("remove", LuaValue.NIL); os.set("rename", LuaValue.NIL); os.set("exit", LuaValue.NIL); os.set("getenv", LuaValue.NIL); os.set("tmpname", LuaValue.NIL) } }
-        globals.set("dofile", LuaValue.NIL)
-        globals.set("loadfile", LuaValue.NIL)
-        globals.set("loadstring", LuaValue.NIL)
+        // 宏在独立线程里执行：纯计算死循环无法用协作式中断，只能靠 [Result.cancel] / 超时后强制停止该线程
+        val outcome = arrayOfNulls<RunResult>(1)
+        val worker = Thread({
+            try {
+                installAegisubApi(script, subs)
+                entry.second.call(subs, selected, activeLine)
+                outcome[0] = RunResult(fromSubs(subs, script), logSnapshot(), null, false)
+            } catch (e: Throwable) {
+                // 被强制停止（ThreadDeath）或栈溢出 / OOM：不写回可能处于中间状态的脚本
+                val reason = if (cancelled || host.isCancelled()) "cancelled" else e.luaMessage()
+                outcome[0] = RunResult(script, logSnapshot(), reason, reason == "cancelled")
+            }
+        }, "aegisub-lua")
+        worker.isDaemon = true
+        worker.start()
+        val deadline = System.currentTimeMillis() + MACRO_TIMEOUT_MS
+        while (worker.isAlive) {
+            worker.join(100)
+            if (worker.isAlive && (cancelled || host.isCancelled() || System.currentTimeMillis() > deadline)) {
+                cancelled = true
+                runCatching { worker.stop() }
+                worker.join(3_000)
+                break
+            }
+        }
+        return outcome[0] ?: RunResult(script, logSnapshot(), "script did not stop within ${MACRO_TIMEOUT_MS / 1000} s and could not be interrupted", cancelled)
     }
 
     /**
-     * JsePlatform 的 `string.find/gsub/match` 把 Lua 模式翻译成 java.util.regex，
-     * 像 `[^}]` 这种在 Lua 里合法、在 Java 正则里非法的写法会直接抛 PatternSyntaxException
-     * （上游 karaskel 就用了它）。改用 LuaJ 的纯 Java 模式匹配实现，语义与 Lua 一致。
+     * LuaJ 的 `string.find/gmatch/gsub/match` 都建立在 java.util.regex 之上，且把 Lua 模式里裸露的 `}`
+     * 原样留给 Java 正则。OpenJDK 容忍多余的 `}`，Android 的 ICU 正则却直接报 PatternSyntaxException。
+     * 这里给四个函数包一层：把字符类之外未转义的 `}` 改写成单元素字符类 `[}]`（LuaJ 会把 `%}` 还原成裸 `}`，所以不能用 `%}`）。
      */
     private fun usePureStringPatterns() {
-        // LuaJ 3.0.1 的 string.find/gmatch/gsub/match 都建立在 java.util.regex 之上，且把 Lua 模式里的 `}`
-        // 原样留给 Java 正则。OpenJDK 容忍多余的 `}`，Android 的 ICU 正则却直接报 PatternSyntaxException，
-        // 所以上游 karaskel 的 "{[^}]*}" 在手机上会炸。这里给四个函数包一层：把字符类之外未转义的 `}` 改写成 `%}`。
         // 字符串方法的元表也指向同一个 string 表，方法语法 s:gsub(...) 走的是同一批函数
         val stringTable = globals.get("string")
         if (!stringTable.istable()) return
@@ -393,7 +474,8 @@ class LuaAutomation private constructor(
                 }
             })
         }
-        // 方法语法 s:gsub(...) 通过 LuaString 的元表查函数，而不是全局 string 表：两张表都要替换
+        // 方法语法 s:gsub(...) 通过 LuaString 的元表查函数，而不是全局 string 表：把元表的 __index 指到当前 string 表
+        // （LuaString.s_metatable 是进程级静态，每次创建引擎都重新指向当前引擎的表即可）
         runCatching {
             val metaIndex = org.luaj.vm2.LuaString.s_metatable.get(LuaValue.INDEX)
             if (metaIndex.istable() && !metaIndex.raweq(stringTable)) {
@@ -444,16 +526,16 @@ class LuaAutomation private constructor(
 
         val progress = LuaTable()
         progress.set("set", object : OneArgFunction() {
-            override fun call(arg: LuaValue): LuaValue { host.onProgress(arg.toint(), null); return LuaValue.NIL }
+            override fun call(arg: LuaValue): LuaValue { checkCancelled(); host.onProgress(arg.toint(), null); return LuaValue.NIL }
         })
         progress.set("task", object : OneArgFunction() {
-            override fun call(arg: LuaValue): LuaValue { host.onProgress(-1, arg.optjstring("")); return LuaValue.NIL }
+            override fun call(arg: LuaValue): LuaValue { checkCancelled(); host.onProgress(-1, arg.optjstring("")); return LuaValue.NIL }
         })
         progress.set("title", object : OneArgFunction() {
             override fun call(arg: LuaValue): LuaValue = LuaValue.NIL
         })
         progress.set("is_cancelled", object : ZeroArgFunction() {
-            override fun call(): LuaValue = if (host.isCancelled()) LuaValue.TRUE else LuaValue.FALSE
+            override fun call(): LuaValue = if (cancelled || host.isCancelled()) LuaValue.TRUE else LuaValue.FALSE
         })
         ag.set("progress", progress)
 
@@ -461,6 +543,7 @@ class LuaAutomation private constructor(
         debug.set("out", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
                 // 与桌面一致：第一个参数为日志级别（可省略）
+                checkCancelled()
                 val (level, rest) = if (args.isnumber(1)) args.toint(1) to args.subargs(2) else 3 to args
                 if (level > 5) return LuaValue.NIL
                 val msg = formatLua(rest)
@@ -472,15 +555,15 @@ class LuaAutomation private constructor(
 
         ag.set("video_size", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
-                val w = script.getScriptInfo("PlayResX")?.toIntOrNull() ?: 384
-                val h = script.getScriptInfo("PlayResY")?.toIntOrNull() ?: 288
+                val w = currentScript.getScriptInfo("PlayResX")?.toIntOrNull() ?: 384
+                val h = currentScript.getScriptInfo("PlayResY")?.toIntOrNull() ?: 288
                 return LuaValue.varargsOf(arrayOf(LuaValue.valueOf(w), LuaValue.valueOf(h)))
             }
         })
         ag.set("project_properties", object : ZeroArgFunction() {
             override fun call(): LuaValue = LuaTable().also { t ->
-                t.setv("res_x", script.getScriptInfo("PlayResX")?.toIntOrNull() ?: 384)
-                t.setv("res_y", script.getScriptInfo("PlayResY")?.toIntOrNull() ?: 288)
+                t.setv("res_x", currentScript.getScriptInfo("PlayResX")?.toIntOrNull() ?: 384)
+                t.setv("res_y", currentScript.getScriptInfo("PlayResY")?.toIntOrNull() ?: 288)
                 t.setv("video_file", ""); t.setv("timecodes_file", ""); t.setv("keyframes_file", ""); t.setv("style_directory", "")
             }
         })
@@ -501,6 +584,7 @@ class LuaAutomation private constructor(
 
         ag.set("text_extents", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
+                checkCancelled()
                 val style = args.checktable(1); val text = args.checkstring(2)
                 val fontSize = style.get("fontsize").optdouble(40.0)
                 val plain = text.optjstring("").replace(Regex("""\{[^}]*\}"""), "")
@@ -527,6 +611,7 @@ class LuaAutomation private constructor(
         // aegisub.parse_karaoke_data(line)：把一行按 \k/\kf/\ko 拆成从 0 起始的音节表（karaskel 依赖）
         ag.set("parse_karaoke_data", object : OneArgFunction() {
             override fun call(line: LuaValue): LuaValue {
+                checkCancelled()
                 val lt = line.checktable()
                 val text = lt.get("text").checkjstring()
                 val startTime = lt.get("start_time").optlong(0)
@@ -572,17 +657,29 @@ class LuaAutomation private constructor(
             }
         })
 
-        // dialog.display(config, buttons?, button_ids?) → 按下的按钮序号；取消返回 nil
+        // dialog.display(config, buttons?, button_ids?) → 按下的按钮（label 或 id 字符串），取消返回 false；
+        // 第二个返回值是按控件名索引的结果表（与桌面 Auto4 相同）。同时把值回写到 config 表，方便只读 config 的脚本。
         ag.set("dialog", LuaTable().also { dlg ->
             dlg.set("display", object : VarArgFunction() {
                 override fun invoke(args: Varargs): Varargs {
+                    checkCancelled()
                     val config = args.checktable(1)
-                    val buttons = if (args.istable(2)) (1..args.checktable(2).length()).map { args.checktable(2).get(it).checkjstring() } else listOf("OK")
+                    val buttonTable = args.arg(2).let { if (it.istable()) it as LuaTable else LuaTable() }
+                    val buttons = if (buttonTable.istable() && buttonTable.length() > 0) (1..buttonTable.length()).map { buttonTable.get(it).checkjstring() } else listOf("OK")
+                    val idsTable = args.arg(3).let { if (it.istable()) it as LuaTable else null }
+                    val ids = if (idsTable != null) (1..idsTable.length()).map { idsTable.get(it).optjstring(null) } else emptyList()
                     val controls = (1..config.length()).map { i -> toControl(config.get(i).checktable()) }
-                    val pressed = host.displayDialog(controls, buttons) ?: return LuaValue.NIL
-                    // 回写用户输入
-                    (1..config.length()).forEach { i -> config.get(i).set("value", controls[i - 1].let { c -> if (c.isInteger) LuaValue.valueOf((c.value as? Double ?: 0.0).toInt()) else when (val v = c.value) { is Double -> LuaValue.valueOf(v); is Boolean -> LuaValue.valueOf(v); else -> LuaValue.valueOf(v?.toString() ?: "") } }) }
-                    return LuaValue.valueOf(pressed)
+                    val pressed = host.displayDialog(controls, buttons) ?: return LuaValue.FALSE
+                    // 回写用户输入：config 表原地更新 + 结果表
+                    val results = LuaTable()
+                    (1..config.length()).forEach { i ->
+                        val c = controls[i - 1]
+                        val lv = c.toLuaValue()
+                        config.get(i).set("value", lv)
+                        if (c.name.isNotEmpty()) results.set(c.name, lv)
+                    }
+                    val answer = ids.getOrNull(pressed) ?: buttons[pressed.coerceIn(buttons.indices)]
+                    return LuaValue.varargsOf(arrayOf(LuaValue.valueOf(answer), results))
                 }
             })
         })
@@ -601,12 +698,13 @@ class LuaAutomation private constructor(
             override fun call(arg: LuaValue): LuaValue {
                 val name = arg.checkjstring()
                 val key = "automation_include:$name"
-                val loaded = globals.get("package").get("loaded").get(key)
-                if (loaded != null && loaded.isboolean() && loaded.toboolean()) return loaded
+                val loaded = globals.get("package").get("loaded")
+                if (loaded.get("$key:loaded").toboolean()) return loaded.get(key)
                 val src = loadInclude(name) ?: throw LuaError("include: module '$name' is not available")
                 val chunk = globals.load(src, "@$name")
                 val result = chunk.call()
-                globals.get("package").get("loaded").set(key, result)
+                loaded.set(key, result)
+                loaded.set("$key:loaded", LuaValue.TRUE)
                 return result
             }
         })
@@ -632,9 +730,21 @@ class LuaAutomation private constructor(
         else -> v.tojstring()
     }
 
+    /**
+     * Auto4 控件类名 → 内部类型：`label`、`edit`→text、`intedit`→int、`floatedit`→float、`textbox`、`dropdown`、`checkbox`，
+     * 以及 `color` / `coloralpha` / `alpha`（值为 `&HBBGGRR&` / `&HAABBGGRR` / `&HAA&` 字符串）。
+     */
     private fun toControl(t: LuaTable): LuaDialogControl {
-        val kind = t.get("class").optjstring("label")
-        val value = t.get("value").let { v -> when { v.isnil() -> null; v.isnumber() -> v.todouble(); v.isboolean() -> v.toboolean(); else -> v.tojstring() } }
+        val kind = when (val raw = t.get("class").optjstring("label")) {
+            "edit" -> "text"; "intedit" -> "int"; "floatedit" -> "float"; "coloralpha", "alpha" -> "color"
+            else -> raw
+        }
+        val v = t.get("value")
+        val value: Any? = when (kind) {
+            "checkbox" -> v.toboolean()
+            "int", "float" -> if (v.isnumber()) v.todouble() else v.tojstring().trim().toDoubleOrNull()
+            else -> if (v.isnil()) null else v.tojstring()
+        }
         val items = t.get("items").let { if (it.istable()) (1..it.length()).map { i -> it.get(i).optjstring("") } else emptyList() }
         return LuaDialogControl(
             name = t.get("name").optjstring(""), kind = kind, label = t.get("label").optjstring(""),
@@ -645,6 +755,13 @@ class LuaAutomation private constructor(
             step = if (t.get("step").isnumber()) t.get("step").todouble() else null,
             items = items, isInteger = kind == "int",
         )
+    }
+
+    private fun LuaDialogControl.toLuaValue(): LuaValue = when (kind) {
+        "int" -> LuaValue.valueOf((value as? Double ?: value?.toString()?.toDoubleOrNull() ?: 0.0).toInt())
+        "float" -> LuaValue.valueOf(value as? Double ?: value?.toString()?.toDoubleOrNull() ?: 0.0)
+        "checkbox" -> LuaValue.valueOf(value as? Boolean ?: false)
+        else -> LuaValue.valueOf(value?.toString() ?: "")
     }
 
     /**
@@ -806,7 +923,13 @@ class LuaAutomation private constructor(
                         borderStyle = l.get("borderstyle").optint(existing.borderStyle),
                         outlineWidth = l.get("outline").optdouble(existing.outlineWidth),
                         shadowWidth = l.get("shadow").optdouble(existing.shadowWidth),
-                        alignment = if (l.get("alignment").isnumber()) l.get("alignment").toint() else if (l.get("justifying").isnumber()) AssStyle.ssaToAss(l.get("justizing").toint()) else existing.alignment,
+                        // Auto4 的样式字段是 `align`（\an 编号）；旧脚本的 `justifying` 为 SSA 编号
+                        alignment = when {
+                            l.get("align").isnumber() -> l.get("align").toint()
+                            l.get("alignment").isnumber() -> l.get("alignment").toint()
+                            l.get("justifying").isnumber() -> AssStyle.ssaToAss(l.get("justifying").toint())
+                            else -> existing.alignment
+                        },
                         margins = io.github.samgum.aegisub.domain.model.Margins(
                             l.get("margin_l").optint(existing.margins.left),
                             l.get("margin_r").optint(existing.margins.right),
@@ -850,8 +973,5 @@ class LuaAutomation private constructor(
     private fun parseStyleColor(v: LuaValue, fallback: io.github.samgum.aegisub.domain.model.AssColor) =
         if (v.isstring()) io.github.samgum.aegisub.domain.model.AssColor.parseAssOrNull(v.tojstring()) ?: fallback else fallback
 }
-
-
-
 
 

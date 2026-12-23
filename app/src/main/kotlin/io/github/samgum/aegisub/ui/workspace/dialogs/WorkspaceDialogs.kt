@@ -212,6 +212,7 @@ fun WorkspaceDialogHost(
             state = viewModel.lua.collectAsStateWithLifecycle().value,
             onLoadScript = viewModel::loadLuaScript,
             onRun = viewModel::runLuaMacro,
+            onCancel = viewModel::cancelLuaMacro,
             onDismiss = dismiss,
         )
 
@@ -832,4 +833,5 @@ private fun KaraokeGeneratorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
+
 

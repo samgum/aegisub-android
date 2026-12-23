@@ -248,7 +248,7 @@ fun SettingsScreen(
                         if (e.type == KeyEventType.KeyDown) {
                             hotkeyVM.setBinding(
                                 action,
-                                KeyCombo(e.isCtrlPressed, e.isShiftPressed, e.isAltPressed, e.nativeKeyEvent.keyCode.toLong()),
+                                KeyCombo(e.isCtrlPressed || e.nativeKeyEvent.metaState.and(android.view.KeyEvent.META_META_ON) != 0, e.isShiftPressed, e.isAltPressed, e.nativeKeyEvent.keyCode.toLong()),
                             )
                             capturingAction = null
                             true
@@ -333,3 +333,4 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         modifier = Modifier.clickable { onCheckedChange(!checked) },
     )
 }
+

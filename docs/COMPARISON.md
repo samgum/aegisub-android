@@ -44,7 +44,7 @@ Status legend:
 | `\k` / `\ko` / `\kf` | ✅ | `\kf` sweeps by glyph width |
 | `\p` drawings | 🟡 | `m l b c n` and quadratic approximation for `s`/`p` |
 | Line collision avoidance | 🟡 | Simple per-band pushing; disabled for `\pos`/`\move`/`\org`/`\t` lines |
-| `\blur` / `\be` | ❌ | Parsed but not rendered |
+| `\blur` / `\be` | 🟡 | Approximated with layered fading outline strokes |
 | `\frx` / `\fry` | 🟡 | Approximated with `cos` compression |
 | `\q0` / `\q3` wrapping styles | 🟡 | Treated like `\q1` (word wrap); `\q2` disables wrapping |
 | Embedded fonts | 🟡 | `[Fonts]` are unpacked and used; system fonts are matched by family name only |
@@ -84,5 +84,6 @@ Fix Common Errors, Lyric Scroll Generator, Simplified↔Traditional conversion (
 | Hardware keyboard hotkeys (customisable), mouse right-click menus, wheel zoom | ✅ |
 | Media decoding (Media3) | ✅ hardware decoding; HDR10/HLG flagged, Dolby Vision profile 5 not tone-mapped |
 | Avisynth / VapourSynth, DirectShow | ❌ |
-| MKV subtitle-track and attachment extraction | ❌ |
+| MKV subtitle-track and attachment extraction | ✅ | (import dialog; no in-player track selection) |
 | Localization | 🟡 Chinese (default) and English string resources for the grid, video stage, edit box, settings, dialogs, menus and workspace; a few ViewModel status messages remain Chinese-only |
+

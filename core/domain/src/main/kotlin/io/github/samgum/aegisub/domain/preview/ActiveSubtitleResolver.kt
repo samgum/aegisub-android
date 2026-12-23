@@ -343,6 +343,8 @@ object ActiveSubtitleResolver {
                     curUnderline = rst.underline; curStrike = rst.strikeout
                     curScaleX = rst.scaleX; curScaleY = rst.scaleY
                     curSpacing = rst.spacing; curBord = rst.outlineWidth; curShad = rst.shadowWidth
+                    // 与 libass 一致：\r 也恢复旋转 / 模糊 / 绘图基线
+                    curRotZ = rst.angle; curBlur = 0.0; curPbo = 0
                 }
             }
         }

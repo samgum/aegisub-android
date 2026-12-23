@@ -137,7 +137,8 @@ internal class ProjectSessionImpl(
         // 同一事件、仅改正文、且距上次输入不超过 [COALESCE_WINDOW_MS] 时合并到上一步。
         val now = clock()
         val last = lastTextEdit
-        if (textOnly && last != null && last.first == eventId && now - last.second <= COALESCE_WINDOW_MS) {
+        // 只有上一步确实可撤销时才合并，否则（例如撤销后立刻继续输入）会把原文本永久丢掉
+        if (textOnly && s.canUndo && last != null && last.first == eventId && now - last.second <= COALESCE_WINDOW_MS) {
             if (newScript != s.current) {
                 s.amend(newScript)
                 dirty = true
@@ -155,6 +156,7 @@ internal class ProjectSessionImpl(
     }
 
     override fun editEvents(transform: (List<AssEvent>) -> List<AssEvent>) {
+        lastTextEdit = null
         val s = stack ?: return
         val current = s.current
         val newEvents = transform(current.events).toPersistentList()
@@ -162,6 +164,7 @@ internal class ProjectSessionImpl(
     }
 
     override fun editStyles(transform: (List<AssStyle>) -> List<AssStyle>) {
+        lastTextEdit = null
         val s = stack ?: return
         val current = s.current
         val newStyles = transform(current.styles).toPersistentList()
@@ -169,6 +172,7 @@ internal class ProjectSessionImpl(
     }
 
     override fun editInfo(transform: (List<AssInfo>) -> List<AssInfo>) {
+        lastTextEdit = null
         val s = stack ?: return
         val current = s.current
         val newInfo = transform(current.info).toPersistentList()
@@ -176,11 +180,13 @@ internal class ProjectSessionImpl(
     }
 
     override fun editScript(transform: (AssScript) -> AssScript) {
+        lastTextEdit = null
         val s = stack ?: return
         commit(transform(s.current))
     }
 
     override fun restoreFromContent(content: String) {
+        lastTextEdit = null
         val s = stack ?: return
         try {
             val parsed = FormatRegistry.detect(content)?.read(content) ?: AssScript.default()
@@ -197,25 +203,31 @@ internal class ProjectSessionImpl(
 
     private fun commit(newScript: AssScript) {
         val s = stack ?: return
-        val depth = s.commit(newScript, "edit")
-        if (depth < 0) return
+        // 内容未变化：不产生撤销点、不触发自动保存
+        if (newScript == s.current) return
+        s.commit(newScript, "edit")
         dirty = true
         _script.value = s.current
         syncFlags()
     }
 
     override fun undo() {
+        lastTextEdit = null
         val s = stack ?: return
         s.undo()?.let {
             _script.value = it
+            // 撤销/重做同样改变磁盘上应有的内容
+            dirty = true
             syncFlags()
         }
     }
 
     override fun redo() {
+        lastTextEdit = null
         val s = stack ?: return
         s.redo()?.let {
             _script.value = it
+            dirty = true
             syncFlags()
         }
     }

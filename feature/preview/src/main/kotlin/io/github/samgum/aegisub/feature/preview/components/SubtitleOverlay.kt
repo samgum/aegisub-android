@@ -107,8 +107,13 @@ private class LayoutCache {
     private val map = object : LinkedHashMap<String, TextLayoutResult>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TextLayoutResult>?): Boolean = size > 128
     }
+    private val strings = object : LinkedHashMap<String, LineStrings>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LineStrings>?): Boolean = size > 64
+    }
     fun get(key: String): TextLayoutResult? = map[key]
     fun put(key: String, value: TextLayoutResult) { map[key] = value }
+    fun getStrings(key: String): LineStrings? = strings[key]
+    fun putStrings(key: String, value: LineStrings) { strings[key] = value }
 }
 
 /** 一行字幕的排版结果与锚点。 */
@@ -157,23 +162,12 @@ private fun layoutLine(
     }
     val spDivisor = drawDensity * fontScale
 
-    val marginLeftPxLocal = marginLeftPx
-    val marginRightPxLocal = marginRightPx
-
-    // 可用宽度：普通行受左右边距限制；\pos 行按锚点到两侧边距的距离限制；\q2 不换行
+    // 可用宽度：受左右边距限制（\pos 行也一样，锚点决定对齐方式）；\q2 不换行。
+    // 不按锚点位置逐帧计算，否则 \move 行每帧都会打乱排版缓存。
     val pos = info.effectivePos
     val maxWidthPx: Int = if (!hasText) 1 else when {
         noWrap -> (frame.width * 4f).toInt().coerceAtLeast(1)
-        pos != null -> {
-            val x = pos.first * scaleX
-            val bySide = when ((info.alignment - 1) % 3) {
-                0 -> frame.width - marginRightPxLocal - x
-                2 -> x - marginLeftPxLocal
-                else -> min(2 * (x - marginLeftPxLocal), 2 * (frame.width - marginRightPxLocal - x))
-            }
-            max(bySide, frame.width * 0.25f).toInt().coerceIn(16, (frame.width * 4f).toInt())
-        }
-        else -> (frame.width - marginLeftPxLocal - marginRightPxLocal).coerceAtLeast(16f).toInt()
+        else -> (frame.width - marginLeftPx - marginRightPx).coerceAtLeast(16f).toInt()
     }
 
     val baseStyle = TextStyle(
@@ -185,18 +179,22 @@ private fun layoutLine(
         textAlign = textAlign,
     )
 
+    // 排版签名：正文、样式、逐段 \t 动画值、字体解析器（内嵌字体异步加载后会变化）、字号比例
+    val signature = buildString {
+        append(info.text); append('|'); append(style); append('|'); append(maxWidthPx)
+        append('|'); append(spDivisor); append('|'); append(wrapStyle); append('|'); append(scaleX); append('|'); append(scaleY)
+        append('|'); append(textAlign); append('|'); append(info.alignment); append('|'); append(System.identityHashCode(fontResolver))
+        for (s in info.spans) append('|').append(s.font).append(',').append(s.fontSize).append(',').append(s.spacing).append(',').append(s.outlineWidth).append(',').append(s.shadowWidth).append(',').append(s.bold).append(',').append(s.italic).append(',').append(s.underline).append(',').append(s.strikeout)
+    }
+
     fun measure(str: AnnotatedString, tag: String): TextLayoutResult {
-        val key = buildString {
-            append(tag); append('|'); append(info.text); append('|'); append(style); append('|'); append(maxWidthPx)
-            append('|'); append(spDivisor); append('|'); append(wrapStyle); append('|'); append(scaleX); append('|'); append(scaleY)
-            append('|'); append(textAlign); append('|'); append(info.alignment)
-        }
+        val key = "$tag|$signature"
         cache.get(key)?.let { return it }
         return measurer.measure(text = str, style = baseStyle, constraints = Constraints(maxWidth = maxWidthPx), overflow = TextOverflow.Visible)
             .also { cache.put(key, it) }
     }
 
-    val strings = buildStrings(info, scaleX, scaleY, spDivisor, noWrap, fontResolver)
+    val strings = cache.getStrings(signature) ?: buildStrings(info, scaleX, scaleY, spDivisor, noWrap, fontResolver).also { cache.putStrings(signature, it) }
     val emptyLayout = { measurer.measure(text = AnnotatedString(""), style = baseStyle, constraints = Constraints()) }
     val fill = if (hasText) measure(strings.fill, "fill") else emptyLayout()
     val fillSweep = if (hasText) measure(strings.fillSweep, "sweep") else fill
@@ -362,12 +360,13 @@ private fun DrawScope.drawLine(plan: LinePlan, frame: Rect) {
             }
             // 填充（卡拉OK 段先画次色）
             drawText(textLayoutResult = plan.fill, topLeft = plan.topLeft)
-            // 卡拉OK扫词：按字形宽度裁剪后重画主色
+            // 卡拉OK扫词：按字形宽度裁剪后重画主色（已唱满的段在填充层就是主色，不必重画）
             info.spans.forEachIndexed { i, span ->
                 val k = span.karaokeProgress ?: return@forEachIndexed
                 if (k <= 0.001f) return@forEachIndexed
+                if (k >= 0.999f) return@forEachIndexed
                 val r = karaokeRectOf(plan.fill, plan.spanOffsets[i * 2], plan.spanOffsets[i * 2 + 1], plan.topLeft) ?: return@forEachIndexed
-                val right = if (k >= 0.999f) r.right + 1f else r.left + (r.right - r.left) * k
+                val right = r.left + (r.right - r.left) * k
                 clipRect(left = r.left - 2f, top = r.top - 2f, right = right, bottom = r.bottom + 2f) {
                     drawText(textLayoutResult = plan.fillSweep, topLeft = plan.topLeft)
                 }

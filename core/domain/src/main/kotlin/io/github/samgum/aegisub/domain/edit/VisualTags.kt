@@ -161,9 +161,15 @@ object VisualTags {
     // ---------------- \an 对齐 ----------------
 
     fun getAlignment(text: String): Int? =
-        AN_ARG_RE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: run {
-            // SSA 旧式 \a<1-11>（ASS 中仍被 VSFilter/libass 接受），转换为 \an 编号
-            LEGACY_A_RE.find(text)?.groupValues?.get(1)?.toIntOrNull()?.let { AssStyle.ssaToAss(it) }
+        run {
+            // 与 libass 一致：最后一个行级对齐标签生效（\an 与旧式 \a 混用时按出现位置比较）
+            val an = AN_ARG_RE.findAll(text).lastOrNull()
+            val legacy = LEGACY_A_RE.findAll(text).lastOrNull()
+            when {
+                an == null -> legacy?.groupValues?.get(1)?.toIntOrNull()?.let { AssStyle.ssaToAss(it) }
+                legacy == null || an.range.first > legacy.range.first -> an.groupValues[1].toIntOrNull()
+                else -> legacy.groupValues[1].toIntOrNull()?.let { AssStyle.ssaToAss(it) }
+            }
         }
 
     /** 行内 `\q0..3` 换行模式（取最后一次出现）；无则 null（由脚本 WrapStyle 决定）。 */

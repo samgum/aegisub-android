@@ -28,6 +28,8 @@ object MkvSubtitleImport {
         val warning: String? = null,
     )
 
+
+    private val TIME_PLACEHOLDER = Regex("""\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}""")
     fun toScript(track: MatroskaDemuxer.SubtitleTrack, cues: List<MatroskaDemuxer.Cue>, base: AssScript = AssScript.default()): Result {
         if (!track.isText) {
             return Result(base, 0, cues.size, emptyList(), "Unsupported subtitle codec: ${track.codecId}")
@@ -60,9 +62,11 @@ object MkvSubtitleImport {
                     }
                     // 两种存储格式：ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text（ffmpeg / 当前规范，9 列）
                     // 或旧规范的 11 列（含占位的 Start,End）。第 0 列必须是整数 ReadOrder。
-                    val f = body.split(",", limit = 11).map { it.trim() }
-                    val hasTimePlaceholders = f.size == 11 && f[2].contains(':') && f[3].contains(':')
-                    val isStoredLine = f[0].toIntOrNull() != null && (hasTimePlaceholders || f.size >= 9)
+                    // 先按 11 列试（Start/End 占位列形如 0:00:00.00），否则按 9 列；正文里的逗号由 split limit 保留在最后一列
+                    var f = body.split(",", limit = 11).map { it.trim() }
+                    val hasTimePlaceholders = f.size == 11 && TIME_PLACEHOLDER.matches(f[2]) && TIME_PLACEHOLDER.matches(f[3])
+                    if (!hasTimePlaceholders) f = body.split(",", limit = 9).map { it.trim() }
+                    val isStoredLine = f[0].toIntOrNull() != null && f.size >= 9
                     if (!isStoredLine) {
                         // 不符合 MKV SSA 存储格式：按纯文本处理
                         add("Default", body, cue.timeMs, cue.timeMs + cue.durationMs, isComment)

@@ -97,7 +97,7 @@
     <string name="dlg_timing_selected_only">Stitch only the %1$d selected lines</string>
     <string name="dlg_timing_run">Run Stitch</string>
     <string name="dlg_timing_overlap_ok">✓ No same-style timing overlaps or start/end conflicts in this script.</string>
-    <string name="dlg_timing_overlap_style">Style "%1$s" (%2$d lines)</string>
+    <string name="dlg_timing_overlap_style">Style \"%1$s\" (%2$d lines)</string>
     <string name="dlg_timing_overlap_stats">Identical time %1$d pairs · Same start %2$d pairs · Same end %3$d pairs · Crossing overlap %4$d pairs</string>
     <string name="dlg_timing_overlap_locate">Locate conflicting lines: #%1$d ↔ #%2$d</string>
 
@@ -151,7 +151,7 @@
     <string name="dlg_history_empty">No manual snapshots yet. Save one to roll back losslessly at any time.</string>
     <string name="dlg_history_restore">Restore</string>
     <string name="dlg_history_delete_title">Delete snapshot?</string>
-    <string name="dlg_history_delete_text">"%1$s" will be permanently deleted.</string>
+    <string name="dlg_history_delete_text">\"%1$s\" will be permanently deleted.</string>
 
     <!-- ===== BookmarksDialog ===== -->
     <string name="dlg_bookmarks_title">Timeline Bookmarks</string>
@@ -256,17 +256,17 @@
     <string name="dlg_paste_over_preset_all">Select all</string>
     <string name="dlg_paste_over_preset_none">Select none</string>
     <string name="dlg_paste_over_apply">Overwrite Selected Fields</string>
-    <string name="dlg_paste_field_comment">Comment state (Comment)</string>
-    <string name="dlg_paste_field_layer">Layer (Layer)</string>
-    <string name="dlg_paste_field_start">Start time (Start)</string>
-    <string name="dlg_paste_field_end">End time (End)</string>
-    <string name="dlg_paste_field_style">Style (Style)</string>
-    <string name="dlg_paste_field_actor">Actor (Actor)</string>
+    <string name="dlg_paste_field_comment">Comment state</string>
+    <string name="dlg_paste_field_layer">Layer</string>
+    <string name="dlg_paste_field_start">Start time</string>
+    <string name="dlg_paste_field_end">End time</string>
+    <string name="dlg_paste_field_style">Style</string>
+    <string name="dlg_paste_field_actor">Actor</string>
     <string name="dlg_paste_field_margin_l">Left margin (MarginL)</string>
     <string name="dlg_paste_field_margin_r">Right margin (MarginR)</string>
     <string name="dlg_paste_field_margin_v">Vertical margin (MarginV)</string>
-    <string name="dlg_paste_field_effect">Effect (Effect)</string>
-    <string name="dlg_paste_field_text">Text (Text)</string>
+    <string name="dlg_paste_field_effect">Effect</string>
+    <string name="dlg_paste_field_text">Text</string>
 
     <!-- ===== FullFindReplaceDialog ===== -->
     <string name="dlg_find_replace_title">Find &amp; Replace</string>

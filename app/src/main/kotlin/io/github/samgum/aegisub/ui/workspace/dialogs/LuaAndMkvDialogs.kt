@@ -128,13 +128,15 @@ internal fun LuaAutomationDialog(
     state: WorkspaceViewModel.LuaState,
     onLoadScript: (String) -> Unit,
     onRun: (Int) -> Unit,
+    onCancel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onLoadScript(uri.toString())
     }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        // 运行中不允许关闭：脚本结束后会用运行前的快照整体写回，期间的手动编辑会被覆盖
+        onDismissRequest = { if (!state.running) onDismiss() },
         title = { Text(stringResource(R.string.auto_lua_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,6 +168,8 @@ internal fun LuaAutomationDialog(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
                         Text(state.progressTask ?: stringResource(R.string.auto_lua_running), style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.auto_lua_cancel)) }
                     }
                 }
                 if (state.log.isNotEmpty()) {

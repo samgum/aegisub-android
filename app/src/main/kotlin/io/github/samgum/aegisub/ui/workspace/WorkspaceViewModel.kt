@@ -65,6 +65,7 @@ import io.github.samgum.aegisub.domain.format.WriteOptions
 import io.github.samgum.aegisub.domain.model.AssAttachment
 import io.github.samgum.aegisub.domain.model.AssColor
 import io.github.samgum.aegisub.domain.model.AssEvent
+import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AttachmentGroup
 import io.github.samgum.aegisub.domain.model.Margins
@@ -98,6 +99,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -390,6 +392,7 @@ class WorkspaceViewModel @Inject constructor(
         _waveform.value = null
         _spectrogram.value = null
         _keyframesMs.value = emptyList()
+        _timecodesMs.value = emptyList()
         viewModelScope.launch { projectRepo.clearMediaUri(projectId) }
     }
 
@@ -401,9 +404,15 @@ class WorkspaceViewModel @Inject constructor(
         colorArgb: Int = 0xFF181E29.toInt(),
         checkerboard: Boolean = true,
     ) {
+        // 与关闭媒体一致：取消上一段媒体的提取，避免迟到的波形/关键帧落到虚拟画布上
+        extractionJobs.forEach { it.cancel() }
+        extractionJobs = emptyList()
+        extractionGeneration++
         _hasMedia.value = false
         _waveform.value = null
         _spectrogram.value = null
+        _keyframesMs.value = emptyList()
+        _timecodesMs.value = emptyList()
         player.openDummyVideo(width, height, fps, durationMs, colorArgb, checkerboard)
         postBanner("已启用 ${width}×$height (${fps}fps) 虚拟视频画布")
     }
@@ -432,6 +441,7 @@ class WorkspaceViewModel @Inject constructor(
         val generation = ++extractionGeneration
         _waveform.value = null
         _spectrogram.value = null
+        _keyframesMs.value = emptyList()
         extractionJobs = listOf(
             viewModelScope.launch {
                 val kfs = extractor.extractKeyframesMs(uri)
@@ -732,17 +742,19 @@ class WorkspaceViewModel @Inject constructor(
         val sel = _selectedIds.value
         val events = session.script.value?.events.orEmpty()
         if (sel.isNotEmpty()) {
-            // 删除后把活动行移到被删行的下一行（否则上一行），避免网格跳回第 1 行
-            val firstIdx = events.indexOfFirst { it.id in sel }
-            val neighbour = events.drop(firstIdx + sel.size.coerceAtLeast(1)).firstOrNull { it.id !in sel }
-                ?: events.take(firstIdx.coerceAtLeast(0)).lastOrNull()
+            // 删除后把活动行移到最高被删行之后的第一个幸存行（否则最低被删行之前的最后一个），避免网格跳回第 1 行
             session.editEvents { SelectionOps.deleteByIds(it, sel) }
             _selectedIds.value = emptySet()
-            neighbour?.let { _activeEventId.value = it.id }
+            val remaining = session.script.value?.events.orEmpty()
+            val lastDeletedIdx = events.indexOfLast { it.id in sel }.coerceAtLeast(0)
+            val survivor = remaining.getOrNull((lastDeletedIdx + 1).coerceAtMost(remaining.size - 1))
+                ?: remaining.getOrNull((events.indexOfFirst { it.id in sel }.coerceAtLeast(1)) - 1)
+            survivor?.let { _activeEventId.value = it.id }
         } else {
             val id = activeEvent()?.id ?: return
             val idx = events.indexOfFirst { it.id == id }
-            val neighbour = events.getOrNull(idx + 1)?.takeIf { it.id != id } ?: events.getOrNull(idx - 1)
+            if (idx < 0) return
+            val neighbour = events.getOrNull(idx + 1) ?: events.getOrNull(idx - 1)
             session.editEvents { list ->
                 val i = list.indexOfFirst { it.id == id }
                 if (i >= 0) LineOps.delete(list, i) else list
@@ -1326,7 +1338,7 @@ class WorkspaceViewModel @Inject constructor(
             _mkvImport.value = MkvImportState(loading = true, uri = uri, fileName = contentResolverFileName(uri))
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    appContext.contentResolver.openInputStream(Uri.parse(uri))!!.use { MatroskaDemuxer.readInfo(it) }
+                    java.io.BufferedInputStream(appContext.contentResolver.openInputStream(Uri.parse(uri))!!).use { MatroskaDemuxer.readInfo(it) }
                 }
             }
             _mkvImport.value = MkvImportState(
@@ -1348,19 +1360,23 @@ class WorkspaceViewModel @Inject constructor(
     fun importMkvTrack(trackNumber: Int) {
         val uri = _mkvImport.value.uri ?: return
         val track = _mkvImport.value.info?.subtitleTracks?.firstOrNull { it.trackNumber == trackNumber } ?: return
+        if (_mkvImport.value.loading) return
         viewModelScope.launch {
+            _mkvImport.update { it.copy(loading = true) }
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    appContext.contentResolver.openInputStream(Uri.parse(uri))!!.use { input ->
+                    java.io.BufferedInputStream(appContext.contentResolver.openInputStream(Uri.parse(uri))!!).use { input ->
                         MkvSubtitleImport.toScript(track, MatroskaDemuxer.extractTrack(input, trackNumber))
                     }
                 }
             }
+            _mkvImport.update { it.copy(loading = false) }
             result.getOrNull()?.let { r ->
                 if (r.warning != null) { postBanner("MKV 字幕轨无法转换：${r.warning}"); return@launch }
                 session.editScript { cur ->
+                    // MKV 不携带样式定义：保留用户现有的全部样式（包括自定义过的 Default），只补齐缺少的
                     cur.copy(
-                        styles = (cur.styles.filter { s -> r.script.styles.none { it.name == s.name } } + r.script.styles).toPersistentList(),
+                        styles = (cur.styles + r.addedStyles.map { AssStyle(name = it) }).toPersistentList(),
                         events = r.script.events,
                     )
                 }
@@ -1375,7 +1391,9 @@ class WorkspaceViewModel @Inject constructor(
     fun importMkvAttachments() {
         val uri = _mkvImport.value.uri ?: return
         val attachments = _mkvImport.value.info?.attachments ?: return
+        if (_mkvImport.value.loading) return
         viewModelScope.launch {
+            _mkvImport.update { it.copy(loading = true) }
             var fonts = 0; var images = 0
             for (att in attachments) {
                 val isFont = att.mimeType.contains("font", ignoreCase = true) || att.fileName.endsWith(".ttf", true) || att.fileName.endsWith(".otf", true)
@@ -1388,6 +1406,7 @@ class WorkspaceViewModel @Inject constructor(
                 if (isFont) fonts++ else images++
             }
             postBanner("已内嵌 MKV 附件：$fonts 个字体，$images 张图片")
+            _mkvImport.update { it.copy(loading = false) }
         }
     }
 
@@ -1425,7 +1444,7 @@ class WorkspaceViewModel @Inject constructor(
             return runBlocking { request.await() }
         }
 
-        override fun isCancelled(): Boolean = false
+        override fun isCancelled(): Boolean = luaCancelRequested.get()
 
         override fun onProgress(percent: Int, task: String?) {
             _lua.value = _lua.value.copy(progressPercent = percent, progressTask = task ?: _lua.value.progressTask)
@@ -1468,18 +1487,36 @@ class WorkspaceViewModel @Inject constructor(
         val loaded = luaLoaded ?: return
         val script = session.script.value ?: return
         if (_lua.value.running) return
+        luaCancelRequested.set(false)
         viewModelScope.launch {
             _lua.value = _lua.value.copy(running = true, error = null, log = emptyList(), progressTask = null)
-            val result = withContext(Dispatchers.Default) { loaded.run(index, script, _selectedIds.value, _activeEventId.value, luaHost) }
+            val result = try {
+                withContext(Dispatchers.Default) { loaded.run(index, script, _selectedIds.value, _activeEventId.value, luaHost) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                loaded.cancel()
+                throw e
+            }
             _luaDialogRequest.value = null
             if (result.error == null) {
                 session.editScript { result.script }
+                // 行 id 按位置重新编号：清掉旧选择，活动行落到首行
+                _selectedIds.value = emptySet()
+                _activeEventId.value = result.script.events.firstOrNull()?.id
                 postBanner("Lua 宏完成：${loaded.macros.firstOrNull { it.index == index }?.name ?: ""}")
             } else {
-                postBanner("Lua 脚本出错：${result.error}")
+                postBanner(if (result.cancelled) "Lua 宏已取消" else "Lua 脚本出错：${result.error}")
             }
             _lua.value = _lua.value.copy(running = false, error = result.error, log = result.log, progressPercent = -1, progressTask = null)
         }
+    }
+
+    private val luaCancelRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** 请求取消正在运行的 Lua 宏：在下一次 progress / debug / dialog 回调处中断，或由超时看门狗强制停止。 */
+    fun cancelLuaMacro() {
+        luaCancelRequested.set(true)
+        luaLoaded?.cancel()
+        _luaDialogRequest.value?.respond(null)
     }
 
     fun clearLuaDialogRequest() { _luaDialogRequest.value?.respond(null); _luaDialogRequest.value = null }
@@ -1489,6 +1526,9 @@ class WorkspaceViewModel @Inject constructor(
         // 防抖自动保存可能还差几百毫秒：离开页面前把未保存的改动立刻写盘
         session.flush()
         extractionJobs.forEach { it.cancel() }
+        luaCancelRequested.set(true)
+        luaLoaded?.cancel()
+        clearLuaDialogRequest()
         player.release()
         super.onCleared()
     }
@@ -1498,4 +1538,3 @@ class WorkspaceViewModel @Inject constructor(
         const val LUA_DIALOG_TIMEOUT_MS = 15 * 60 * 1000L
     }
 }
-

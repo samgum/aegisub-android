@@ -207,6 +207,50 @@ class ProjectSessionImplTest {
         assertTrue(repo.saved.first().contains("Saved now"))
     }
 
+    @Test fun typing_again_after_undo_keeps_original_reachable() = runTest(dispatcher) {
+        val s = session(FakeRepo(assSample))
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "H") }
+        s.undo()
+        assertEquals("Hello", s.script.value!!.events.first().text)
+        s.editEvent(id) { it.copy(text = "He") }
+        assertTrue("撤销后继续输入必须仍能回到原文", s.canUndo.value)
+        s.undo()
+        assertEquals("Hello", s.script.value!!.events.first().text)
+    }
+
+    @Test fun text_edit_after_a_list_operation_is_a_separate_step() = runTest(dispatcher) {
+        val s = session(FakeRepo(assSample))
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "Changed") }
+        s.editEvent(id) { it.copy(actor = "X") }
+        s.editEvent(id) { it.copy(text = "Again") }
+        s.undo()
+        assertEquals("Changed", s.script.value!!.events.first().text)
+        assertEquals("X", s.script.value!!.events.first().actor)
+        s.undo()
+        assertEquals("", s.script.value!!.events.first().actor)
+    }
+
+    @Test fun undo_is_persisted() = runTest(dispatcher) {
+        val repo = FakeRepo(assSample)
+        val s = session(repo)
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "Edited") }
+        advanceTimeBy(801)
+        advanceUntilIdle()
+        assertEquals(1, repo.saved.size)
+        s.undo()
+        s.flush()
+        advanceUntilIdle()
+        assertEquals("撤销后必须写盘，否则重开工程会复活已撤销的修改", 2, repo.saved.size)
+        assertTrue(repo.saved.last().contains("Hello"))
+        assertFalse(repo.saved.last().contains("Edited"))
+    }
+
     @Test fun editStyles_updates_and_single_undo() = runTest(dispatcher) {
         val s = session(FakeRepo(assSample))
         advanceUntilIdle()

@@ -123,7 +123,9 @@ val DEFAULT_HOTKEYS: Map<HotkeyAction, KeyCombo> = mapOf(
 class HotkeyController(val map: Map<HotkeyAction, KeyCombo>) {
     fun match(event: KeyEvent): HotkeyAction? {
         if (event.type != KeyEventType.KeyDown) return null
-        val combo = KeyCombo(event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.nativeKeyEvent.keyCode.toLong())
+        // Meta/Command 修饰键（DeX / Chromebook 键盘）按 Ctrl 处理
+        val meta = event.isCtrlPressed || (event.nativeKeyEvent.metaState and android.view.KeyEvent.META_META_ON) != 0
+        val combo = KeyCombo(meta, event.isShiftPressed, event.isAltPressed, event.nativeKeyEvent.keyCode.toLong())
         // 常见的重做别名：Ctrl+Shift+Z（桌面 Aegisub 默认用 Ctrl+Y，这里两者都接受）
         if (combo == KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_Z.toLong())) return HotkeyAction.REDO
         return map.entries.firstOrNull { it.value == combo }?.key

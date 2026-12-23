@@ -74,6 +74,7 @@ class MediaCodecWaveformExtractor @Inject constructor(
             val keyframes = ArrayList<Long>(512)
             var guard = 0
             while (guard < 500_000) {
+                if (guard % 256 == 0 && !coroutineContext.isActive) throw kotlinx.coroutines.CancellationException("keyframe scan cancelled")
                 val flags = extractor.sampleFlags
                 val timeUs = extractor.sampleTime
                 if (timeUs < 0) break
@@ -84,6 +85,8 @@ class MediaCodecWaveformExtractor @Inject constructor(
                 guard++
             }
             keyframes.distinct().sorted()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         } finally {
@@ -224,6 +227,8 @@ class MediaCodecWaveformExtractor @Inject constructor(
                 SpectrogramData(emptyArray(), finalDurationMs)
             }
             AudioAnalysis(waveform, specData)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         } finally {
@@ -246,4 +251,3 @@ class MediaCodecWaveformExtractor @Inject constructor(
         const val SPECTROGRAM_FFT_SIZE = 512
     }
 }
-
