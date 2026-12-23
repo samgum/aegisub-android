@@ -49,7 +49,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.data.ai.AiAnalysisService
 import io.github.samgum.aegisub.data.settings.UserSettings
 import io.github.samgum.aegisub.domain.model.AssEvent
@@ -101,28 +103,28 @@ fun SgmyFixCommonErrorsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("修复常见字幕错误") },
+        title = { Text(stringResource(R.string.dlg_fix_errors_title)) },
         text = {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SgmyCheckRow("修复重叠显示时间（截断前句结束至下句开始）", fixOverlaps) { fixOverlaps = it }
-                SgmyCheckRow("修复行间过短间隔", fixShortGaps) { fixShortGaps = it }
-                SgmyCheckRow("延长过短字幕时长", fixShortDur) { fixShortDur = it }
-                SgmyCheckRow("截断过长字幕时长", fixLongDur) { fixLongDur = it }
-                SgmyCheckRow("去除行尾空白（含全角空格 U+3000）", stripTrailing) { stripTrailing = it }
-                SgmyCheckRow("删除空行 / 仅含 ASS 不可见空白的行", removeEmpty) { removeEmpty = it }
+                SgmyCheckRow(stringResource(R.string.dlg_fix_errors_opt_overlaps), fixOverlaps) { fixOverlaps = it }
+                SgmyCheckRow(stringResource(R.string.dlg_fix_errors_opt_short_gaps), fixShortGaps) { fixShortGaps = it }
+                SgmyCheckRow(stringResource(R.string.dlg_fix_errors_opt_short_dur), fixShortDur) { fixShortDur = it }
+                SgmyCheckRow(stringResource(R.string.dlg_fix_errors_opt_long_dur), fixLongDur) { fixLongDur = it }
+                SgmyCheckRow(stringResource(R.string.dlg_fix_errors_opt_trailing), stripTrailing) { stripTrailing = it }
+                SgmyCheckRow(stringResource(R.string.dlg_fix_errors_opt_empty), removeEmpty) { removeEmpty = it }
 
                 if (selectedIds.isNotEmpty()) {
-                    SgmyCheckRow("仅作用于当前多选的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                    SgmyCheckRow(stringResource(R.string.dlg_fix_errors_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = minGapText,
                         onValueChange = { minGapText = it },
-                        label = { Text("最小间隔(ms)") },
+                        label = { Text(stringResource(R.string.dlg_fix_errors_min_gap)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -130,7 +132,7 @@ fun SgmyFixCommonErrorsDialog(
                     OutlinedTextField(
                         value = minDurText,
                         onValueChange = { minDurText = it },
-                        label = { Text("最短时长(ms)") },
+                        label = { Text(stringResource(R.string.dlg_fix_errors_min_dur)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -138,7 +140,7 @@ fun SgmyFixCommonErrorsDialog(
                     OutlinedTextField(
                         value = maxDurText,
                         onValueChange = { maxDurText = it },
-                        label = { Text("最长时长(ms)") },
+                        label = { Text(stringResource(R.string.dlg_fix_errors_max_dur)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -152,10 +154,10 @@ fun SgmyFixCommonErrorsDialog(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     ) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("修复报告（时间/文本/删空行已按独立撤销步提交）：", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            Text("• 重叠截断：${res.overlapsTrimmed} 处 · 过短间隔：${res.shortGapsFixed} 处", style = MaterialTheme.typography.bodySmall)
-                            Text("• 过短延长：${res.shortDurationsExtended} 处 · 过长截断：${res.longDurationsTrimmed} 处", style = MaterialTheme.typography.bodySmall)
-                            Text("• 行尾去空：${res.trailingSpacesStripped} 行 · 删除空行：${res.emptyLinesRemoved} 行", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.dlg_fix_errors_report_title), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.dlg_fix_errors_report_line1, res.overlapsTrimmed, res.shortGapsFixed), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.dlg_fix_errors_report_line2, res.shortDurationsExtended, res.longDurationsTrimmed), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.dlg_fix_errors_report_line3, res.trailingSpacesStripped, res.emptyLinesRemoved), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -178,9 +180,9 @@ fun SgmyFixCommonErrorsDialog(
                     )
                     lastResult = onApply(cfg)
                 },
-            ) { Text("立即执行修复") }
+            ) { Text(stringResource(R.string.dlg_fix_errors_apply)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
 }
 
@@ -205,14 +207,14 @@ fun SgmyLyricScrollDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("滚动歌词生成器") },
+        title = { Text(stringResource(R.string.dlg_lyric_scroll_title)) },
         text = {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "生成多行平滑滚动歌词，支持单语或双语自动配对。",
+                    stringResource(R.string.dlg_lyric_scroll_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -220,12 +222,12 @@ fun SgmyLyricScrollDialog(
                 // 分辨率预设选择
                 Box {
                     OutlinedButton(onClick = { presetMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("目标画幅预设：${preset.labelZh}")
+                        Text(stringResource(R.string.dlg_lyric_scroll_preset, preset.labelRes()))
                     }
                     DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
                         LyricScrollGenerator.ResolutionPreset.entries.forEach { p ->
                             DropdownMenuItem(
-                                text = { Text(p.labelZh) },
+                                text = { Text(p.labelRes()) },
                                 onClick = { preset = p; presetMenu = false },
                             )
                         }
@@ -237,7 +239,7 @@ fun SgmyLyricScrollDialog(
                         OutlinedTextField(
                             value = customWText,
                             onValueChange = { customWText = it },
-                            label = { Text("宽度 px") },
+                            label = { Text(stringResource(R.string.dlg_lyric_scroll_width_px)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -245,7 +247,7 @@ fun SgmyLyricScrollDialog(
                         OutlinedTextField(
                             value = customHText,
                             onValueChange = { customHText = it },
-                            label = { Text("高度 px") },
+                            label = { Text(stringResource(R.string.dlg_lyric_scroll_height_px)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -255,8 +257,8 @@ fun SgmyLyricScrollDialog(
 
                 // 单语 / 双语模式
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = !bilingual, onClick = { bilingual = false }, label = { Text("单语歌词") })
-                    FilterChip(selected = bilingual, onClick = { bilingual = true }, label = { Text("双语自动配对") })
+                    FilterChip(selected = !bilingual, onClick = { bilingual = false }, label = { Text(stringResource(R.string.dlg_lyric_scroll_mode_single)) })
+                    FilterChip(selected = bilingual, onClick = { bilingual = true }, label = { Text(stringResource(R.string.dlg_lyric_scroll_mode_bilingual)) })
                 }
 
                 // 水平对齐
@@ -264,17 +266,17 @@ fun SgmyLyricScrollDialog(
                     FilterChip(
                         selected = align == LyricScrollGenerator.HorizontalAlign.LEFT,
                         onClick = { align = LyricScrollGenerator.HorizontalAlign.LEFT },
-                        label = { Text("左对齐") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_align_left)) },
                     )
                     FilterChip(
                         selected = align == LyricScrollGenerator.HorizontalAlign.CENTER,
                         onClick = { align = LyricScrollGenerator.HorizontalAlign.CENTER },
-                        label = { Text("居中") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_align_center)) },
                     )
                     FilterChip(
                         selected = align == LyricScrollGenerator.HorizontalAlign.RIGHT,
                         onClick = { align = LyricScrollGenerator.HorizontalAlign.RIGHT },
-                        label = { Text("右对齐") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_align_right)) },
                     )
                 }
 
@@ -283,17 +285,17 @@ fun SgmyLyricScrollDialog(
                     FilterChip(
                         selected = sourceAction == LyricScrollGenerator.SourceAction.COMMENT_HIDE,
                         onClick = { sourceAction = LyricScrollGenerator.SourceAction.COMMENT_HIDE },
-                        label = { Text("注释隐藏原行") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_source_comment)) },
                     )
                     FilterChip(
                         selected = sourceAction == LyricScrollGenerator.SourceAction.KEEP,
                         onClick = { sourceAction = LyricScrollGenerator.SourceAction.KEEP },
-                        label = { Text("保留原行") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_source_keep)) },
                     )
                     FilterChip(
                         selected = sourceAction == LyricScrollGenerator.SourceAction.DELETE,
                         onClick = { sourceAction = LyricScrollGenerator.SourceAction.DELETE },
-                        label = { Text("删除原行") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_source_delete)) },
                     )
                 }
 
@@ -301,7 +303,7 @@ fun SgmyLyricScrollDialog(
                     OutlinedTextField(
                         value = neighborsText,
                         onValueChange = { neighborsText = it },
-                        label = { Text("上下可见邻行数") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_neighbors)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -309,17 +311,17 @@ fun SgmyLyricScrollDialog(
                     OutlinedTextField(
                         value = transitionMsText,
                         onValueChange = { transitionMsText = it },
-                        label = { Text("过渡动画(ms)") },
+                        label = { Text(stringResource(R.string.dlg_lyric_scroll_transition)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
                 }
 
-                SgmyCheckRow("启用平滑三次缓出滚动动画 (\\move + \\t)", animate) { animate = it }
-                SgmyCheckRow("自动清理旧版已生成的滚动歌词行", clearPrev) { clearPrev = it }
+                SgmyCheckRow(stringResource(R.string.dlg_lyric_scroll_animate), animate) { animate = it }
+                SgmyCheckRow(stringResource(R.string.dlg_lyric_scroll_clear_prev), clearPrev) { clearPrev = it }
                 if (selectedIds.isNotEmpty()) {
-                    SgmyCheckRow("仅使用当前选中的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                    SgmyCheckRow(stringResource(R.string.dlg_lyric_scroll_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                 }
             }
         },
@@ -342,9 +344,9 @@ fun SgmyLyricScrollDialog(
                     onGenerate(settings)
                     onDismiss()
                 },
-            ) { Text("生成滚动歌词") }
+            ) { Text(stringResource(R.string.dlg_lyric_scroll_generate)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -370,7 +372,7 @@ fun SgmyCjkToolsDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("中日韩文本工具")
+                Text(stringResource(R.string.dlg_cjk_title))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -378,22 +380,22 @@ fun SgmyCjkToolsDialog(
                     FilterChip(
                         selected = initialTab == WorkspaceDialogType.SGMY_CHINESE_CONVERT,
                         onClick = { onSwitchDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT) },
-                        label = { Text("简繁互转") },
+                        label = { Text(stringResource(R.string.dlg_cjk_tab_convert)) },
                     )
                     FilterChip(
                         selected = initialTab == WorkspaceDialogType.SGMY_TEXT_CLEANUP,
                         onClick = { onSwitchDialog(WorkspaceDialogType.SGMY_TEXT_CLEANUP) },
-                        label = { Text("文本清理") },
+                        label = { Text(stringResource(R.string.dlg_cjk_tab_cleanup)) },
                     )
                     FilterChip(
                         selected = initialTab == WorkspaceDialogType.SGMY_PAIR_CHECK,
                         onClick = { onSwitchDialog(WorkspaceDialogType.SGMY_PAIR_CHECK) },
-                        label = { Text("配对标点") },
+                        label = { Text(stringResource(R.string.dlg_cjk_tab_pairs)) },
                     )
                     FilterChip(
                         selected = initialTab == WorkspaceDialogType.SGMY_FURIGANA,
                         onClick = { onSwitchDialog(WorkspaceDialogType.SGMY_FURIGANA) },
-                        label = { Text("日语注音") },
+                        label = { Text(stringResource(R.string.dlg_cjk_tab_furigana)) },
                     )
                 }
             }
@@ -404,14 +406,14 @@ fun SgmyCjkToolsDialog(
                     var toTrad by remember { mutableStateOf(true) }
                     var convRes by remember { mutableStateOf<ChineseConverter.Result?>(null) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("自动跳过样式标签，仅转换台词正文。", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.dlg_cjk_convert_desc), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = toTrad, onClick = { toTrad = true }, label = { Text("简体 → 繁体") })
-                            FilterChip(selected = !toTrad, onClick = { toTrad = false }, label = { Text("繁体 → 简体") })
+                            FilterChip(selected = toTrad, onClick = { toTrad = true }, label = { Text(stringResource(R.string.dlg_cjk_convert_to_trad)) })
+                            FilterChip(selected = !toTrad, onClick = { toTrad = false }, label = { Text(stringResource(R.string.dlg_cjk_convert_to_simp)) })
                         }
                         StyleFilterDropdown(styleNames, styleFilter, styleMenu, { styleMenu = it }) { styleFilter = it; styleMenu = false }
                         if (selectedIds.isNotEmpty()) {
-                            SgmyCheckRow("仅转换选中的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                            SgmyCheckRow(stringResource(R.string.dlg_cjk_convert_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                         }
                         Button(
                             onClick = {
@@ -424,9 +426,9 @@ fun SgmyCjkToolsDialog(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("执行简繁转换") }
+                        ) { Text(stringResource(R.string.dlg_cjk_convert_run)) }
                         convRes?.let { r ->
-                            Text("已完成：检查 ${r.checkedLines} 行，转换 ${r.changedLines} 行（${r.changedPlainSegments} 处文本段）。", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.dlg_cjk_convert_done, r.checkedLines, r.changedLines, r.changedPlainSegments), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -439,12 +441,12 @@ fun SgmyCjkToolsDialog(
                     var cleanStats by remember { mutableStateOf<SubtitleTextCleaner.Stats?>(null) }
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SgmyCheckRow("全角中文逗号（，）替换为空格", commas) { commas = it }
-                        SgmyCheckRow("清理中文句号（句末去除，句中转空格）", periods) { periods = it }
-                        SgmyCheckRow("弯引号（“ ”）替换为直引号（\"）", smartQuotes) { smartQuotes = it }
-                        SgmyCheckRow("合并连续多个半角空格为单空格", fixDoubleSpaces) { fixDoubleSpaces = it }
+                        SgmyCheckRow(stringResource(R.string.dlg_cjk_cleanup_commas), commas) { commas = it }
+                        SgmyCheckRow(stringResource(R.string.dlg_cjk_cleanup_periods), periods) { periods = it }
+                        SgmyCheckRow(stringResource(R.string.dlg_cjk_cleanup_quotes), smartQuotes) { smartQuotes = it }
+                        SgmyCheckRow(stringResource(R.string.dlg_cjk_cleanup_spaces), fixDoubleSpaces) { fixDoubleSpaces = it }
                         if (selectedIds.isNotEmpty()) {
-                            SgmyCheckRow("仅清理选中的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                            SgmyCheckRow(stringResource(R.string.dlg_cjk_cleanup_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                         }
                         Button(
                             onClick = {
@@ -460,10 +462,10 @@ fun SgmyCjkToolsDialog(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("执行字幕文本清理") }
+                        ) { Text(stringResource(R.string.dlg_cjk_cleanup_run)) }
                         cleanStats?.let { st ->
                             Text(
-                                "检查 ${st.checkedLines} 行，修改 ${st.changedLines} 行（逗号 ${st.commaReplacements}、句号删除 ${st.periodsRemoved}/加空 ${st.periodsSpaced}、连续空格修复 ${st.doubleSpaceRunsFixed}）。",
+                                stringResource(R.string.dlg_cjk_cleanup_done, st.checkedLines, st.changedLines, st.commaReplacements, st.periodsRemoved, st.periodsSpaced, st.doubleSpaceRunsFixed),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -479,13 +481,13 @@ fun SgmyCjkToolsDialog(
                         if (report.ok) {
                             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
                                 Text(
-                                    "✓ 检查通过！共扫描 ${report.checkedLines} 行，所有中英文括号/引号/书名号均已正确配对。",
+                                    stringResource(R.string.dlg_cjk_pairs_ok, report.checkedLines),
                                     modifier = Modifier.padding(12.dp),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                         } else {
-                            Text("发现 ${report.issues.size} 行存在未闭合或错位标点（点击直接定位）：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.dlg_cjk_pairs_issues, report.issues.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
                                 items(report.issues, key = { it.eventId }) { issue ->
                                     Column(
@@ -528,34 +530,34 @@ fun SgmyCjkToolsDialog(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("填写 `汉字=かな`（全局）或 `@行号#序号:汉字=かな`（逐处）：", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.dlg_cjk_furigana_hint), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(
                                 selected = position == FuriganaAnnotator.Position.ABOVE,
                                 onClick = { position = FuriganaAnnotator.Position.ABOVE },
-                                label = { Text("上方注音") },
+                                label = { Text(stringResource(R.string.dlg_cjk_furigana_above)) },
                             )
                             FilterChip(
                                 selected = position == FuriganaAnnotator.Position.BELOW,
                                 onClick = { position = FuriganaAnnotator.Position.BELOW },
-                                label = { Text("下方注音") },
+                                label = { Text(stringResource(R.string.dlg_cjk_furigana_below)) },
                             )
                             FilterChip(
                                 selected = kanaMode == FuriganaAnnotator.KanaMode.HIRAGANA,
                                 onClick = { kanaMode = FuriganaAnnotator.KanaMode.HIRAGANA },
-                                label = { Text("平假名") },
+                                label = { Text(stringResource(R.string.dlg_cjk_furigana_hiragana)) },
                             )
                             FilterChip(
                                 selected = kanaMode == FuriganaAnnotator.KanaMode.KATAKANA,
                                 onClick = { kanaMode = FuriganaAnnotator.KanaMode.KATAKANA },
-                                label = { Text("片假名") },
+                                label = { Text(stringResource(R.string.dlg_cjk_furigana_katakana)) },
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = sizePct,
                                 onValueChange = { sizePct = it },
-                                label = { Text("注音字号 %") },
+                                label = { Text(stringResource(R.string.dlg_cjk_furigana_size)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.width(120.dp),
@@ -567,7 +569,7 @@ fun SgmyCjkToolsDialog(
                         OutlinedTextField(
                             value = readingsText,
                             onValueChange = { readingsText = it },
-                            label = { Text("汉字读音映射表") },
+                            label = { Text(stringResource(R.string.dlg_cjk_furigana_map)) },
                             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             minLines = 6,
                             maxLines = 10,
@@ -588,13 +590,13 @@ fun SgmyCjkToolsDialog(
                                 onDismiss()
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("应用假名注音") }
+                        ) { Text(stringResource(R.string.dlg_cjk_furigana_apply)) }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_done)) }
         },
     )
 }
@@ -613,17 +615,17 @@ fun SgmyTimingToolsDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("时间缝合与重叠检查")
+                Text(stringResource(R.string.dlg_timing_title))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = initialTab == WorkspaceDialogType.SGMY_STITCH_TIMINGS,
                         onClick = { onSwitchDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) },
-                        label = { Text("时间缝合器") },
+                        label = { Text(stringResource(R.string.dlg_timing_tab_stitch)) },
                     )
                     FilterChip(
                         selected = initialTab == WorkspaceDialogType.SGMY_STYLE_OVERLAP,
                         onClick = { onSwitchDialog(WorkspaceDialogType.SGMY_STYLE_OVERLAP) },
-                        label = { Text("同样式重叠检查") },
+                        label = { Text(stringResource(R.string.dlg_timing_tab_overlap)) },
                     )
                 }
             }
@@ -636,39 +638,39 @@ fun SgmyTimingToolsDialog(
                 var selectedOnly by remember { mutableStateOf(selectedIds.isNotEmpty()) }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("自动消除相邻字幕行之间的细小空隙：", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.dlg_timing_stitch_desc), style = MaterialTheme.typography.bodySmall)
                     FilterChip(
                         selected = anchor == StitchTimings.Anchor.PREVIOUS_LINE_END,
                         onClick = { anchor = StitchTimings.Anchor.PREVIOUS_LINE_END },
-                        label = { Text("以前一句结束为基准（吸附下句起点）") },
+                        label = { Text(stringResource(R.string.dlg_timing_anchor_prev)) },
                     )
                     FilterChip(
                         selected = anchor == StitchTimings.Anchor.NEXT_LINE_START,
                         onClick = { anchor = StitchTimings.Anchor.NEXT_LINE_START },
-                        label = { Text("以下一句开始为基准（延伸前句终点）") },
+                        label = { Text(stringResource(R.string.dlg_timing_anchor_next)) },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = unitMode == StitchTimings.UnitMode.TIME_MS,
                             onClick = { unitMode = StitchTimings.UnitMode.TIME_MS },
-                            label = { Text("按毫秒时间缝合") },
+                            label = { Text(stringResource(R.string.dlg_timing_unit_ms)) },
                         )
                         FilterChip(
                             selected = unitMode == StitchTimings.UnitMode.FRAMES,
                             onClick = { unitMode = StitchTimings.UnitMode.FRAMES },
-                            label = { Text("按视频帧边界缝合") },
+                            label = { Text(stringResource(R.string.dlg_timing_unit_frames)) },
                         )
                     }
                     OutlinedTextField(
                         value = maxGapText,
                         onValueChange = { maxGapText = it },
-                        label = { Text("最大缝合间隙阈值 (ms)") },
+                        label = { Text(stringResource(R.string.dlg_timing_max_gap)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (selectedIds.isNotEmpty()) {
-                        SgmyCheckRow("仅缝合选中的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                        SgmyCheckRow(stringResource(R.string.dlg_timing_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                     }
                     Button(
                         onClick = {
@@ -683,26 +685,26 @@ fun SgmyTimingToolsDialog(
                             onDismiss()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("执行时间缝合") }
+                    ) { Text(stringResource(R.string.dlg_timing_run)) }
                 }
             } else {
                 val report = remember { onAnalyzeOverlaps() }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!report.hasAnyIssue) {
                         Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
-                            Text("✓ 当前脚本没有任何同样式时间重叠或起止冲突。", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.dlg_timing_overlap_ok), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
                         }
                     } else {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                             items(report.styles, key = { it.styleName }) { st ->
                                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                     Text(
-                                        "样式「${st.styleName}」（共 ${st.totalLines} 行）",
+                                        stringResource(R.string.dlg_timing_overlap_style, st.styleName, st.totalLines),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (st.hasIssues) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        "完全同轴 ${st.exactSameTimePairs} 对 · 同起点 ${st.sameStartPairs} 对 · 同终点 ${st.sameEndPairs} 对 · 交叉重叠 ${st.crossingOverlapPairs} 对",
+                                        stringResource(R.string.dlg_timing_overlap_stats, st.exactSameTimePairs, st.sameStartPairs, st.sameEndPairs, st.crossingOverlapPairs),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                     st.crossingExamples.forEach { pair ->
@@ -712,7 +714,7 @@ fun SgmyTimingToolsDialog(
                                                 onDismiss()
                                             },
                                         ) {
-                                            Text("定位冲突行：#${pair.firstRowNumber} ↔ #${pair.secondRowNumber}")
+                                            Text(stringResource(R.string.dlg_timing_overlap_locate, pair.firstRowNumber, pair.secondRowNumber))
                                         }
                                     }
                                     HorizontalDivider()
@@ -723,7 +725,7 @@ fun SgmyTimingToolsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
 }
 
@@ -738,6 +740,8 @@ fun SgmyAiAnalysisSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val requestFailedText = stringResource(R.string.dlg_ai_request_failed)
+    val writtenBackText = stringResource(R.string.dlg_ai_written_back)
 
     var taskMode by remember { mutableStateOf(AiAnalysisService.TaskMode.GRAMMAR_ANALYSIS) }
     var showConfig by remember { mutableStateOf(viewModel.aiService.sessionApiKey.isBlank()) }
@@ -775,9 +779,9 @@ fun SgmyAiAnalysisSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("AI 字幕分析与润色", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.dlg_ai_title), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { showConfig = !showConfig }) {
-                    Text(if (showConfig) "收起端点配置" else "配置服务商 / Key")
+                    Text(if (showConfig) stringResource(R.string.dlg_ai_hide_config) else stringResource(R.string.dlg_ai_show_config))
                 }
             }
 
@@ -786,8 +790,8 @@ fun SgmyAiAnalysisSheet(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
                             OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                val pName = AiAnalysisService.PRESETS.getOrNull(providerIdx)?.name ?: "自定义"
-                                Text("服务商预设：$pName")
+                                val pName = AiAnalysisService.PRESETS.getOrNull(providerIdx)?.name ?: stringResource(R.string.dlg_ai_provider_custom)
+                                Text(stringResource(R.string.dlg_ai_provider_preset, pName))
                             }
                             DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
                                 AiAnalysisService.PRESETS.forEachIndexed { idx, preset ->
@@ -803,15 +807,15 @@ fun SgmyAiAnalysisSheet(
                                 }
                             }
                         }
-                        OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("API Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text(stringResource(R.string.dlg_ai_base_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名 Model") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = targetLang, onValueChange = { targetLang = it }, label = { Text("目标语言") }, singleLine = true, modifier = Modifier.width(120.dp))
+                            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text(stringResource(R.string.dlg_ai_model)) }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = targetLang, onValueChange = { targetLang = it }, label = { Text(stringResource(R.string.dlg_ai_target_lang)) }, singleLine = true, modifier = Modifier.width(120.dp))
                         }
                         OutlinedTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
-                            label = { Text("API Key（仅驻留当前运行内存，不落盘）") },
+                            label = { Text(stringResource(R.string.dlg_ai_api_key)) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
@@ -833,13 +837,13 @@ fun SgmyAiAnalysisSheet(
                                 showConfig = false
                             },
                             modifier = Modifier.align(Alignment.End),
-                        ) { Text("保存配置") }
+                        ) { Text(stringResource(R.string.dlg_ai_save_config)) }
                     }
                 }
             }
 
             Text(
-                "当前行：${activeEvent?.text ?: "（未选中字幕行）"}",
+                stringResource(R.string.dlg_ai_current_line, activeEvent?.text ?: stringResource(R.string.dlg_ai_no_line_selected)),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             )
 
@@ -847,17 +851,17 @@ fun SgmyAiAnalysisSheet(
                 FilterChip(
                     selected = taskMode == AiAnalysisService.TaskMode.GRAMMAR_ANALYSIS,
                     onClick = { taskMode = AiAnalysisService.TaskMode.GRAMMAR_ANALYSIS },
-                    label = { Text("语法与句意拆解") },
+                    label = { Text(stringResource(R.string.dlg_ai_mode_grammar)) },
                 )
                 FilterChip(
                     selected = taskMode == AiAnalysisService.TaskMode.TRANSLATE_LINE,
                     onClick = { taskMode = AiAnalysisService.TaskMode.TRANSLATE_LINE },
-                    label = { Text("字幕翻译（保标签）") },
+                    label = { Text(stringResource(R.string.dlg_ai_mode_translate)) },
                 )
                 FilterChip(
                     selected = taskMode == AiAnalysisService.TaskMode.POLISH_SUBTITLE,
                     onClick = { taskMode = AiAnalysisService.TaskMode.POLISH_SUBTITLE },
-                    label = { Text("润色校对") },
+                    label = { Text(stringResource(R.string.dlg_ai_mode_polish)) },
                 )
             }
 
@@ -885,7 +889,7 @@ fun SgmyAiAnalysisSheet(
                             )
                             loading = false
                             res.onSuccess { outputText = it }
-                                .onFailure { errorText = it.message ?: "请求失败" }
+                                .onFailure { errorText = it.message ?: requestFailedText }
                         }
                     },
                 ) {
@@ -893,7 +897,7 @@ fun SgmyAiAnalysisSheet(
                         CircularProgressIndicator(Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(if (loading) "正在请求 AI…" else "开始分析")
+                    Text(if (loading) stringResource(R.string.dlg_ai_loading) else stringResource(R.string.dlg_ai_start))
                 }
 
                 // 只有"翻译 / 润色"的结果才是可直接替换正文的文本；语法分析的输出是说明，不能写回字幕
@@ -902,9 +906,9 @@ fun SgmyAiAnalysisSheet(
                     OutlinedButton(
                         onClick = {
                             viewModel.updateEventText(activeEvent.id, outputText.lineSequence().first().trim())
-                            viewModel.postBanner("已将 AI 结果写入当前字幕行（可撤销）")
+                            viewModel.postBanner(writtenBackText)
                         },
-                    ) { Text("一键写入当前行") }
+                    ) { Text(stringResource(R.string.dlg_ai_write_back)) }
                 }
             }
 
@@ -946,15 +950,27 @@ private fun StyleFilterDropdown(
 ) {
     Box {
         OutlinedButton(onClick = { onExpandedChange(true) }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (current.isEmpty()) "样式过滤：全部样式" else "样式过滤：$current")
+            Text(stringResource(R.string.dlg_style_filter, if (current.isEmpty()) stringResource(R.string.dlg_style_filter_all) else current))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
             styles.forEach { st ->
                 DropdownMenuItem(
-                    text = { Text(if (st.isEmpty()) "全部样式" else st) },
+                    text = { Text(if (st.isEmpty()) stringResource(R.string.dlg_style_filter_all) else st) },
                     onClick = { onPick(st) },
                 )
             }
         }
     }
+}
+
+/** 分辨率预设的本地化显示名（替代 domain 枚举中的 labelZh）。 */
+@Composable
+private fun LyricScrollGenerator.ResolutionPreset.labelRes(): String = when (this) {
+    LyricScrollGenerator.ResolutionPreset.SCRIPT_PLAYRES -> stringResource(R.string.dlg_lyric_scroll_preset_playres)
+    LyricScrollGenerator.ResolutionPreset.UHD_2160P -> stringResource(R.string.dlg_lyric_scroll_preset_uhd)
+    LyricScrollGenerator.ResolutionPreset.FHD_1080P -> stringResource(R.string.dlg_lyric_scroll_preset_fhd)
+    LyricScrollGenerator.ResolutionPreset.HD_720P -> stringResource(R.string.dlg_lyric_scroll_preset_hd)
+    LyricScrollGenerator.ResolutionPreset.VERTICAL_1080P -> stringResource(R.string.dlg_lyric_scroll_preset_vert1080)
+    LyricScrollGenerator.ResolutionPreset.VERTICAL_720P -> stringResource(R.string.dlg_lyric_scroll_preset_vert720)
+    LyricScrollGenerator.ResolutionPreset.CUSTOM -> stringResource(R.string.dlg_lyric_scroll_preset_custom)
 }

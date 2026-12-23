@@ -160,7 +160,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("新建字幕", maxLines = 1)
+                    Text(stringResource(R.string.home_new_subtitle), maxLines = 1)
                 }
 
                 FilledTonalButton(
@@ -170,7 +170,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("导入文件", maxLines = 1)
+                    Text(stringResource(R.string.home_import_file), maxLines = 1)
                 }
             }
 
@@ -179,7 +179,7 @@ fun HomeScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    placeholder = { Text("搜索工程名称…") },
+                    placeholder = { Text(stringResource(R.string.home_search_placeholder)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
@@ -188,7 +188,7 @@ fun HomeScreen(
 
             if (projects.isNotEmpty()) {
                 Text(
-                    "最近工程",
+                    stringResource(R.string.home_recent_projects),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -207,12 +207,12 @@ fun HomeScreen(
                             modifier = Modifier.size(44.dp),
                         )
                         Text(
-                            if (projects.isEmpty()) "还没有字幕工程" else "没有匹配的工程",
+                            stringResource(if (projects.isEmpty()) R.string.home_no_projects else R.string.home_no_matches),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         if (projects.isEmpty()) {
                             Text(
-                                "点击上方「新建字幕」开始制作，或导入本地字幕与歌词文件",
+                                stringResource(R.string.home_empty_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -246,13 +246,13 @@ fun HomeScreen(
         var nameInput by remember(target.id) { mutableStateOf(target.name) }
         AlertDialog(
             onDismissRequest = { renamingProject = null },
-            title = { Text("重命名工程") },
+            title = { Text(stringResource(R.string.home_rename_project)) },
             text = {
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     singleLine = true,
-                    label = { Text("工程名称") },
+                    label = { Text(stringResource(R.string.home_project_name)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -263,10 +263,10 @@ fun HomeScreen(
                         viewModel.renameProject(target.id, nameInput)
                         renamingProject = null
                     },
-                ) { Text("保存") }
+                ) { Text(stringResource(R.string.home_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renamingProject = null }) { Text("取消") }
+                TextButton(onClick = { renamingProject = null }) { Text(stringResource(R.string.home_cancel)) }
             },
         )
     }
@@ -384,7 +384,7 @@ private fun ProjectCard(
                         if (project.mediaUri != null) {
                             Icon(
                                 Icons.Filled.Movie,
-                                contentDescription = "已关联媒体",
+                                contentDescription = stringResource(R.string.home_media_linked),
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -392,18 +392,18 @@ private fun ProjectCard(
                     }
                 }
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.home_more_actions), modifier = Modifier.size(18.dp))
                 }
             }
         }
 
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            DropdownMenuItem(text = { Text("打开") }, onClick = { menuExpanded = false; onClick() })
-            DropdownMenuItem(text = { Text("重命名…") }, onClick = { menuExpanded = false; onRename() })
-            DropdownMenuItem(text = { Text("创建副本") }, onClick = { menuExpanded = false; onDuplicate() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_open)) }, onClick = { menuExpanded = false; onClick() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_rename)) }, onClick = { menuExpanded = false; onRename() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_duplicate)) }, onClick = { menuExpanded = false; onDuplicate() })
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(R.string.home_delete), color = MaterialTheme.colorScheme.error) },
                 onClick = { menuExpanded = false; confirmDelete = true },
             )
         }
@@ -412,14 +412,14 @@ private fun ProjectCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除工程？") },
-            text = { Text("「${project.name}」及其全部历史快照与书签将被永久删除，此操作无法撤销。") },
+            title = { Text(stringResource(R.string.home_delete_project_title)) },
+            text = { Text(stringResource(R.string.home_delete_project_message, project.name)) },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete() }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.home_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.home_cancel)) } },
         )
     }
 }

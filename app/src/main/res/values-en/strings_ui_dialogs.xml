@@ -1,0 +1,414 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== Workspace dialogs: shared ===== -->
+    <string name="dlg_common_cancel">Cancel</string>
+    <string name="dlg_common_close">Close</string>
+    <string name="dlg_common_done">Done</string>
+    <string name="dlg_common_delete">Delete</string>
+
+    <!-- ===== SgmyFixCommonErrorsDialog ===== -->
+    <string name="dlg_fix_errors_title">Fix Common Subtitle Errors</string>
+    <string name="dlg_fix_errors_opt_overlaps">Fix overlapping times (trim previous end to next start)</string>
+    <string name="dlg_fix_errors_opt_short_gaps">Fix too-short gaps between lines</string>
+    <string name="dlg_fix_errors_opt_short_dur">Extend too-short durations</string>
+    <string name="dlg_fix_errors_opt_long_dur">Trim too-long durations</string>
+    <string name="dlg_fix_errors_opt_trailing">Strip trailing whitespace (incl. full-width space U+3000)</string>
+    <string name="dlg_fix_errors_opt_empty">Remove empty lines / lines with only invisible ASS whitespace</string>
+    <string name="dlg_fix_errors_selected_only">Apply only to the %1$d selected lines</string>
+    <string name="dlg_fix_errors_min_gap">Min gap (ms)</string>
+    <string name="dlg_fix_errors_min_dur">Min duration (ms)</string>
+    <string name="dlg_fix_errors_max_dur">Max duration (ms)</string>
+    <string name="dlg_fix_errors_report_title">Fix report (timing/text/empty-line removal committed as separate undo steps):</string>
+    <string name="dlg_fix_errors_report_line1">• Overlaps trimmed: %1$d · Short gaps fixed: %2$d</string>
+    <string name="dlg_fix_errors_report_line2">• Short durations extended: %1$d · Long durations trimmed: %2$d</string>
+    <string name="dlg_fix_errors_report_line3">• Trailing spaces stripped: %1$d lines · Empty lines removed: %2$d</string>
+    <string name="dlg_fix_errors_apply">Run Fix Now</string>
+
+    <!-- ===== SgmyLyricScrollDialog ===== -->
+    <string name="dlg_lyric_scroll_title">Scrolling Lyrics Generator</string>
+    <string name="dlg_lyric_scroll_desc">Generate multi-line smooth scrolling lyrics, with single-language or bilingual auto-pairing.</string>
+    <string name="dlg_lyric_scroll_preset">Target canvas preset: %1$s</string>
+    <string name="dlg_lyric_scroll_preset_playres">Follow script PlayRes</string>
+    <string name="dlg_lyric_scroll_preset_uhd">4K (3840×2160)</string>
+    <string name="dlg_lyric_scroll_preset_fhd">1080p (1920×1080)</string>
+    <string name="dlg_lyric_scroll_preset_hd">720p (1280×720)</string>
+    <string name="dlg_lyric_scroll_preset_vert1080">Portrait 1080×1920</string>
+    <string name="dlg_lyric_scroll_preset_vert720">Portrait 720×1280</string>
+    <string name="dlg_lyric_scroll_preset_custom">Custom resolution</string>
+    <string name="dlg_lyric_scroll_width_px">Width px</string>
+    <string name="dlg_lyric_scroll_height_px">Height px</string>
+    <string name="dlg_lyric_scroll_mode_single">Single language</string>
+    <string name="dlg_lyric_scroll_mode_bilingual">Bilingual auto-pair</string>
+    <string name="dlg_lyric_scroll_align_left">Align left</string>
+    <string name="dlg_lyric_scroll_align_center">Center</string>
+    <string name="dlg_lyric_scroll_align_right">Align right</string>
+    <string name="dlg_lyric_scroll_source_comment">Comment out original</string>
+    <string name="dlg_lyric_scroll_source_keep">Keep original</string>
+    <string name="dlg_lyric_scroll_source_delete">Delete original</string>
+    <string name="dlg_lyric_scroll_neighbors">Visible neighbor lines above/below</string>
+    <string name="dlg_lyric_scroll_transition">Transition (ms)</string>
+    <string name="dlg_lyric_scroll_animate">Enable smooth cubic ease-out scrolling (\\move + \\t)</string>
+    <string name="dlg_lyric_scroll_clear_prev">Auto-clean previously generated scrolling lyric lines</string>
+    <string name="dlg_lyric_scroll_selected_only">Use only the %1$d selected lines</string>
+    <string name="dlg_lyric_scroll_generate">Generate Scrolling Lyrics</string>
+
+    <!-- ===== SgmyCjkToolsDialog ===== -->
+    <string name="dlg_cjk_title">CJK Text Tools</string>
+    <string name="dlg_cjk_tab_convert">S/T Convert</string>
+    <string name="dlg_cjk_tab_cleanup">Text Cleanup</string>
+    <string name="dlg_cjk_tab_pairs">Paired Punct.</string>
+    <string name="dlg_cjk_tab_furigana">Japanese Furigana</string>
+    <string name="dlg_cjk_convert_desc">Style tags are skipped automatically; only dialogue text is converted.</string>
+    <string name="dlg_cjk_convert_to_trad">Simplified → Traditional</string>
+    <string name="dlg_cjk_convert_to_simp">Traditional → Simplified</string>
+    <string name="dlg_cjk_convert_selected_only">Convert only the %1$d selected lines</string>
+    <string name="dlg_cjk_convert_run">Run Conversion</string>
+    <string name="dlg_cjk_convert_done">Done: %1$d lines checked, %2$d lines changed (%3$d text segments).</string>
+    <string name="dlg_cjk_cleanup_commas">Replace full-width Chinese commas (，) with spaces</string>
+    <string name="dlg_cjk_cleanup_periods">Clean Chinese periods (remove at line end, space mid-line)</string>
+    <string name="dlg_cjk_cleanup_quotes">Replace curly quotes (“ ”) with straight quotes (\")</string>
+    <string name="dlg_cjk_cleanup_spaces">Merge consecutive half-width spaces into one</string>
+    <string name="dlg_cjk_cleanup_selected_only">Clean only the %1$d selected lines</string>
+    <string name="dlg_cjk_cleanup_run">Run Text Cleanup</string>
+    <string name="dlg_cjk_cleanup_done">%1$d lines checked, %2$d changed (commas %3$d, periods removed %4$d/spaced %5$d, double-space runs fixed %6$d).</string>
+    <string name="dlg_cjk_pairs_ok">✓ Check passed! %1$d lines scanned; all Chinese/English brackets, quotes and book-title marks are correctly paired.</string>
+    <string name="dlg_cjk_pairs_issues">%1$d lines have unclosed or misplaced punctuation (tap to jump):</string>
+    <string name="dlg_cjk_furigana_hint">Enter `kanji=かな` (global) or `@row#index:kanji=かな` (per occurrence):</string>
+    <string name="dlg_cjk_furigana_above">Above</string>
+    <string name="dlg_cjk_furigana_below">Below</string>
+    <string name="dlg_cjk_furigana_hiragana">Hiragana</string>
+    <string name="dlg_cjk_furigana_katakana">Katakana</string>
+    <string name="dlg_cjk_furigana_size">Furigana size %</string>
+    <string name="dlg_cjk_furigana_map">Kanji reading map</string>
+    <string name="dlg_cjk_furigana_apply">Apply Furigana</string>
+    <string name="dlg_style_filter">Style filter: %1$s</string>
+    <string name="dlg_style_filter_all">All styles</string>
+
+    <!-- ===== SgmyTimingToolsDialog ===== -->
+    <string name="dlg_timing_title">Timing Stitch &amp; Overlap Check</string>
+    <string name="dlg_timing_tab_stitch">Stitch Timings</string>
+    <string name="dlg_timing_tab_overlap">Same-Style Overlap</string>
+    <string name="dlg_timing_stitch_desc">Automatically close small gaps between adjacent subtitle lines:</string>
+    <string name="dlg_timing_anchor_prev">Anchor to previous line end (snap next start)</string>
+    <string name="dlg_timing_anchor_next">Anchor to next line start (extend previous end)</string>
+    <string name="dlg_timing_unit_ms">Stitch by milliseconds</string>
+    <string name="dlg_timing_unit_frames">Stitch by video frame boundaries</string>
+    <string name="dlg_timing_max_gap">Max stitch gap threshold (ms)</string>
+    <string name="dlg_timing_selected_only">Stitch only the %1$d selected lines</string>
+    <string name="dlg_timing_run">Run Stitch</string>
+    <string name="dlg_timing_overlap_ok">✓ No same-style timing overlaps or start/end conflicts in this script.</string>
+    <string name="dlg_timing_overlap_style">Style "%1$s" (%2$d lines)</string>
+    <string name="dlg_timing_overlap_stats">Identical time %1$d pairs · Same start %2$d pairs · Same end %3$d pairs · Crossing overlap %4$d pairs</string>
+    <string name="dlg_timing_overlap_locate">Locate conflicting lines: #%1$d ↔ #%2$d</string>
+
+    <!-- ===== SgmyAiAnalysisSheet ===== -->
+    <string name="dlg_ai_title">AI Subtitle Analysis &amp; Polishing</string>
+    <string name="dlg_ai_hide_config">Hide endpoint config</string>
+    <string name="dlg_ai_show_config">Configure provider / Key</string>
+    <string name="dlg_ai_provider_custom">Custom</string>
+    <string name="dlg_ai_provider_preset">Provider preset: %1$s</string>
+    <string name="dlg_ai_base_url">API Base URL</string>
+    <string name="dlg_ai_model">Model name</string>
+    <string name="dlg_ai_target_lang">Target language</string>
+    <string name="dlg_ai_api_key">API Key (kept in memory for this session only, never saved to disk)</string>
+    <string name="dlg_ai_save_config">Save Config</string>
+    <string name="dlg_ai_current_line">Current line: %1$s</string>
+    <string name="dlg_ai_no_line_selected">(no subtitle line selected)</string>
+    <string name="dlg_ai_mode_grammar">Grammar &amp; meaning breakdown</string>
+    <string name="dlg_ai_mode_translate">Translate line (keep tags)</string>
+    <string name="dlg_ai_mode_polish">Polish &amp; proofread</string>
+    <string name="dlg_ai_request_failed">Request failed</string>
+    <string name="dlg_ai_loading">Requesting AI…</string>
+    <string name="dlg_ai_start">Start Analysis</string>
+    <string name="dlg_ai_written_back">AI result written to the current subtitle line (undoable)</string>
+    <string name="dlg_ai_write_back">Write to Current Line</string>
+
+    <!-- ===== ScriptPropertiesDialog ===== -->
+    <string name="dlg_properties_title">Script Properties [Script Info]</string>
+    <string name="dlg_properties_title_field">Title</string>
+    <string name="dlg_properties_play_res_x">PlayResX</string>
+    <string name="dlg_properties_play_res_y">PlayResY</string>
+    <string name="dlg_properties_wrap_style">WrapStyle (0 smart / 1 end-of-line / 2 no wrap / 3 wider bottom)</string>
+    <string name="dlg_properties_ycbcr">Color matrix YCbCr Matrix (TV.709 / TV.2020 / PC.709)</string>
+    <string name="dlg_properties_author">Original Script author</string>
+    <string name="dlg_properties_translator">Original Translation</string>
+    <string name="dlg_properties_scaled_border">Scale border and shadow with resolution (ScaledBorderAndShadow: yes)</string>
+    <string name="dlg_properties_open_resample">Open Resolution Resampler to scale coordinates and font sizes →</string>
+    <string name="dlg_properties_save">Save Properties</string>
+
+    <!-- ===== FontsCollectorDialog ===== -->
+    <string name="dlg_fonts_title">Font Check &amp; Inventory (%1$d fonts)</string>
+    <string name="dlg_fonts_usage">Used in %1$d dialogue lines · \\fn overrides %2$d times</string>
+    <string name="dlg_fonts_styles">Referenced by styles: %1$s</string>
+    <string name="dlg_fonts_sample_rows">Sample rows: #%1$s</string>
+
+    <!-- ===== HistorySnapshotsDialog ===== -->
+    <string name="dlg_history_title">Project History Snapshots</string>
+    <string name="dlg_history_default_label">Manual snapshot %1$s</string>
+    <string name="dlg_history_fallback_label">Snapshot</string>
+    <string name="dlg_history_note">Snapshot note</string>
+    <string name="dlg_history_create">Create</string>
+    <string name="dlg_history_empty">No manual snapshots yet. Save one to roll back losslessly at any time.</string>
+    <string name="dlg_history_restore">Restore</string>
+    <string name="dlg_history_delete_title">Delete snapshot?</string>
+    <string name="dlg_history_delete_text">"%1$s" will be permanently deleted.</string>
+
+    <!-- ===== BookmarksDialog ===== -->
+    <string name="dlg_bookmarks_title">Timeline Bookmarks</string>
+    <string name="dlg_bookmarks_default_label">Key point</string>
+    <string name="dlg_bookmarks_fallback_label">Bookmark</string>
+    <string name="dlg_bookmarks_note">Bookmark description</string>
+    <string name="dlg_bookmarks_add">Add</string>
+
+    <!-- ===== SelectLinesDialog ===== -->
+    <string name="dlg_select_lines_title">Select Lines by Criteria</string>
+    <string name="dlg_select_lines_pattern">Match keyword or regex</string>
+    <string name="dlg_select_lines_invert">Invert match (select lines not matching)</string>
+    <string name="dlg_select_lines_run">Select Lines</string>
+
+    <!-- ===== StyleReplaceDialog ===== -->
+    <string name="dlg_style_replace_title">Batch Replace Styles</string>
+    <string name="dlg_style_replace_from">Source style name</string>
+    <string name="dlg_style_replace_to">Target style name</string>
+    <string name="dlg_style_replace_selected_only">Replace in selected lines only</string>
+    <string name="dlg_style_replace_apply">Replace</string>
+
+    <!-- ===== ShiftTimesDialog ===== -->
+    <string name="dlg_shift_times_title">Shift Times</string>
+    <string name="dlg_shift_times_offset">Offset (ms)</string>
+    <string name="dlg_shift_times_later">Later (+)</string>
+    <string name="dlg_shift_times_earlier">Earlier (-)</string>
+    <string name="dlg_shift_times_both">Start and end</string>
+    <string name="dlg_shift_times_start">Start only</string>
+    <string name="dlg_shift_times_end">End only</string>
+    <string name="dlg_shift_times_after_active">Shift current line and all after it only</string>
+    <string name="dlg_shift_times_selected_only">Shift selected lines only</string>
+    <string name="dlg_shift_times_open_post_process">Open Timing Post-Processor (lead-in/out, de-overlap) →</string>
+    <string name="dlg_shift_times_apply">Shift Times</string>
+
+    <!-- ===== KanjiTimerDialog ===== -->
+    <string name="dlg_kanji_timer_title">Kanji Timer</string>
+    <string name="dlg_kanji_timer_desc">Project syllable durations (\\k / \\kf) already timed on a source style (e.g. romaji) proportionally onto the matching lines of a target style (e.g. kanji/translation):</string>
+    <string name="dlg_kanji_timer_source">Source karaoke style</string>
+    <string name="dlg_kanji_timer_target">Target kanji style</string>
+    <string name="dlg_kanji_timer_apply">Copy Timing</string>
+
+    <!-- ===== FramerateConvertDialog ===== -->
+    <string name="dlg_framerate_title">Transform Framerate</string>
+    <string name="dlg_framerate_desc">Same as desktop Aegisub Transform Framerate: frame numbers are preserved — a subtitle on frame N at the source rate still starts on frame N at the target rate (e.g. 24 → 25 fps turns 24000ms into 23040ms). Relative times in inline \\fad \\fade \\move \\t \\k are converted too.</string>
+    <string name="dlg_framerate_from">Source FPS</string>
+    <string name="dlg_framerate_to">Target FPS</string>
+    <string name="dlg_framerate_apply">Convert</string>
+
+    <!-- ===== ResampleResolutionDialog ===== -->
+    <string name="dlg_resample_title">Resolution Resampler (current %1$s×%2$s)</string>
+    <string name="dlg_resample_width">Target width</string>
+    <string name="dlg_resample_height">Target height</string>
+    <string name="dlg_resample_scale_pos">Scale \\pos / \\move coordinates proportionally</string>
+    <string name="dlg_resample_scale_border">Scale border and shadow width proportionally</string>
+    <string name="dlg_resample_apply">Resample</string>
+
+    <!-- ===== KaraokeGeneratorDialog ===== -->
+    <string name="dlg_karaoke_title">Generate Karaoke Syllable Tags</string>
+    <string name="dlg_karaoke_by_char">Split per character (recommended for CJK)</string>
+    <string name="dlg_karaoke_by_word">Split per space-separated word</string>
+    <string name="dlg_karaoke_use_kf">Use smooth sweep \\kf (uncheck for hard cut \\k)</string>
+    <string name="dlg_karaoke_apply">Generate Syllables</string>
+
+    <!-- ===== ExportPipelineDialog ===== -->
+    <string name="dlg_export_title">Export Subtitles &amp; Filters</string>
+    <string name="dlg_export_target_format">Target format</string>
+    <string name="dlg_export_fmt_ass">Advanced SubStation Alpha (styles, layout, embedded attachments)</string>
+    <string name="dlg_export_fmt_ssa">SubStation Alpha v4.00</string>
+    <string name="dlg_export_fmt_srt">SubRip universal video subtitles</string>
+    <string name="dlg_export_fmt_vtt">WebVTT web subtitles</string>
+    <string name="dlg_export_fmt_ttml">TTML / DFXP timed text</string>
+    <string name="dlg_export_fmt_lrc">LRC per-character/per-line lyrics</string>
+    <string name="dlg_export_fmt_sub">MicroDVD frame-based subtitles</string>
+    <string name="dlg_export_fmt_ttxt">MPEG-4 Timed Text (.ttxt)</string>
+    <string name="dlg_export_fmt_transtation">TranStation timecode subtitles</string>
+    <string name="dlg_export_fmt_encore">Adobe Encore subtitle script</string>
+    <string name="dlg_export_fmt_plain">Plain-text dialogue</string>
+    <string name="dlg_export_filters">Export conversion filters</string>
+    <string name="dlg_export_filter_karaoke">Apply karaoke template (Karaoke Templater)</string>
+    <string name="dlg_export_filter_clean_tags">Clean up redundant tags (Clean Tags)</string>
+    <string name="dlg_export_filter_strip_tags">Strip all tags, output plain text only (Strip Tags)</string>
+    <string name="dlg_export_filter_transform_fps">Transform output framerate (Transform Framerate)</string>
+    <string name="dlg_export_from_fps">Source FPS</string>
+    <string name="dlg_export_to_fps">Target FPS</string>
+    <string name="dlg_export_charset">Text encoding</string>
+    <string name="dlg_export_charset_utf8">UTF-8 (recommended)</string>
+    <string name="dlg_export_charset_utf8_bom">UTF-8 (with BOM)</string>
+    <string name="dlg_export_charset_utf16le">UTF-16LE (Windows compatible)</string>
+    <string name="dlg_export_charset_gb18030">GB18030 / GBK (legacy Simplified Chinese)</string>
+    <string name="dlg_export_charset_big5">Big5 (legacy Traditional Chinese)</string>
+    <string name="dlg_export_charset_shift_jis">Shift_JIS (legacy Japanese)</string>
+    <string name="dlg_export_confirm">Export File…</string>
+
+    <!-- ===== FullPasteOverDialog ===== -->
+    <string name="dlg_paste_over_title">Paste Over (select fields)</string>
+    <string name="dlg_paste_over_target_count">Target range: %1$d lines</string>
+    <string name="dlg_paste_over_read_clipboard">Read clipboard</string>
+    <string name="dlg_paste_over_placeholder">Paste one plain-text line per row, or full ASS Dialogue lines…</string>
+    <string name="dlg_paste_over_preset_text">Text only</string>
+    <string name="dlg_paste_over_preset_times">Times only</string>
+    <string name="dlg_paste_over_preset_style">Style &amp; margins</string>
+    <string name="dlg_paste_over_preset_all">Select all</string>
+    <string name="dlg_paste_over_preset_none">Select none</string>
+    <string name="dlg_paste_over_apply">Overwrite Selected Fields</string>
+    <string name="dlg_paste_field_comment">Comment state (Comment)</string>
+    <string name="dlg_paste_field_layer">Layer (Layer)</string>
+    <string name="dlg_paste_field_start">Start time (Start)</string>
+    <string name="dlg_paste_field_end">End time (End)</string>
+    <string name="dlg_paste_field_style">Style (Style)</string>
+    <string name="dlg_paste_field_actor">Actor (Actor)</string>
+    <string name="dlg_paste_field_margin_l">Left margin (MarginL)</string>
+    <string name="dlg_paste_field_margin_r">Right margin (MarginR)</string>
+    <string name="dlg_paste_field_margin_v">Vertical margin (MarginV)</string>
+    <string name="dlg_paste_field_effect">Effect (Effect)</string>
+    <string name="dlg_paste_field_text">Text (Text)</string>
+
+    <!-- ===== FullFindReplaceDialog ===== -->
+    <string name="dlg_find_replace_title">Find &amp; Replace</string>
+    <string name="dlg_find_replace_query">Find</string>
+    <string name="dlg_find_replace_replacement">Replace with</string>
+    <string name="dlg_find_field_text">Subtitle text</string>
+    <string name="dlg_find_field_stripped">Plain text (skip {...} tags)</string>
+    <string name="dlg_find_field_style">Style name</string>
+    <string name="dlg_find_field_actor">Actor</string>
+    <string name="dlg_find_field_effect">Effect</string>
+    <string name="dlg_find_replace_ignore_case">Ignore case</string>
+    <string name="dlg_find_replace_use_regex">Use regular expressions (Regex)</string>
+    <string name="dlg_find_replace_selected_only">Replace all only in the %1$d selected lines</string>
+    <string name="dlg_find_replace_match_count">Total matches: %1$d</string>
+    <string name="dlg_find_replace_find_next">Find Next</string>
+    <string name="dlg_find_replace_replace_next">Replace &amp; Find Next</string>
+    <string name="dlg_find_replace_replace_all">Replace All</string>
+
+    <!-- ===== FullSortLinesDialog ===== -->
+    <string name="dlg_sort_title">Sort Subtitle Lines</string>
+    <string name="dlg_sort_key_start">Start time</string>
+    <string name="dlg_sort_key_end">End time</string>
+    <string name="dlg_sort_key_style">Style name</string>
+    <string name="dlg_sort_key_actor">Actor</string>
+    <string name="dlg_sort_key_effect">Effect</string>
+    <string name="dlg_sort_key_layer">Layer</string>
+    <string name="dlg_sort_key_text">Line text</string>
+    <string name="dlg_sort_asc">Ascending ↑</string>
+    <string name="dlg_sort_desc">Descending ↓</string>
+    <string name="dlg_sort_selected_only">Sort only the %1$d selected lines in place (unselected lines keep their position)</string>
+    <string name="dlg_sort_apply">Sort</string>
+
+    <!-- ===== FullTimingProcessorDialog ===== -->
+    <string name="dlg_timing_proc_title">Timing Post-Processor</string>
+    <string name="dlg_timing_proc_selected_only">Process only the %1$d selected lines</string>
+    <string name="dlg_timing_proc_all_styles">All styles</string>
+    <string name="dlg_timing_proc_section_lead">1. Collision-safe lead-in/out extension</string>
+    <string name="dlg_timing_proc_lead_in">Lead-In (ms)</string>
+    <string name="dlg_timing_proc_lead_out">Lead-Out (ms)</string>
+    <string name="dlg_timing_proc_section_adjacent">2. Join adjacent lines &amp; remove micro-overlaps</string>
+    <string name="dlg_timing_proc_max_gap">Max join gap (ms)</string>
+    <string name="dlg_timing_proc_max_overlap">Max de-overlap (ms)</string>
+    <string name="dlg_timing_proc_bias">Boundary bias %1$d%%</string>
+    <string name="dlg_timing_proc_section_keyframe">3. Keyframe snapping (%1$d keyframes loaded)</string>
+    <string name="dlg_timing_proc_starts_before">Start before keyframe (ms)</string>
+    <string name="dlg_timing_proc_starts_after">Start after keyframe (ms)</string>
+    <string name="dlg_timing_proc_ends_before">End before keyframe (ms)</string>
+    <string name="dlg_timing_proc_ends_after">End after keyframe (ms)</string>
+    <string name="dlg_timing_proc_apply">Run Post-Process</string>
+
+    <!-- ===== AutomationManagerDialog ===== -->
+    <string name="dlg_automation_title">Automation 4 Scripts</string>
+    <string name="dlg_automation_insert_template">Insert karaoke template starter above current line (template syl)</string>
+    <string name="dlg_automation_run">Run</string>
+    <string name="dlg_macro_karaoke_templater_title">Apply Karaoke Template (Karaoke Templater)</string>
+    <string name="dlg_macro_karaoke_templater_desc">Parse Comment: template line / syl / char and generate fx lines</string>
+    <string name="dlg_macro_clean_tags_title">Clean Up ASS Tags (Clean Tags)</string>
+    <string name="dlg_macro_clean_tags_desc">Merge adjacent tag blocks, move line-wide positioning/alignment tags to the front, remove empty {} blocks</string>
+    <string name="dlg_macro_edge_blur_title">Batch Add Edge Blur (\\be1)</string>
+    <string name="dlg_macro_edge_blur_desc">Prepend the {\\be1} edge-blur tag to target lines</string>
+    <string name="dlg_macro_fullwidth_title">Half-width to Full-width (Make Fullwidth)</string>
+    <string name="dlg_macro_fullwidth_desc">Skip {...} and \\N; convert half-width ASCII to full-width characters</string>
+    <string name="dlg_macro_strip_tags_title">Strip All Override Tags (Strip Tags)</string>
+    <string name="dlg_macro_strip_tags_desc">Remove all {...} override tags from target lines, keeping plain text only</string>
+    <string name="dlg_macro_auto_leadin_title">Karaoke Auto Lead-in</string>
+    <string name="dlg_macro_auto_leadin_desc">Snap next line start to previous line end and auto-insert {\\k} gap duration</string>
+    <string name="dlg_macro_select_overlaps_title">Select All Overlapping Lines (Select Overlaps)</string>
+    <string name="dlg_macro_select_overlaps_desc">Highlight all lines that overlap in time with a preceding line</string>
+
+    <!-- ===== AttachmentsDialog ===== -->
+    <string name="dlg_attachments_title">ASS Embedded Attachments (%1$d)</string>
+    <string name="dlg_attachments_embed_font">Embed Font</string>
+    <string name="dlg_attachments_embed_graphic">Embed Image</string>
+    <string name="dlg_attachments_empty">This script contains no [Fonts] or [Graphics] attachments.</string>
+    <string name="dlg_attachments_tag_font">Font [Fonts]</string>
+    <string name="dlg_attachments_tag_graphic">Image [Graphics]</string>
+    <string name="dlg_attachments_item_size">%1$s · about %2$d KB</string>
+    <string name="dlg_attachments_extract">Extract &amp; save</string>
+    <string name="dlg_attachments_remove">Remove</string>
+
+    <!-- ===== DummyVideoDialog ===== -->
+    <string name="dlg_dummy_title">Dummy Video Canvas</string>
+    <string name="dlg_dummy_preset_vertical">Portrait 1080×1920</string>
+    <string name="dlg_dummy_width">Canvas width</string>
+    <string name="dlg_dummy_height">Canvas height</string>
+    <string name="dlg_dummy_fps">FPS</string>
+    <string name="dlg_dummy_fps_error">Enter a frame rate between 1 and 240</string>
+    <string name="dlg_dummy_duration">Total duration (minutes)</string>
+    <string name="dlg_dummy_color_dark_blue">Dark blue-gray</string>
+    <string name="dlg_dummy_color_black">Black</string>
+    <string name="dlg_dummy_color_gray">Neutral gray</string>
+    <string name="dlg_dummy_color_green">Green screen</string>
+    <string name="dlg_dummy_color_white">White</string>
+    <string name="dlg_dummy_checkerboard">Overlay two-tone checkerboard (easier to inspect transparency and masks)</string>
+    <string name="dlg_dummy_apply">Enable Canvas</string>
+
+    <!-- ===== JumpToDialog ===== -->
+    <string name="dlg_jump_title">Jump to Time or Frame</string>
+    <string name="dlg_jump_frame">Frame number</string>
+    <string name="dlg_jump_timecode">Timecode (H:MM:SS.cc)</string>
+    <string name="dlg_jump_apply">Jump</string>
+
+    <!-- ===== VideoDetailsDialog ===== -->
+    <string name="dlg_video_title">Video &amp; Timecode Details</string>
+    <string name="dlg_video_not_loaded">Not loaded</string>
+    <string name="dlg_video_source_local">Local audio/video file</string>
+    <string name="dlg_video_source_dummy">Dummy video canvas</string>
+    <string name="dlg_video_source_none">No video attached</string>
+    <string name="dlg_video_source_type">Source type</string>
+    <string name="dlg_video_resolution">Video resolution</string>
+    <string name="dlg_video_script_playres">Script PlayRes</string>
+    <string name="dlg_video_fps_frames">%1$s fps · about %2$d frames</string>
+    <string name="dlg_video_duration">Total duration</string>
+    <string name="dlg_video_color_info">Color info</string>
+    <string name="dlg_video_keyframes">Keyframes</string>
+    <string name="dlg_video_keyframes_value">%1$d</string>
+    <string name="dlg_video_timecodes">VFR timecode table</string>
+    <string name="dlg_video_timecodes_loaded">%1$d frames loaded</string>
+    <string name="dlg_video_timecodes_cfr">Constant framerate (CFR)</string>
+    <string name="dlg_video_import_keyframes">Import Keyframes</string>
+    <string name="dlg_video_export_keyframes">Export Keyframes</string>
+    <string name="dlg_video_import_timecodes">Import Timecodes</string>
+    <string name="dlg_video_export_timecodes">Export Timecodes</string>
+    <string name="dlg_video_configure_dummy">Configure dummy video canvas…</string>
+
+    <!-- ===== TextImportOptionsDialog ===== -->
+    <string name="dlg_text_import_title">Plain-text Dialogue Actor Parsing</string>
+    <string name="dlg_text_import_sep_ascii_colon">ASCII colon (:)</string>
+    <string name="dlg_text_import_sep_cjk_colon">Chinese colon (：)</string>
+    <string name="dlg_text_import_sep_dash">Dash ( - )</string>
+    <string name="dlg_text_import_actor_sep">Actor separator (e.g. Alice: line)</string>
+    <string name="dlg_text_import_comment_prefix">Comment line prefix</string>
+    <string name="dlg_text_import_keep_blanks">Keep blank lines</string>
+    <string name="dlg_text_import_apply">Parse Actors</string>
+
+    <!-- ===== SpellCheckerDialog ===== -->
+    <string name="dlg_spell_title">Spelling &amp; Typo Check (%1$d)</string>
+    <string name="dlg_spell_no_issues">No repeated words, unclosed braces or common English spelling errors found.</string>
+    <string name="dlg_spell_fix">Fix</string>
+    <string name="dlg_spell_fix_all">Fix All</string>
+    <string name="dlg_spell_issue_braces">Unclosed ASS tag braces</string>
+    <string name="dlg_spell_issue_repeated">Repeated word</string>
+    <string name="dlg_spell_issue_spaces">Extra consecutive spaces</string>
+    <string name="dlg_spell_issue_typo">English spelling/contraction suggestion (%1$s)</string>
+</resources>

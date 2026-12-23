@@ -57,11 +57,13 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.data.settings.TagDisplayMode
 import io.github.samgum.aegisub.domain.edit.SortKey
 import io.github.samgum.aegisub.domain.edit.SortOrder
@@ -146,28 +148,28 @@ fun AegisubSubtitleGrid(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "已选 ${selectedIds.size} / ${events.size} 行",
+                        stringResource(R.string.grid_selected_count, selectedIds.size, events.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = onMoveUp, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.grid_move_up), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onMoveDown, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.grid_move_down), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onDuplicate, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "复制", modifier = Modifier.size(17.dp))
+                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.grid_duplicate), modifier = Modifier.size(17.dp))
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Delete, contentDescription = "删除", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.grid_delete), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onSelectAll, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.SelectAll, contentDescription = "全选", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.grid_select_all), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onClearSelection, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "取消多选", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.grid_clear_multi_select), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -183,13 +185,13 @@ fun AegisubSubtitleGrid(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("#", Modifier.width(38.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                SortableHeaderCell("层", Modifier.width(30.dp), sortKey == SortKey.LAYER, sortOrder) { triggerSort(SortKey.LAYER) }
-                SortableHeaderCell("开始", Modifier.width(88.dp), sortKey == SortKey.START, sortOrder) { triggerSort(SortKey.START) }
-                SortableHeaderCell("结束", Modifier.width(88.dp), sortKey == SortKey.END, sortOrder) { triggerSort(SortKey.END) }
-                Text("语速", Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                SortableHeaderCell("样式", Modifier.width(88.dp), sortKey == SortKey.STYLE, sortOrder) { triggerSort(SortKey.STYLE) }
-                SortableHeaderCell("说话人", Modifier.width(74.dp), sortKey == SortKey.ACTOR, sortOrder) { triggerSort(SortKey.ACTOR) }
-                SortableHeaderCell("字幕内容", Modifier.weight(1f), sortKey == SortKey.TEXT, sortOrder) { triggerSort(SortKey.TEXT) }
+                SortableHeaderCell(stringResource(R.string.grid_col_layer), Modifier.width(30.dp), sortKey == SortKey.LAYER, sortOrder) { triggerSort(SortKey.LAYER) }
+                SortableHeaderCell(stringResource(R.string.grid_col_start), Modifier.width(88.dp), sortKey == SortKey.START, sortOrder) { triggerSort(SortKey.START) }
+                SortableHeaderCell(stringResource(R.string.grid_col_end), Modifier.width(88.dp), sortKey == SortKey.END, sortOrder) { triggerSort(SortKey.END) }
+                Text(stringResource(R.string.grid_col_cps), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                SortableHeaderCell(stringResource(R.string.grid_col_style), Modifier.width(88.dp), sortKey == SortKey.STYLE, sortOrder) { triggerSort(SortKey.STYLE) }
+                SortableHeaderCell(stringResource(R.string.grid_col_actor), Modifier.width(74.dp), sortKey == SortKey.ACTOR, sortOrder) { triggerSort(SortKey.ACTOR) }
+                SortableHeaderCell(stringResource(R.string.grid_col_text), Modifier.weight(1f), sortKey == SortKey.TEXT, sortOrder) { triggerSort(SortKey.TEXT) }
                 Spacer(Modifier.width(28.dp))
             }
             HorizontalDivider()
@@ -356,7 +358,7 @@ fun AegisubSubtitleGrid(
                             )
                             if (overflow?.isOverflowing == true) {
                                 Text(
-                                    "超框",
+                                    stringResource(R.string.grid_overflow),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -369,7 +371,7 @@ fun AegisubSubtitleGrid(
                                 },
                                 modifier = Modifier.size(28.dp),
                             ) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "行菜单", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.grid_row_menu), modifier = Modifier.size(16.dp))
                             }
                         }
                     } else {
@@ -438,9 +440,9 @@ fun AegisubSubtitleGrid(
                                     }
                                     Spacer(Modifier.weight(1f))
                                     if (overflow?.isOverflowing == true) {
-                                        Text("超框", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                        Text(stringResource(R.string.grid_overflow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                     } else if (overflow?.isHighCps == true) {
-                                        Text("${event.cps}字/秒", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                        Text(stringResource(R.string.grid_cps_format, event.cps), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                                     }
                                 }
                                 Text(
@@ -464,7 +466,7 @@ fun AegisubSubtitleGrid(
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "更多操作", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.grid_more_actions), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -473,34 +475,34 @@ fun AegisubSubtitleGrid(
                         expanded = contextMenuEventId == event.id,
                         onDismissRequest = { contextMenuEventId = null },
                     ) {
-                        DropdownMenuItem(text = { Text("在上方插入行") }, onClick = { contextMenuEventId = null; onInsertBefore(false) })
-                        DropdownMenuItem(text = { Text("在下方插入行") }, onClick = { contextMenuEventId = null; onInsertAfter(false) })
-                        DropdownMenuItem(text = { Text("按视频时间在上方插入") }, onClick = { contextMenuEventId = null; onInsertBefore(true) })
-                        DropdownMenuItem(text = { Text("按视频时间在下方插入") }, onClick = { contextMenuEventId = null; onInsertAfter(true) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_insert_before)) }, onClick = { contextMenuEventId = null; onInsertBefore(false) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_insert_after)) }, onClick = { contextMenuEventId = null; onInsertAfter(false) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_insert_before_at_video)) }, onClick = { contextMenuEventId = null; onInsertBefore(true) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_insert_after_at_video)) }, onClick = { contextMenuEventId = null; onInsertAfter(true) })
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("复制行") }, onClick = { contextMenuEventId = null; onDuplicate() })
-                        DropdownMenuItem(text = { Text("在文本中点分割") }, onClick = { contextMenuEventId = null; onSplitMidpoint() })
-                        DropdownMenuItem(text = { Text("在当前视频位置分割") }, onClick = { contextMenuEventId = null; onSplitVideoTime() })
-                        DropdownMenuItem(text = { Text("按卡拉OK音节拆分") }, onClick = { contextMenuEventId = null; onSplitKaraoke() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_duplicate_line)) }, onClick = { contextMenuEventId = null; onDuplicate() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_split_midpoint)) }, onClick = { contextMenuEventId = null; onSplitMidpoint() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_split_video_time)) }, onClick = { contextMenuEventId = null; onSplitVideoTime() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_split_karaoke)) }, onClick = { contextMenuEventId = null; onSplitKaraoke() })
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("合并行（拼接文本）") }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.CONCAT) })
-                        DropdownMenuItem(text = { Text("合并行（保留首句）") }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.KEEP_FIRST) })
-                        DropdownMenuItem(text = { Text("合并为卡拉OK") }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.AS_KARAOKE) })
-                        DropdownMenuItem(text = { Text("双行交叉重组") }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.RECOMBINE) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_join_concat)) }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.CONCAT) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_join_keep_first)) }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.KEEP_FIRST) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_join_karaoke)) }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.AS_KARAOKE) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_recombine)) }, onClick = { contextMenuEventId = null; onJoin(WorkspaceViewModel.JoinMode.RECOMBINE) })
                         if (selectedIds.size == 2) {
-                            DropdownMenuItem(text = { Text("交换选中的两行") }, onClick = { contextMenuEventId = null; onSwapTwo() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.grid_swap_selected)) }, onClick = { contextMenuEventId = null; onSwapTwo() })
                         }
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("使时间连续（延长前句结束）") }, onClick = { contextMenuEventId = null; onMakeContinuous(true) })
-                        DropdownMenuItem(text = { Text("使时间连续（提前下句开始）") }, onClick = { contextMenuEventId = null; onMakeContinuous(false) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_make_continuous_extend)) }, onClick = { contextMenuEventId = null; onMakeContinuous(true) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_make_continuous_pull)) }, onClick = { contextMenuEventId = null; onMakeContinuous(false) })
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("区间连选到此行") }, onClick = { contextMenuEventId = null; onSelectRangeTo(event.id) })
-                        DropdownMenuItem(text = { Text("复制选中行") }, onClick = { contextMenuEventId = null; onCopyLines() })
-                        DropdownMenuItem(text = { Text("粘贴行") }, onClick = { contextMenuEventId = null; onPasteLines() })
-                        DropdownMenuItem(text = { Text("粘贴覆盖文本…") }, onClick = { contextMenuEventId = null; onOpenPasteOver() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_select_range_to)) }, onClick = { contextMenuEventId = null; onSelectRangeTo(event.id) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_copy_selected)) }, onClick = { contextMenuEventId = null; onCopyLines() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_paste_lines)) }, onClick = { contextMenuEventId = null; onPasteLines() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grid_paste_over)) }, onClick = { contextMenuEventId = null; onOpenPasteOver() })
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("删除行", color = MaterialTheme.colorScheme.error) },
+                            text = { Text(stringResource(R.string.grid_delete_line), color = MaterialTheme.colorScheme.error) },
                             onClick = { contextMenuEventId = null; onDelete() },
                         )
                     }

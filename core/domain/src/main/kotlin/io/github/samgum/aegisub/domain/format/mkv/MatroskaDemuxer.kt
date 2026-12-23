@@ -1,0 +1,415 @@
+package io.github.samgum.aegisub.domain.format.mkv
+
+import java.io.EOFException
+import java.io.InputStream
+import java.nio.ByteBuffer
+
+/**
+ * Matroska（MKV / WebM）字幕轨与附件抽取。
+ *
+ * 只解析 EBML 结构，不解码音视频：顺序读取 Segment，跳过 Cluster 里的视频 / 音频块，按轨道号收集字幕块。
+ * - 字幕轨：`S_TEXT/UTF8`（SRT）、`S_TEXT/ASS` / `S_TEXT/SSA`、`S_TEXT/WEBVTT`；位图字幕（PGS / VobSub）只识别不转换。
+ * - 附件：`Attachments > AttachedFile`（字体 / 图片），原样返回字节。
+ * - 块拼接：无拼接 / Xiph / 固定尺寸 / EBML；`BlockDuration`；`TimestampScale`。
+ *
+ * 纯 Kotlin，无 Android 依赖，可 JVM 单测。
+ *
+ * @author 伤感咩吖
+ */
+object MatroskaDemuxer {
+
+    /** 字幕轨信息。 */
+    data class SubtitleTrack(
+        val trackNumber: Int,
+        val name: String,
+        val language: String,
+        val codecId: String,
+        val isDefault: Boolean,
+        val isForced: Boolean,
+    ) {
+        /** 是否可以转换为文本字幕。 */
+        val isText: Boolean get() = codecId in TEXT_CODECS
+    }
+
+    /** 文件附件（字体 / 图片）。 */
+    data class Attachment(val fileName: String, val mimeType: String, val data: ByteArray)
+
+    /** 一个字幕块。[raw] 是该编码的原始负载：ASS 为 `ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text`，SRT 为多行文本。 */
+    data class Cue(val timeMs: Long, val durationMs: Long, val raw: String)
+
+    /** 扫描结果：字幕轨列表 + 附件 + 时长。 */
+    data class Info(
+        val subtitleTracks: List<SubtitleTrack>,
+        val attachments: List<Attachment>,
+        val durationMs: Long,
+    )
+
+    private val TEXT_CODECS = setOf("S_TEXT/UTF8", "S_TEXT/ASS", "S_TEXT/SSA", "S_TEXT/WEBVTT", "S_TEXT/USF", "S_TEXT/ASCII")
+
+    // EBML 元素 ID（保留前导标记位）
+    private const val ID_EBML = 0x1A45DFA3L
+    private const val ID_SEGMENT = 0x18538067L
+    private const val ID_INFO = 0x1549A966L
+    private const val ID_TIMESTAMP_SCALE = 0x2AD7B1L
+    private const val ID_DURATION = 0x4489L
+    private const val ID_TRACKS = 0x1654AE6BL
+    private const val ID_TRACK_ENTRY = 0xAEL
+    private const val ID_TRACK_NUMBER = 0xD7L
+    private const val ID_TRACK_TYPE = 0x83L
+    private const val ID_FLAG_DEFAULT = 0x88L
+    private const val ID_FLAG_FORCED = 0x55AAL
+    private const val ID_NAME = 0x536EL
+    private const val ID_LANGUAGE = 0x22B59CL
+    private const val ID_LANGUAGE_IETF = 0x22B59DL
+    private const val ID_CODEC_ID = 0x86L
+    private const val ID_ATTACHMENTS = 0x1941A469L
+    private const val ID_ATTACHED_FILE = 0x61A7L
+    private const val ID_FILE_NAME = 0x466EL
+    private const val ID_FILE_MIME = 0x4660L
+    private const val ID_FILE_DATA = 0x465CL
+    private const val ID_CLUSTER = 0x1F43B675L
+    private const val ID_TIMESTAMP = 0xE7L
+    private const val ID_SIMPLE_BLOCK = 0xA3L
+    private const val ID_BLOCK_GROUP = 0xA0L
+    private const val ID_BLOCK = 0xA1L
+    private const val ID_BLOCK_DURATION = 0x9BL
+    private const val TRACK_TYPE_SUBTITLE = 0x11L
+    private const val DEFAULT_LAST_CUE_MS = 2_000L
+
+    /** 顺序读取器：EBML 变长整数 + 跳过。 */
+    private class Reader(private val input: InputStream) {
+        var position: Long = 0
+            private set
+
+        fun readByte(): Int {
+            val b = input.read()
+            if (b < 0) throw EOFException()
+            position++
+            return b
+        }
+
+        fun readBytes(n: Int): ByteArray {
+            val out = ByteArray(n)
+            var off = 0
+            while (off < n) {
+                val r = input.read(out, off, n - off)
+                if (r < 0) throw EOFException()
+                off += r
+            }
+            position += n
+            return out
+        }
+
+        fun skip(n: Long) {
+            var remaining = n
+            while (remaining > 0) {
+                if (input.read() < 0) throw EOFException()
+                remaining--
+                position++
+            }
+        }
+
+        /** 首字节前导零个数 → vint 总长度（1..8）。 */
+        private fun lengthOf(first: Int): Int {
+            var len = 1
+            var mask = 0x80
+            while (mask != 0 && (first and mask) == 0) { len++; mask = mask shr 1 }
+            return if (mask == 0) 9 else len
+        }
+
+        /** EBML ID：1~4 字节，返回值保留标记位。 */
+        fun readId(): Long {
+            val first = readByte()
+            val len = lengthOf(first)
+            require(len in 1..4) { "Invalid EBML id length $len at $position" }
+            var id = first.toLong()
+            for (i in 1 until len) id = (id shl 8) or readByte().toLong()
+            return id
+        }
+
+        /** EBML size：标记位不计入值；全 1 表示未知长度，返回 -1。 */
+        fun readSize(): Long {
+            val first = readByte()
+            val len = lengthOf(first)
+            require(len in 1..8) { "Invalid EBML size length $len at $position" }
+            val keep = (1 shl (8 - len)) - 1
+            var value = (first and keep).toLong()
+            var allOnes = value == keep.toLong()
+            for (i in 1 until len) {
+                val b = readByte()
+                value = (value shl 8) or b.toLong()
+                if (b != 0xFF) allOnes = false
+            }
+            return if (allOnes) -1L else value
+        }
+
+        fun readUint(n: Int): Long {
+            var v = 0L
+            for (i in 0 until n.coerceAtMost(8)) v = (v shl 8) or readByte().toLong()
+            if (n > 8) skip((n - 8).toLong())
+            return v
+        }
+
+        fun readFloat(n: Int): Double = when (n) {
+            4 -> ByteBuffer.wrap(readBytes(4)).float.toDouble()
+            8 -> ByteBuffer.wrap(readBytes(8)).double
+            else -> { skip(n.toLong()); 0.0 }
+        }
+
+        fun readString(n: Int): String = String(readBytes(n), Charsets.UTF_8).trimEnd('\u0000')
+    }
+
+    private class Element(val id: Long, val size: Long, val start: Long) {
+        val end: Long get() = if (size < 0) Long.MAX_VALUE else start + size
+        fun skipPayload(r: Reader) { if (size > 0) r.skip(size) }
+    }
+
+    private fun Reader.nextElement(): Element? = try {
+        val id = readId()
+        val size = readSize()
+        Element(id, size, position)
+    } catch (e: EOFException) { null }
+
+    private class State {
+        var timestampScale = 1_000_000L
+        var durationMs = 0L
+        val tracks = mutableListOf<SubtitleTrack>()
+        val attachments = mutableListOf<Attachment>()
+        fun toMs(ticks: Long): Long = ticks * timestampScale / 1_000_000L
+    }
+
+    private class ParsedBlock(val track: Int, val timeMs: Long, val text: String)
+
+    /** `BlockDuration` 原始值：不同封装工具的单位不一致，候选值按 TimestampScale 与毫秒各算一个。 */
+    private class BlockDuration(private val raw: Long, private val scale: Long) {
+        fun candidates(): List<Long> = listOf(raw * scale / 1_000_000L, raw).filter { it > 0 }.distinct()
+    }
+
+    /** 扫描 Tracks / Attachments / Info（遇到第一个 Cluster 即停止，不读取字幕块）。 */
+    fun readInfo(input: InputStream): Info {
+        val r = Reader(input)
+        val st = State()
+        walkFile(r, st) { segment -> scanSegment(r, segment, st, null) { _, _ -> } }
+        return Info(st.tracks.toList(), st.attachments.toList(), st.durationMs)
+    }
+
+    /**
+     * 读取指定字幕轨的全部块，按时间排序。
+     * 每块的结束时间：`BlockDuration`（若有）→ 下一块开始时间 → 文件结尾；最后一块没有后续时默认 2 秒。
+     */
+    fun extractTrack(input: InputStream, trackNumber: Int): List<Cue> {
+        val r = Reader(input)
+        val st = State()
+        val blocks = ArrayList<Pair<ParsedBlock, BlockDuration?>>()
+        walkFile(r, st) { segment ->
+            scanSegment(r, segment, st, trackNumber) { block, duration -> blocks += block to duration }
+        }
+        val sorted = blocks.sortedBy { it.first.timeMs }
+        return sorted.mapIndexed { i, (b, explicit) ->
+            val start = b.timeMs
+            val nextStart = sorted.getOrNull(i + 1)?.first?.timeMs
+            // 结束时间上限：下一块开始 / 文件结尾
+            val limit = nextStart ?: st.durationMs.takeIf { it > start }
+            val duration = explicit?.candidates()
+                // mkvtoolnix 按 TimestampScale 写 BlockDuration，ffmpeg 写的是毫秒：取不超过上限的最大的那个
+                ?.filter { ms -> limit == null || start + ms <= limit }
+                ?.maxOrNull()
+                ?: limit?.let { it - start }
+                ?: DEFAULT_LAST_CUE_MS
+            Cue(start, duration.coerceAtLeast(1L), b.text)
+        }
+    }
+
+    private inline fun walkFile(r: Reader, st: State, onSegment: (Element) -> Unit) {
+        var headerSeen = false
+        while (true) {
+            val el = r.nextElement() ?: break
+            when (el.id) {
+                ID_EBML -> { el.skipPayload(r); headerSeen = true }
+                ID_SEGMENT -> {
+                    require(headerSeen) { "Not a Matroska/WebM file (missing EBML header)" }
+                    onSegment(el)
+                    return
+                }
+                else -> el.skipPayload(r)
+            }
+        }
+    }
+
+    private fun scanSegment(r: Reader, segment: Element, st: State, trackFilter: Int?, onBlock: (ParsedBlock, BlockDuration?) -> Unit) {
+        while (r.position < segment.end) {
+            val el = r.nextElement() ?: break
+            when (el.id) {
+                ID_INFO -> readInfoElement(r, el, st)
+                ID_TRACKS -> readTracks(r, el, st)
+                ID_ATTACHMENTS -> readAttachments(r, el, st)
+                ID_CLUSTER -> if (trackFilter != null) readCluster(r, el, st, trackFilter, onBlock) else return
+                else -> el.skipPayload(r)
+            }
+        }
+    }
+
+    private fun readInfoElement(r: Reader, el: Element, st: State) {
+        while (r.position < el.end) {
+            val c = r.nextElement() ?: break
+            when (c.id) {
+                ID_TIMESTAMP_SCALE -> st.timestampScale = r.readUint(c.size.toInt()).takeIf { it > 0 } ?: 1_000_000L
+                ID_DURATION -> st.durationMs = (r.readFloat(c.size.toInt()) * st.timestampScale / 1_000_000.0).toLong()
+                else -> c.skipPayload(r)
+            }
+        }
+    }
+
+    private fun readTracks(r: Reader, el: Element, st: State) {
+        while (r.position < el.end) {
+            val c = r.nextElement() ?: break
+            if (c.id != ID_TRACK_ENTRY) { c.skipPayload(r); continue }
+            var number = 0; var type = 0L; var name = ""; var lang = ""; var codec = ""
+            var isDefault = false; var isForced = false
+            while (r.position < c.end) {
+                val t = r.nextElement() ?: break
+                when (t.id) {
+                    ID_TRACK_NUMBER -> number = r.readUint(t.size.toInt()).toInt()
+                    ID_TRACK_TYPE -> type = r.readUint(t.size.toInt())
+                    ID_FLAG_DEFAULT -> isDefault = r.readUint(t.size.toInt()) != 0L
+                    ID_FLAG_FORCED -> isForced = r.readUint(t.size.toInt()) != 0L
+                    ID_NAME -> name = r.readString(t.size.toInt())
+                    ID_LANGUAGE_IETF, ID_LANGUAGE -> lang = r.readString(t.size.toInt())
+                    ID_CODEC_ID -> codec = r.readString(t.size.toInt())
+                    else -> t.skipPayload(r)
+                }
+            }
+            if (type == TRACK_TYPE_SUBTITLE) {
+                st.tracks += SubtitleTrack(number, name, lang.ifBlank { "eng" }, codec, isDefault, isForced)
+            }
+        }
+    }
+
+    private fun readAttachments(r: Reader, el: Element, st: State) {
+        while (r.position < el.end) {
+            val c = r.nextElement() ?: break
+            if (c.id != ID_ATTACHED_FILE) { c.skipPayload(r); continue }
+            var fileName = ""; var mime = ""; var data = ByteArray(0)
+            while (r.position < c.end) {
+                val t = r.nextElement() ?: break
+                when (t.id) {
+                    ID_FILE_NAME -> fileName = r.readString(t.size.toInt())
+                    ID_FILE_MIME -> mime = r.readString(t.size.toInt())
+                    ID_FILE_DATA -> data = r.readBytes(t.size.toInt())
+                    else -> t.skipPayload(r)
+                }
+            }
+            if (fileName.isNotBlank() && data.isNotEmpty()) st.attachments += Attachment(fileName, mime, data)
+        }
+    }
+
+    private fun readCluster(r: Reader, el: Element, st: State, trackFilter: Int, onBlock: (ParsedBlock, BlockDuration?) -> Unit) {
+        var clusterTimeMs = 0L
+        while (r.position < el.end) {
+            val c = r.nextElement() ?: break
+            when (c.id) {
+                ID_TIMESTAMP -> clusterTimeMs = st.toMs(r.readUint(c.size.toInt()))
+                ID_SIMPLE_BLOCK -> parseBlockPayload(r.readBytes(c.size.toInt()), clusterTimeMs)
+                    ?.let { if (it.track == trackFilter) onBlock(it, null) }
+                ID_BLOCK_GROUP -> readBlockGroup(r, c, clusterTimeMs, st, trackFilter, onBlock)
+                else -> c.skipPayload(r)
+            }
+        }
+    }
+
+    private fun readBlockGroup(r: Reader, el: Element, clusterTimeMs: Long, st: State, trackFilter: Int, onBlock: (ParsedBlock, BlockDuration?) -> Unit) {
+        var block: ParsedBlock? = null
+        var durationMs: BlockDuration? = null
+        while (r.position < el.end) {
+            val c = r.nextElement() ?: break
+            when (c.id) {
+                ID_BLOCK -> block = parseBlockPayload(r.readBytes(c.size.toInt()), clusterTimeMs)
+                ID_BLOCK_DURATION -> durationMs = BlockDuration(r.readUint(c.size.toInt()), st.timestampScale)
+                else -> c.skipPayload(r)
+            }
+        }
+        block?.let { if (it.track == trackFilter) onBlock(it, durationMs) }
+    }
+
+    /** 解析 SimpleBlock / Block 负载：轨道号、相对时间码（int16）、标志字节、拼接帧。 */
+    private fun parseBlockPayload(payload: ByteArray, clusterTimeMs: Long): ParsedBlock? {
+        if (payload.size < 4) return null
+        var p = 0
+        val first = payload[p].toInt() and 0xFF
+        var len = 1
+        var mask = 0x80
+        while (mask != 0 && (first and mask) == 0) { len++; mask = mask shr 1 }
+        if (len > 8 || len + 3 > payload.size) return null
+        var track = (first and (mask - 1)).toLong()
+        p = 1
+        for (i in 1 until len) track = (track shl 8) or (payload[p++].toInt() and 0xFF).toLong()
+        val relTime = (((payload[p].toInt() and 0xFF) shl 8) or (payload[p + 1].toInt() and 0xFF)).toShort().toInt()
+        p += 2
+        val flags = payload[p++].toInt() and 0xFF
+        val frames = splitFrames(payload, p, flags and 0x03)
+        val text = frames.joinToString("\n") { String(it, Charsets.UTF_8) }.trimEnd('\r', '\n')
+        return ParsedBlock(track.toInt(), (clusterTimeMs + relTime).coerceAtLeast(0L), text)
+    }
+
+    /** 按 lacing 方式把剩余负载切成帧。 */
+    private fun splitFrames(payload: ByteArray, start: Int, lace: Int): List<ByteArray> {
+        var p = start
+        if (lace == 0 || p >= payload.size) return listOf(payload.copyOfRange(p, payload.size))
+        val count = (payload[p++].toInt() and 0xFF) + 1
+        if (count <= 0 || count > 4096) return listOf(payload.copyOfRange(p, payload.size))
+        val sizes = IntArray(count)
+        when (lace) {
+            1 -> { // Xiph：前 count-1 个不带标记的 vint 长度，最后一帧取余下全部
+                for (i in 0 until count - 1) {
+                    var size = 0L
+                    while (true) {
+                        if (p >= payload.size) return listOf(payload.copyOfRange(start, payload.size))
+                        val b = payload[p++].toInt() and 0xFF
+                        size = (size shl 7) or (b and 0x7F).toLong()
+                        if (b and 0x80 == 0) break
+                    }
+                    sizes[i] = size.toInt()
+                }
+            }
+            2 -> { // 固定尺寸
+                val each = (payload.size - p) / count
+                for (i in 0 until count) sizes[i] = each
+            }
+            3 -> { // EBML：首帧为标准 vint，后续为带偏置的相对差值
+                val f = payload[p].toInt() and 0xFF
+                var flen = 1
+                var m = 0x80
+                while (m != 0 && (f and m) == 0) { flen++; m = m shr 1 }
+                var v = (f and (m - 1)).toLong()
+                p++
+                for (i in 1 until flen) v = (v shl 8) or (payload[p++].toInt() and 0xFF).toLong()
+                sizes[0] = v.toInt()
+                for (i in 1 until count) {
+                    val g = payload[p].toInt() and 0xFF
+                    var dlen = 1
+                    var dm = 0x80
+                    while (dm != 0 && (g and dm) == 0) { dlen++; dm = dm shr 1 }
+                    var raw = (g and (dm - 1)).toLong()
+                    p++
+                    for (k in 1 until dlen) raw = (raw shl 8) or (payload[p++].toInt() and 0xFF).toLong()
+                    sizes[i] = (sizes[i - 1] + raw - (1L shl (7 * dlen - 1)) + 1).toInt()
+                }
+            }
+        }
+        val out = ArrayList<ByteArray>(count)
+        for (i in 0 until count) {
+            if (i == count - 1) { out += payload.copyOfRange(p, payload.size); break }
+            val size = sizes[i].coerceIn(0, payload.size - p)
+            out += payload.copyOfRange(p, p + size)
+            p += size
+        }
+        return out
+    }
+}
+
+
+
+
+
+
+

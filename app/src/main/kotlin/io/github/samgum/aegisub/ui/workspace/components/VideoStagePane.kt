@@ -73,7 +73,9 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.domain.edit.VisualTags
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssScript
@@ -167,40 +169,40 @@ fun VideoStagePane(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    VisualStripIcon(Icons.Filled.AdsClick, "坐标标尺", visualOverlayEnabled && visualToolMode == VisualToolMode.CROSSHAIR) {
+                    VisualStripIcon(Icons.Filled.AdsClick, stringResource(R.string.stage_tool_crosshair), visualOverlayEnabled && visualToolMode == VisualToolMode.CROSSHAIR) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.CROSSHAIR) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.CROSSHAIR) }
                     }
-                    VisualStripIcon(Icons.Filled.OpenWith, "位置定位", visualOverlayEnabled && visualToolMode == VisualToolMode.POSITION) {
+                    VisualStripIcon(Icons.Filled.OpenWith, stringResource(R.string.stage_tool_position), visualOverlayEnabled && visualToolMode == VisualToolMode.POSITION) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.POSITION) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.POSITION) }
                     }
-                    VisualStripIcon(Icons.Filled.Timeline, "移动路径", visualOverlayEnabled && visualToolMode == VisualToolMode.MOVE) {
+                    VisualStripIcon(Icons.Filled.Timeline, stringResource(R.string.stage_tool_move), visualOverlayEnabled && visualToolMode == VisualToolMode.MOVE) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.MOVE) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.MOVE) }
                     }
-                    VisualStripIcon(Icons.AutoMirrored.Filled.RotateRight, "平面旋转", visualOverlayEnabled && visualToolMode == VisualToolMode.ROTATE_Z) {
+                    VisualStripIcon(Icons.AutoMirrored.Filled.RotateRight, stringResource(R.string.stage_tool_rotate_z), visualOverlayEnabled && visualToolMode == VisualToolMode.ROTATE_Z) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.ROTATE_Z) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.ROTATE_Z) }
                     }
-                    VisualStripIcon(Icons.AutoMirrored.Filled.RotateLeft, "3D透视与原点", visualOverlayEnabled && visualToolMode == VisualToolMode.ROTATE_XY) {
+                    VisualStripIcon(Icons.AutoMirrored.Filled.RotateLeft, stringResource(R.string.stage_tool_rotate_xy), visualOverlayEnabled && visualToolMode == VisualToolMode.ROTATE_XY) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.ROTATE_XY) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.ROTATE_XY) }
                     }
-                    VisualStripIcon(Icons.Filled.CropFree, "文字缩放", visualOverlayEnabled && visualToolMode == VisualToolMode.SCALE) {
+                    VisualStripIcon(Icons.Filled.CropFree, stringResource(R.string.stage_tool_scale), visualOverlayEnabled && visualToolMode == VisualToolMode.SCALE) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.SCALE) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.SCALE) }
                     }
-                    VisualStripIcon(Icons.Filled.Crop, "矩形裁剪", visualOverlayEnabled && visualToolMode == VisualToolMode.CLIP_RECT) {
+                    VisualStripIcon(Icons.Filled.Crop, stringResource(R.string.stage_tool_clip_rect), visualOverlayEnabled && visualToolMode == VisualToolMode.CLIP_RECT) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.CLIP_RECT) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.CLIP_RECT) }
                     }
-                    VisualStripIcon(Icons.Filled.Polyline, "多边形裁剪", visualOverlayEnabled && visualToolMode == VisualToolMode.CLIP_VECTOR) {
+                    VisualStripIcon(Icons.Filled.Polyline, stringResource(R.string.stage_tool_clip_vector), visualOverlayEnabled && visualToolMode == VisualToolMode.CLIP_VECTOR) {
                         if (visualOverlayEnabled && visualToolMode == VisualToolMode.CLIP_VECTOR) onVisualOverlayEnabledChange(false)
                         else { onVisualOverlayEnabledChange(true); onVisualToolModeChange(VisualToolMode.CLIP_VECTOR) }
                     }
                     if (zoomScale != 1f || panOffset != Offset.Zero) {
-                        VisualStripIcon(Icons.Filled.ZoomInMap, "重置画面缩放", false) {
+                        VisualStripIcon(Icons.Filled.ZoomInMap, stringResource(R.string.stage_reset_zoom), false) {
                             zoomScale = 1f; panOffset = Offset.Zero
                         }
                     }
@@ -291,7 +293,7 @@ fun VideoStagePane(
                         PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
                         playback.errorMessage?.let { msg ->
                             Text(
-                                text = "无法播放该媒体：$msg\n请在“视频”菜单中重新打开或关闭媒体。",
+                                text = stringResource(R.string.stage_play_error, msg),
                                 color = Color.White,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier
@@ -354,14 +356,14 @@ fun VideoStagePane(
                         onDismissRequest = { videoContextMenuOpen = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("复制此处坐标 \\pos($cursorScriptX,$cursorScriptY)") },
+                            text = { Text(stringResource(R.string.stage_copy_pos, cursorScriptX, cursorScriptY)) },
                             onClick = {
                                 videoContextMenuOpen = false
                                 onCopyTextToClipboard("\\pos($cursorScriptX,$cursorScriptY)")
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("将当前句移至 ($cursorScriptX, $cursorScriptY)") },
+                            text = { Text(stringResource(R.string.stage_move_line_to, cursorScriptX, cursorScriptY)) },
                             enabled = activeEvent != null,
                             onClick = {
                                 videoContextMenuOpen = false
@@ -370,32 +372,32 @@ fun VideoStagePane(
                         )
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("画面缩放 50%") },
+                            text = { Text(stringResource(R.string.stage_zoom_format, 50)) },
                             onClick = { videoContextMenuOpen = false; zoomScale = 0.5f; panOffset = Offset.Zero },
                         )
                         DropdownMenuItem(
-                            text = { Text("画面缩放 100%") },
+                            text = { Text(stringResource(R.string.stage_zoom_format, 100)) },
                             onClick = { videoContextMenuOpen = false; zoomScale = 1.0f; panOffset = Offset.Zero },
                         )
                         DropdownMenuItem(
-                            text = { Text("画面缩放 200%") },
+                            text = { Text(stringResource(R.string.stage_zoom_format, 200)) },
                             onClick = { videoContextMenuOpen = false; zoomScale = 2.0f },
                         )
                         DropdownMenuItem(
-                            text = { Text(if (showSafeArea) "隐藏安全框参考线" else "显示安全框参考线") },
+                            text = { Text(stringResource(if (showSafeArea) R.string.stage_hide_safe_area_guide else R.string.stage_show_safe_area_guide)) },
                             onClick = { videoContextMenuOpen = false; showSafeArea = !showSafeArea },
                         )
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("跳转到时间或帧号…") },
+                            text = { Text(stringResource(R.string.stage_jump_to)) },
                             onClick = { videoContextMenuOpen = false; onOpenJumpToDialog() },
                         )
                         DropdownMenuItem(
-                            text = { Text("虚拟视频画布设置…") },
+                            text = { Text(stringResource(R.string.stage_dummy_video_settings)) },
                             onClick = { videoContextMenuOpen = false; onOpenDummyVideoDialog() },
                         )
                         DropdownMenuItem(
-                            text = { Text("视频与时间码详情…") },
+                            text = { Text(stringResource(R.string.stage_video_details)) },
                             onClick = { videoContextMenuOpen = false; onOpenVideoDetailsDialog() },
                         )
                     }
@@ -416,7 +418,7 @@ fun VideoStagePane(
                         ) {
                             Icon(Icons.Filled.Movie, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("打开视频或音频", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.stage_open_media), color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -456,7 +458,7 @@ fun VideoStagePane(
                                     modifier = Modifier.height(26.dp),
                                 ) {
                                     Text(
-                                        if (inverseClipToggle) "反向遮罩" else "正向裁剪",
+                                        stringResource(if (inverseClipToggle) R.string.stage_inverse_clip else R.string.stage_forward_clip),
                                         color = Color(0xFF38BDF8),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
@@ -467,7 +469,7 @@ fun VideoStagePane(
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                 modifier = Modifier.height(26.dp),
                             ) {
-                                Text("重置排版", color = Color(0xFFFCA5A5), style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.stage_reset_typesetting), color = Color(0xFFFCA5A5), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -616,18 +618,18 @@ private fun VideoTransportBar(
                 IconButton(onClick = onPlayPause, modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand)) {
                     Icon(
                         if (playback.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = "播放/暂停",
+                        contentDescription = stringResource(R.string.stage_play_pause),
                         modifier = Modifier.size(20.dp),
                     )
                 }
                 IconButton(onClick = onPlayLine, modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Icon(Icons.Filled.PlayCircleOutline, contentDescription = "试听当前句", modifier = Modifier.size(19.dp))
+                    Icon(Icons.Filled.PlayCircleOutline, contentDescription = stringResource(R.string.stage_play_line), modifier = Modifier.size(19.dp))
                 }
                 IconButton(onClick = onFrameBack, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "上一帧", modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.stage_prev_frame), modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = onFrameForward, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "下一帧", modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.stage_next_frame), modifier = Modifier.size(20.dp))
                 }
 
                 Text(
@@ -641,7 +643,7 @@ private fun VideoTransportBar(
 
                 if (!compact) {
                     Text(
-                        text = "帧 $frameNumber",
+                        text = stringResource(R.string.stage_frame_format, frameNumber),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -662,7 +664,7 @@ private fun VideoTransportBar(
                     DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                         speeds.forEach { r ->
                             DropdownMenuItem(
-                                text = { Text("${r}× 倍速") },
+                                text = { Text(stringResource(R.string.stage_speed_format, r)) },
                                 onClick = { onSpeedChange(r); speedMenu = false },
                             )
                         }
@@ -676,14 +678,14 @@ private fun VideoTransportBar(
                             contentPadding = PaddingValues(horizontal = 6.dp),
                             modifier = Modifier.height(28.dp).pointerHoverIcon(PointerIcon.Hand),
                         ) {
-                            Text("画幅比例", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.stage_aspect_ratio), style = MaterialTheme.typography.labelSmall)
                         }
                         DropdownMenu(expanded = arMenu, onDismissRequest = { arMenu = false }) {
-                            DropdownMenuItem(text = { Text("自动原始比例") }, onClick = { onArOverrideChange(0f); arMenu = false })
-                            DropdownMenuItem(text = { Text("16:9 宽屏") }, onClick = { onArOverrideChange(16f / 9f); arMenu = false })
-                            DropdownMenuItem(text = { Text("4:3 标准") }, onClick = { onArOverrideChange(4f / 3f); arMenu = false })
-                            DropdownMenuItem(text = { Text("2.35:1 电影宽银幕") }, onClick = { onArOverrideChange(2.35f); arMenu = false })
-                            DropdownMenuItem(text = { Text("9:16 竖屏") }, onClick = { onArOverrideChange(9f / 16f); arMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.stage_ar_auto)) }, onClick = { onArOverrideChange(0f); arMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.stage_ar_16_9)) }, onClick = { onArOverrideChange(16f / 9f); arMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.stage_ar_4_3)) }, onClick = { onArOverrideChange(4f / 3f); arMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.stage_ar_235)) }, onClick = { onArOverrideChange(2.35f); arMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.stage_ar_9_16)) }, onClick = { onArOverrideChange(9f / 16f); arMenu = false })
                         }
                     }
                     TextButton(
@@ -691,7 +693,7 @@ private fun VideoTransportBar(
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier.height(28.dp).pointerHoverIcon(PointerIcon.Hand),
                     ) {
-                        Text(if (showSafeArea) "隐藏安全框" else "安全框", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(if (showSafeArea) R.string.stage_hide_safe_area else R.string.stage_safe_area), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

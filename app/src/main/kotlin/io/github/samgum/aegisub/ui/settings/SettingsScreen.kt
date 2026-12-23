@@ -98,29 +98,29 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            SectionTitle("自适应与折叠屏布局姿态")
-            OptionRow("智能自适应（自动检测手机 / 平板 / 折叠悬停 Tabletop / 书本双页 Book）", s.layoutMode == LayoutMode.AUTO) {
+            SectionTitle(stringResource(R.string.settings_section_layout_posture))
+            OptionRow(stringResource(R.string.settings_layout_mode_auto), s.layoutMode == LayoutMode.AUTO) {
                 viewModel.setLayoutMode(LayoutMode.AUTO)
             }
-            OptionRow("强制手机紧凑单手布局", s.layoutMode == LayoutMode.COMPACT) {
+            OptionRow(stringResource(R.string.settings_layout_mode_compact), s.layoutMode == LayoutMode.COMPACT) {
                 viewModel.setLayoutMode(LayoutMode.COMPACT)
             }
-            OptionRow("强制横屏双栏布局", s.layoutMode == LayoutMode.EXPANDED) {
+            OptionRow(stringResource(R.string.settings_layout_mode_expanded), s.layoutMode == LayoutMode.EXPANDED) {
                 viewModel.setLayoutMode(LayoutMode.EXPANDED)
             }
-            OptionRow("强制平板/桌面 Aegisub 经典三区专业版", s.layoutMode == LayoutMode.DESKTOP_PRO) {
+            OptionRow(stringResource(R.string.settings_layout_mode_desktop_pro), s.layoutMode == LayoutMode.DESKTOP_PRO) {
                 viewModel.setLayoutMode(LayoutMode.DESKTOP_PRO)
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionTitle("画面校对与视频预览")
-            SwitchRow("实时标记超出视频画幅的字幕行", s.highlightOverflow) {
+            SectionTitle(stringResource(R.string.settings_section_preview))
+            SwitchRow(stringResource(R.string.settings_highlight_overflow), s.highlightOverflow) {
                 viewModel.setHighlightOverflow(it)
             }
-            SwitchRow("4K HDR 视频预览降采样至 1080p（提升流畅度）", s.hdrPreviewOptimize) {
+            SwitchRow(stringResource(R.string.settings_hdr_preview), s.hdrPreviewOptimize) {
                 viewModel.setHdrPreviewOptimize(it)
             }
-            SwitchRow("在编辑框显示 AI 字幕助手按钮", s.aiEnabled) {
+            SwitchRow(stringResource(R.string.settings_ai_button), s.aiEnabled) {
                 viewModel.setAiEnabled(it)
             }
             Row(
@@ -134,7 +134,7 @@ fun SettingsScreen(
                         // 只在输入落在合法区间时提交；边输入边钳制会让 "2"→"10"、"25" 无法输入
                         v.toIntOrNull()?.takeIf { it in 10..60 }?.let(viewModel::setCpsWarningThreshold)
                     },
-                    label = { Text("CPS 语速预警阈值") },
+                    label = { Text(stringResource(R.string.settings_cps_threshold)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
@@ -142,23 +142,23 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionTitle("字幕网格标签模式")
-            OptionRow("简化显示覆盖标签为 ☼（桌面默认推荐）", s.tagDisplayMode == TagDisplayMode.SIMPLIFY_TAGS) {
+            SectionTitle(stringResource(R.string.settings_section_tag_mode))
+            OptionRow(stringResource(R.string.settings_tag_simplify), s.tagDisplayMode == TagDisplayMode.SIMPLIFY_TAGS) {
                 viewModel.setTagDisplayMode(TagDisplayMode.SIMPLIFY_TAGS)
             }
-            OptionRow("完整显示全部 {...} 标签", s.tagDisplayMode == TagDisplayMode.SHOW_TAGS) {
+            OptionRow(stringResource(R.string.settings_tag_show), s.tagDisplayMode == TagDisplayMode.SHOW_TAGS) {
                 viewModel.setTagDisplayMode(TagDisplayMode.SHOW_TAGS)
             }
-            OptionRow("隐藏全部标签（仅显示可视台词）", s.tagDisplayMode == TagDisplayMode.HIDE_TAGS) {
+            OptionRow(stringResource(R.string.settings_tag_hide), s.tagDisplayMode == TagDisplayMode.HIDE_TAGS) {
                 viewModel.setTagDisplayMode(TagDisplayMode.HIDE_TAGS)
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionTitle("音频打轴与关键帧吸附")
-            SwitchRow("自动吸附到视频关键帧 (Snap to Keyframes)", s.snapToKeyframes) {
+            SectionTitle(stringResource(R.string.settings_section_timing))
+            SwitchRow(stringResource(R.string.settings_snap_keyframes), s.snapToKeyframes) {
                 viewModel.updateTimingPrefs(snapKeyframes = it)
             }
-            SwitchRow("按下「设止 ]」后自动跳转到下一行", s.autoNextOnCommit) {
+            SwitchRow(stringResource(R.string.settings_auto_next), s.autoNextOnCommit) {
                 viewModel.updateTimingPrefs(autoNext = it)
             }
             Row(
@@ -171,7 +171,7 @@ fun SettingsScreen(
                         leadInInput = v
                         v.toIntOrNull()?.coerceIn(0, 2000)?.let { viewModel.updateTimingPrefs(leadInMs = it) }
                     },
-                    label = { Text("默认前导 Lead-In (ms)") },
+                    label = { Text(stringResource(R.string.settings_lead_in)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
@@ -182,7 +182,7 @@ fun SettingsScreen(
                         leadOutInput = v
                         v.toIntOrNull()?.coerceIn(0, 2000)?.let { viewModel.updateTimingPrefs(leadOutMs = it) }
                     },
-                    label = { Text("默认后导 Lead-Out (ms)") },
+                    label = { Text(stringResource(R.string.settings_lead_out)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
@@ -208,7 +208,7 @@ fun SettingsScreen(
             OptionRow(stringResource(R.string.settings_lang_en), s.langCode == "en") { viewModel.setLangCode("en") }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionTitle("外接键盘 / 平板键盘套热键绑定")
+            SectionTitle(stringResource(R.string.settings_section_hotkeys))
             HotkeyAction.entries.forEach { action ->
                 val combo = hotkeys[action]
                 ListItem(
@@ -218,7 +218,7 @@ fun SettingsScreen(
                 )
             }
             TextButton(onClick = { hotkeyVM.resetAll() }, modifier = Modifier.padding(start = 12.dp)) {
-                Text("恢复全部默认桌面热键")
+                Text(stringResource(R.string.settings_hotkey_reset_all))
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -234,7 +234,7 @@ fun SettingsScreen(
     capturingAction?.let { action ->
         AlertDialog(
             onDismissRequest = { capturingAction = null },
-            title = { Text("重新绑定热键") },
+            title = { Text(stringResource(R.string.settings_hotkey_rebind_title)) },
             text = {
                 // 对话框内容本身必须拥有焦点，按键事件才会到达这里的 onPreviewKeyEvent
                 val captureFocus = remember { FocusRequester() }
@@ -255,52 +255,53 @@ fun SettingsScreen(
                         } else false
                     }.padding(16.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("请在外接键盘按下「${action.label()}」的新快捷键组合…") }
+                ) { Text(stringResource(R.string.settings_hotkey_rebind_prompt, action.label())) }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { capturingAction = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { capturingAction = null }) { Text(stringResource(R.string.settings_hotkey_cancel)) } },
         )
     }
 }
 
+@Composable
 private fun HotkeyAction.label(): String = when (this) {
-    HotkeyAction.UNDO -> "撤销"
-    HotkeyAction.REDO -> "重做"
-    HotkeyAction.SAVE -> "快速保存历史快照"
-    HotkeyAction.EXPORT -> "导出转换字幕"
-    HotkeyAction.FIND_REPLACE -> "查找与替换"
-    HotkeyAction.DUPLICATE_LINE -> "复制选中行"
-    HotkeyAction.DELETE_LINE -> "删除选中行"
-    HotkeyAction.SPLIT_LINE -> "分割当前行"
-    HotkeyAction.JOIN_KEEP_FIRST -> "合并行（保留首句）"
-    HotkeyAction.JOIN_CONCAT -> "合并行（拼接文本）"
-    HotkeyAction.JOIN_KARAOKE -> "合并行（转为卡拉OK \\k）"
-    HotkeyAction.MOVE_LINE_UP -> "上移选中块"
-    HotkeyAction.MOVE_LINE_DOWN -> "下移选中块"
-    HotkeyAction.INSERT_BEFORE -> "上方插入行"
-    HotkeyAction.INSERT_AFTER -> "下方插入行"
-    HotkeyAction.COPY_LINES -> "复制为 ASS 文本"
-    HotkeyAction.PASTE_LINES -> "从剪贴板粘贴行"
-    HotkeyAction.SELECT_ALL -> "全选所有行"
-    HotkeyAction.SELECT_PREV -> "上一行"
-    HotkeyAction.SELECT_NEXT -> "下一行"
-    HotkeyAction.COMMIT_AND_NEXT -> "提交当前行并前进 [G]"
-    HotkeyAction.PLAY_PAUSE -> "播放 / 暂停"
-    HotkeyAction.PLAY_LINE -> "播放当前行片段 [R]"
-    HotkeyAction.SEEK_BACK -> "后退 5 秒"
-    HotkeyAction.SEEK_FORWARD -> "前进 5 秒"
-    HotkeyAction.FRAME_BACK -> "逐帧后退"
-    HotkeyAction.FRAME_FORWARD -> "逐帧前进"
-    HotkeyAction.SPEED_DOWN -> "减速播放 (-0.25x)"
-    HotkeyAction.SPEED_UP -> "加速播放 (+0.25x)"
-    HotkeyAction.SPEED_RESET -> "重置 1.0x 原速"
-    HotkeyAction.SET_START_TO_POS -> "设起始时间到当前画面"
-    HotkeyAction.SET_END_TO_POS -> "设结束时间到当前画面"
-    HotkeyAction.ADD_LEAD_IN -> "添加前导 Lead-In"
-    HotkeyAction.ADD_LEAD_OUT -> "添加后导 Lead-Out"
-    HotkeyAction.FIX_COMMON_ERRORS -> "修复常见错误"
-    HotkeyAction.LYRIC_SCROLL -> "滚动歌词生成器"
-    HotkeyAction.CYCLE_TAG_HIDING -> "切换网格标签显示"
+    HotkeyAction.UNDO -> stringResource(R.string.settings_hotkey_undo)
+    HotkeyAction.REDO -> stringResource(R.string.settings_hotkey_redo)
+    HotkeyAction.SAVE -> stringResource(R.string.settings_hotkey_save)
+    HotkeyAction.EXPORT -> stringResource(R.string.settings_hotkey_export)
+    HotkeyAction.FIND_REPLACE -> stringResource(R.string.settings_hotkey_find_replace)
+    HotkeyAction.DUPLICATE_LINE -> stringResource(R.string.settings_hotkey_duplicate_line)
+    HotkeyAction.DELETE_LINE -> stringResource(R.string.settings_hotkey_delete_line)
+    HotkeyAction.SPLIT_LINE -> stringResource(R.string.settings_hotkey_split_line)
+    HotkeyAction.JOIN_KEEP_FIRST -> stringResource(R.string.settings_hotkey_join_keep_first)
+    HotkeyAction.JOIN_CONCAT -> stringResource(R.string.settings_hotkey_join_concat)
+    HotkeyAction.JOIN_KARAOKE -> stringResource(R.string.settings_hotkey_join_karaoke)
+    HotkeyAction.MOVE_LINE_UP -> stringResource(R.string.settings_hotkey_move_line_up)
+    HotkeyAction.MOVE_LINE_DOWN -> stringResource(R.string.settings_hotkey_move_line_down)
+    HotkeyAction.INSERT_BEFORE -> stringResource(R.string.settings_hotkey_insert_before)
+    HotkeyAction.INSERT_AFTER -> stringResource(R.string.settings_hotkey_insert_after)
+    HotkeyAction.COPY_LINES -> stringResource(R.string.settings_hotkey_copy_lines)
+    HotkeyAction.PASTE_LINES -> stringResource(R.string.settings_hotkey_paste_lines)
+    HotkeyAction.SELECT_ALL -> stringResource(R.string.settings_hotkey_select_all)
+    HotkeyAction.SELECT_PREV -> stringResource(R.string.settings_hotkey_select_prev)
+    HotkeyAction.SELECT_NEXT -> stringResource(R.string.settings_hotkey_select_next)
+    HotkeyAction.COMMIT_AND_NEXT -> stringResource(R.string.settings_hotkey_commit_and_next)
+    HotkeyAction.PLAY_PAUSE -> stringResource(R.string.settings_hotkey_play_pause)
+    HotkeyAction.PLAY_LINE -> stringResource(R.string.settings_hotkey_play_line)
+    HotkeyAction.SEEK_BACK -> stringResource(R.string.settings_hotkey_seek_back)
+    HotkeyAction.SEEK_FORWARD -> stringResource(R.string.settings_hotkey_seek_forward)
+    HotkeyAction.FRAME_BACK -> stringResource(R.string.settings_hotkey_frame_back)
+    HotkeyAction.FRAME_FORWARD -> stringResource(R.string.settings_hotkey_frame_forward)
+    HotkeyAction.SPEED_DOWN -> stringResource(R.string.settings_hotkey_speed_down)
+    HotkeyAction.SPEED_UP -> stringResource(R.string.settings_hotkey_speed_up)
+    HotkeyAction.SPEED_RESET -> stringResource(R.string.settings_hotkey_speed_reset)
+    HotkeyAction.SET_START_TO_POS -> stringResource(R.string.settings_hotkey_set_start_to_pos)
+    HotkeyAction.SET_END_TO_POS -> stringResource(R.string.settings_hotkey_set_end_to_pos)
+    HotkeyAction.ADD_LEAD_IN -> stringResource(R.string.settings_hotkey_add_lead_in)
+    HotkeyAction.ADD_LEAD_OUT -> stringResource(R.string.settings_hotkey_add_lead_out)
+    HotkeyAction.FIX_COMMON_ERRORS -> stringResource(R.string.settings_hotkey_fix_common_errors)
+    HotkeyAction.LYRIC_SCROLL -> stringResource(R.string.settings_hotkey_lyric_scroll)
+    HotkeyAction.CYCLE_TAG_HIDING -> stringResource(R.string.settings_hotkey_cycle_tag_hiding)
 }
 
 @Composable

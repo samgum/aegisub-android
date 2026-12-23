@@ -73,6 +73,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.AnnotatedString
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.domain.audio.SpectrogramData
 import io.github.samgum.aegisub.domain.audio.Waveform
 import io.github.samgum.aegisub.domain.edit.VisualTags
@@ -146,7 +148,7 @@ fun AudioTimingDeck(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             IconButton(onClick = onSelectPrev, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                Icon(Icons.Filled.SkipPrevious, contentDescription = "上一句", modifier = Modifier.size(19.dp))
+                Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.edit_prev_line), modifier = Modifier.size(19.dp))
             }
 
             Button(
@@ -156,7 +158,7 @@ fun AudioTimingDeck(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                 modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
             ) {
-                Text("设为起点", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                Text(stringResource(R.string.edit_set_start), style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
 
             FilledTonalButton(
@@ -167,7 +169,7 @@ fun AudioTimingDeck(
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(2.dp))
-                Text("本句", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.edit_play_line), style = MaterialTheme.typography.labelMedium)
             }
 
             Button(
@@ -177,24 +179,24 @@ fun AudioTimingDeck(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                 modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
             ) {
-                Text("设为终点", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                Text(stringResource(R.string.edit_set_end), style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
 
             IconButton(onClick = onSelectNext, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                Icon(Icons.Filled.SkipNext, contentDescription = "下一句", modifier = Modifier.size(19.dp))
+                Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.edit_next_line), modifier = Modifier.size(19.dp))
             }
 
             FilterChip(
                 selected = showSpectrogram,
                 onClick = { showSpectrogram = !showSpectrogram },
-                label = { Text(if (showSpectrogram) "频谱图" else "波形图", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(if (showSpectrogram) R.string.edit_spectrogram else R.string.edit_waveform), style = MaterialTheme.typography.labelSmall) },
                 modifier = Modifier.height(30.dp),
             )
 
             FilterChip(
                 selected = karaokeMode,
                 onClick = { karaokeMode = !karaokeMode },
-                label = { Text("卡拉OK切音", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.edit_karaoke_split), style = MaterialTheme.typography.labelSmall) },
                 modifier = Modifier.height(30.dp),
             )
 
@@ -203,19 +205,19 @@ fun AudioTimingDeck(
                     onClick = { moreTimingMenu = true },
                     modifier = Modifier.size(30.dp).pointerHoverIcon(PointerIcon.Hand),
                 ) {
-                    Icon(Icons.Filled.MoreHoriz, contentDescription = "更多打轴微调", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.edit_more_timing), modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = moreTimingMenu, onDismissRequest = { moreTimingMenu = false }) {
-                    DropdownMenuItem(text = { Text("延长前导 (Lead-In)") }, onClick = { moreTimingMenu = false; onAddLeadIn() })
-                    DropdownMenuItem(text = { Text("延长后导 (Lead-Out)") }, onClick = { moreTimingMenu = false; onAddLeadOut() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_add_lead_in)) }, onClick = { moreTimingMenu = false; onAddLeadIn() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_add_lead_out)) }, onClick = { moreTimingMenu = false; onAddLeadOut() })
                     HorizontalDivider()
-                    DropdownMenuItem(text = { Text("试听句首 0.5 秒") }, onClick = { moreTimingMenu = false; onPlayFirst500() })
-                    DropdownMenuItem(text = { Text("试听句末 0.5 秒") }, onClick = { moreTimingMenu = false; onPlayLast500() })
-                    DropdownMenuItem(text = { Text("试听切入前 0.5 秒") }, onClick = { moreTimingMenu = false; onPlayBefore() })
-                    DropdownMenuItem(text = { Text("试听切出后 0.5 秒") }, onClick = { moreTimingMenu = false; onPlayAfter() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_first_half_sec)) }, onClick = { moreTimingMenu = false; onPlayFirst500() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_last_half_sec)) }, onClick = { moreTimingMenu = false; onPlayLast500() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_before_cut)) }, onClick = { moreTimingMenu = false; onPlayBefore() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_after_cut)) }, onClick = { moreTimingMenu = false; onPlayAfter() })
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text(if (autoScroll) "✓ 播放头自动翻页跟随" else "播放头自动翻页跟随") },
+                        text = { Text(stringResource(if (autoScroll) R.string.edit_autoscroll_on else R.string.edit_autoscroll_off)) },
                         onClick = { autoScroll = !autoScroll; moreTimingMenu = false },
                     )
                 }
@@ -227,7 +229,7 @@ fun AudioTimingDeck(
                 onClick = { windowSpanMs = (windowSpanMs * 2 / 3).coerceAtLeast(2_000L) },
                 modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
             ) {
-                Icon(Icons.Filled.ZoomIn, contentDescription = "放大时间窗", modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.edit_zoom_in_time), modifier = Modifier.size(16.dp))
             }
             Text(
                 "${windowSpanMs / 1000}s",
@@ -238,7 +240,7 @@ fun AudioTimingDeck(
                 onClick = { windowSpanMs = (windowSpanMs * 3 / 2).coerceAtMost(60_000L) },
                 modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
             ) {
-                Icon(Icons.Filled.ZoomOut, contentDescription = "缩小时间窗", modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.edit_zoom_out_time), modifier = Modifier.size(16.dp))
             }
         }
 
@@ -292,7 +294,7 @@ fun AegisubSubsEditBox(
 ) {
     if (event == null) {
         Box(modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-            Text("点击列表选择字幕行", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text(stringResource(R.string.edit_select_line_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
         return
     }
@@ -347,7 +349,7 @@ fun AegisubSubsEditBox(
                 FilterChip(
                     selected = event.comment,
                     onClick = { onCommentChange(!event.comment) },
-                    label = { Text("注释", style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(stringResource(R.string.edit_comment), style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.height(28.dp),
                 )
 
@@ -358,7 +360,7 @@ fun AegisubSubsEditBox(
                     ) {
                         Icon(
                             Icons.Filled.Tune,
-                            contentDescription = "时间与边距属性",
+                            contentDescription = stringResource(R.string.edit_timing_margins_props),
                             tint = if (showDetailFields) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(17.dp),
                         )
@@ -369,7 +371,7 @@ fun AegisubSubsEditBox(
                     ) {
                         Icon(
                             Icons.Filled.FormatSize,
-                            contentDescription = "文字格式与颜色",
+                            contentDescription = stringResource(R.string.edit_text_format_color),
                             tint = if (showFormatStrip) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -391,9 +393,9 @@ fun AegisubSubsEditBox(
                         shape = MaterialTheme.shapes.extraSmall,
                     ) {
                         val infoText = when {
-                            isOver -> "${event.visibleCharCount}字 · 超出画幅"
-                            highCps -> "${event.visibleCharCount}字 · ${event.cps}字/秒"
-                            else -> "${event.visibleCharCount}字"
+                            isOver -> stringResource(R.string.edit_chars_overflow, event.visibleCharCount)
+                            highCps -> stringResource(R.string.edit_chars_high_cps, event.visibleCharCount, event.cps)
+                            else -> stringResource(R.string.edit_chars, event.visibleCharCount)
                         }
                         Text(
                             text = infoText,
@@ -415,7 +417,7 @@ fun AegisubSubsEditBox(
                     ) {
                         Icon(
                             Icons.Filled.AutoAwesome,
-                            contentDescription = "AI 润色与分析",
+                            contentDescription = stringResource(R.string.edit_ai_polish),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -429,7 +431,7 @@ fun AegisubSubsEditBox(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardReturn, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("下一句", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.edit_next_line), style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -441,7 +443,7 @@ fun AegisubSubsEditBox(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     CompactMetaField(
-                        label = "开始",
+                        label = stringResource(R.string.edit_start),
                         value = startInput,
                         width = 100.dp,
                         mono = true,
@@ -458,7 +460,7 @@ fun AegisubSubsEditBox(
                     SmallToolbarChip("+50ms") { onNudgeStart(50L) }
 
                     CompactMetaField(
-                        label = "结束",
+                        label = stringResource(R.string.edit_end),
                         value = endInput,
                         width = 100.dp,
                         mono = true,
@@ -474,7 +476,7 @@ fun AegisubSubsEditBox(
                     SmallToolbarChip("+50ms") { onNudgeEnd(50L) }
 
                     CompactMetaField(
-                        label = "图层",
+                        label = stringResource(R.string.edit_layer),
                         value = event.layer.toString(),
                         width = 56.dp,
                         numberOnly = true,
@@ -482,21 +484,21 @@ fun AegisubSubsEditBox(
                         onValueChange = { it.toIntOrNull()?.let(onLayerChange) },
                     )
                     CompactMetaField(
-                        label = "说话人",
+                        label = stringResource(R.string.edit_actor),
                         value = event.actor,
                         width = 92.dp,
                         onFocusChanged = onInputFocusChanged,
                         onValueChange = onActorChange,
                     )
                     CompactMetaField(
-                        label = "特效备注",
+                        label = stringResource(R.string.edit_effect),
                         value = event.effect,
                         width = 92.dp,
                         onFocusChanged = onInputFocusChanged,
                         onValueChange = onEffectChange,
                     )
                     CompactMetaField(
-                        label = "左距",
+                        label = stringResource(R.string.edit_margin_left),
                         value = event.margins.left.toString(),
                         width = 54.dp,
                         numberOnly = true,
@@ -504,7 +506,7 @@ fun AegisubSubsEditBox(
                         onValueChange = { v -> v.toIntOrNull()?.let { onMarginsChange(event.margins.copy(left = it)) } },
                     )
                     CompactMetaField(
-                        label = "右距",
+                        label = stringResource(R.string.edit_margin_right),
                         value = event.margins.right.toString(),
                         width = 54.dp,
                         numberOnly = true,
@@ -512,7 +514,7 @@ fun AegisubSubsEditBox(
                         onValueChange = { v -> v.toIntOrNull()?.let { onMarginsChange(event.margins.copy(right = it)) } },
                     )
                     CompactMetaField(
-                        label = "纵距",
+                        label = stringResource(R.string.edit_margin_vertical),
                         value = event.margins.vertical.toString(),
                         width = 54.dp,
                         numberOnly = true,
@@ -532,36 +534,36 @@ fun AegisubSubsEditBox(
                     IconButton(
                         onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "b", !event.text.contains("\\b1"))) },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-                    ) { Icon(Icons.Filled.FormatBold, contentDescription = "加粗", modifier = Modifier.size(17.dp)) }
+                    ) { Icon(Icons.Filled.FormatBold, contentDescription = stringResource(R.string.edit_bold), modifier = Modifier.size(17.dp)) }
 
                     IconButton(
                         onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "i", !event.text.contains("\\i1"))) },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-                    ) { Icon(Icons.Filled.FormatItalic, contentDescription = "斜体", modifier = Modifier.size(17.dp)) }
+                    ) { Icon(Icons.Filled.FormatItalic, contentDescription = stringResource(R.string.edit_italic), modifier = Modifier.size(17.dp)) }
 
                     IconButton(
                         onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "u", !event.text.contains("\\u1"))) },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-                    ) { Icon(Icons.Filled.FormatUnderlined, contentDescription = "下划线", modifier = Modifier.size(17.dp)) }
+                    ) { Icon(Icons.Filled.FormatUnderlined, contentDescription = stringResource(R.string.edit_underline), modifier = Modifier.size(17.dp)) }
 
                     IconButton(
                         onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "s", !event.text.contains("\\s1"))) },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-                    ) { Icon(Icons.Filled.FormatStrikethrough, contentDescription = "删除线", modifier = Modifier.size(17.dp)) }
+                    ) { Icon(Icons.Filled.FormatStrikethrough, contentDescription = stringResource(R.string.edit_strikethrough), modifier = Modifier.size(17.dp)) }
 
-                    ColorSlotDot("主色", baseStyle.primary) { pickingColorSlot = 1 }
-                    ColorSlotDot("次色", baseStyle.secondary) { pickingColorSlot = 2 }
-                    ColorSlotDot("描边", baseStyle.outline) { pickingColorSlot = 3 }
-                    ColorSlotDot("阴影", baseStyle.shadow) { pickingColorSlot = 4 }
+                    ColorSlotDot(stringResource(R.string.edit_color_primary), baseStyle.primary) { pickingColorSlot = 1 }
+                    ColorSlotDot(stringResource(R.string.edit_color_secondary), baseStyle.secondary) { pickingColorSlot = 2 }
+                    ColorSlotDot(stringResource(R.string.edit_color_outline), baseStyle.outline) { pickingColorSlot = 3 }
+                    ColorSlotDot(stringResource(R.string.edit_color_shadow), baseStyle.shadow) { pickingColorSlot = 4 }
 
-                    SmallToolbarChip("换行 \\N") { onTextChange(event.text + "\\N") }
-                    SmallToolbarChip("淡入淡出") { onTextChange(VisualTags.setFade(event.text, 200, 200)) }
-                    SmallToolbarChip("柔化边缘") { onTextChange(VisualTags.setBlur(event.text, 1.2)) }
+                    SmallToolbarChip(stringResource(R.string.edit_line_break)) { onTextChange(event.text + "\\N") }
+                    SmallToolbarChip(stringResource(R.string.edit_fade)) { onTextChange(VisualTags.setFade(event.text, 200, 200)) }
+                    SmallToolbarChip(stringResource(R.string.edit_blur)) { onTextChange(VisualTags.setBlur(event.text, 1.2)) }
 
                     IconButton(
                         onClick = { onTextChange(event.strippedText) },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-                    ) { Icon(Icons.Filled.FormatClear, contentDescription = "清除样式标签", modifier = Modifier.size(17.dp)) }
+                    ) { Icon(Icons.Filled.FormatClear, contentDescription = stringResource(R.string.edit_clear_tags), modifier = Modifier.size(17.dp)) }
                 }
             }
 
@@ -596,7 +598,7 @@ fun AegisubSubsEditBox(
                 textStyle = MaterialTheme.typography.bodyMedium,
                 minLines = if (compactMode) 1 else 2,
                 maxLines = if (compactMode) 3 else 4,
-                placeholder = { Text("输入字幕内容…") },
+                placeholder = { Text(stringResource(R.string.edit_input_placeholder)) },
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -819,10 +821,10 @@ private fun QuickAssColorDialog(
     }
 
     val slotName = when (slot) {
-        1 -> "主填充色 (\\1c)"
-        2 -> "次填充色 (\\2c)"
-        3 -> "描边色 (\\3c)"
-        else -> "阴影色 (\\4c)"
+        1 -> stringResource(R.string.edit_color_slot_primary)
+        2 -> stringResource(R.string.edit_color_slot_secondary)
+        3 -> stringResource(R.string.edit_color_slot_outline)
+        else -> stringResource(R.string.edit_color_slot_shadow)
     }
 
     val swatches = remember {
@@ -842,7 +844,7 @@ private fun QuickAssColorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("调色板 · $slotName") },
+        title = { Text(stringResource(R.string.edit_palette_title, slotName)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -928,14 +930,14 @@ private fun QuickAssColorDialog(
                 ColorChannelSlider("R", r.toFloat(), 0f..255f, "$r") { syncFromRgb(it.toInt(), g, b) }
                 ColorChannelSlider("G", g.toFloat(), 0f..255f, "$g") { syncFromRgb(r, it.toInt(), b) }
                 ColorChannelSlider("B", b.toFloat(), 0f..255f, "$b") { syncFromRgb(r, g, it.toInt()) }
-                ColorChannelSlider("不透明度", a.toFloat(), 0f..255f, "$a") { a = it.toInt().coerceIn(0, 255) }
+                ColorChannelSlider(stringResource(R.string.edit_opacity), a.toFloat(), 0f..255f, "$a") { a = it.toInt().coerceIn(0, 255) }
             }
         },
         confirmButton = {
-            Button(onClick = { onApply(AssColor(r, g, b, a)) }) { Text("应用颜色") }
+            Button(onClick = { onApply(AssColor(r, g, b, a)) }) { Text(stringResource(R.string.edit_apply_color)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.edit_cancel)) }
         },
     )
 }
@@ -997,4 +999,3 @@ private fun hsvToRgb(h: Float, s: Float, v: Float): Triple<Int, Int, Int> {
 
 /** 完整的时间戳输入（H:MM:SS.cc 或 .mmm），满足后才提交到脚本，避免每敲一个字符就被重新格式化。 */
 private val TIME_INPUT = Regex("""^\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}$""")
-

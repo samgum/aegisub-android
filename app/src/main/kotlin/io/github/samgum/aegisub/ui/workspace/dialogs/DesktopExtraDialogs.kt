@@ -57,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.domain.automation.AutomationEngine
 import io.github.samgum.aegisub.domain.edit.ExportPipeline
 import io.github.samgum.aegisub.domain.edit.FindReplaceStepper
@@ -118,28 +120,28 @@ internal fun ExportPipelineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("导出字幕与滤镜") },
+        title = { Text(stringResource(R.string.dlg_export_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("目标格式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.dlg_export_target_format), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     formats.forEach { fmt ->
                         val ext = fmt.extensions.firstOrNull() ?: ".ass"
                         val desc = when (fmt.name.lowercase()) {
-                            "ass" -> "Advanced SubStation Alpha（样式、排版、内嵌附件）"
-                            "ssa" -> "SubStation Alpha v4.00"
-                            "srt" -> "SubRip 通用视频字幕"
-                            "vtt" -> "WebVTT 网页字幕"
-                            "ttml" -> "TTML / DFXP 时序文本"
-                            "lrc" -> "LRC 逐字/逐行歌词"
-                            "sub" -> "MicroDVD 帧字幕"
-                            "ttxt" -> "MPEG-4 Timed Text (.ttxt)"
-                            "transtation" -> "TranStation 时间码字幕"
-                            "encore" -> "Adobe Encore 字幕稿"
-                            else -> "纯文本台词"
+                            "ass" -> stringResource(R.string.dlg_export_fmt_ass)
+                            "ssa" -> stringResource(R.string.dlg_export_fmt_ssa)
+                            "srt" -> stringResource(R.string.dlg_export_fmt_srt)
+                            "vtt" -> stringResource(R.string.dlg_export_fmt_vtt)
+                            "ttml" -> stringResource(R.string.dlg_export_fmt_ttml)
+                            "lrc" -> stringResource(R.string.dlg_export_fmt_lrc)
+                            "sub" -> stringResource(R.string.dlg_export_fmt_sub)
+                            "ttxt" -> stringResource(R.string.dlg_export_fmt_ttxt)
+                            "transtation" -> stringResource(R.string.dlg_export_fmt_transtation)
+                            "encore" -> stringResource(R.string.dlg_export_fmt_encore)
+                            else -> stringResource(R.string.dlg_export_fmt_plain)
                         }
                         Row(
                             Modifier
@@ -159,24 +161,24 @@ internal fun ExportPipelineDialog(
                 }
 
                 HorizontalDivider()
-                Text("导出转换滤镜", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                SgmyCheckRow("应用卡拉OK模板 (Karaoke Templater)", applyKaraoke) { applyKaraoke = it }
-                SgmyCheckRow("清理整理冗余标签 (Clean Tags)", cleanTags) { cleanTags = it }
-                SgmyCheckRow("剥离全部标签仅输出纯文本 (Strip Tags)", stripTags) { stripTags = it }
-                SgmyCheckRow("转换输出帧率 (Transform Framerate)", transformFps) { transformFps = it }
+                Text(stringResource(R.string.dlg_export_filters), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                SgmyCheckRow(stringResource(R.string.dlg_export_filter_karaoke), applyKaraoke) { applyKaraoke = it }
+                SgmyCheckRow(stringResource(R.string.dlg_export_filter_clean_tags), cleanTags) { cleanTags = it }
+                SgmyCheckRow(stringResource(R.string.dlg_export_filter_strip_tags), stripTags) { stripTags = it }
+                SgmyCheckRow(stringResource(R.string.dlg_export_filter_transform_fps), transformFps) { transformFps = it }
                 if (transformFps) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = fromFps,
                             onValueChange = { fromFps = it },
-                            label = { Text("源 FPS") },
+                            label = { Text(stringResource(R.string.dlg_export_from_fps)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
                             value = toFps,
                             onValueChange = { toFps = it },
-                            label = { Text("目标 FPS") },
+                            label = { Text(stringResource(R.string.dlg_export_to_fps)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -184,7 +186,7 @@ internal fun ExportPipelineDialog(
                 }
 
                 HorizontalDivider()
-                Text("文本字符编码", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.dlg_export_charset), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -193,7 +195,7 @@ internal fun ExportPipelineDialog(
                         FilterChip(
                             selected = charset == cs,
                             onClick = { charset = cs },
-                            label = { Text(cs.label, style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(cs.labelRes(), style = MaterialTheme.typography.labelSmall) },
                         )
                     }
                 }
@@ -216,10 +218,10 @@ internal fun ExportPipelineDialog(
                     ),
                 )
             }) {
-                Text("导出文件…")
+                Text(stringResource(R.string.dlg_export_confirm))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -235,7 +237,7 @@ internal fun FullPasteOverDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择字段粘贴覆盖") },
+        title = { Text(stringResource(R.string.dlg_paste_over_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -246,7 +248,7 @@ internal fun FullPasteOverDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("目标范围：$targetCount 行", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.dlg_paste_over_target_count, targetCount), style = MaterialTheme.typography.labelMedium)
                     FilledTonalButton(
                         onClick = { raw = clipboard.getText()?.text.orEmpty() },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -254,7 +256,7 @@ internal fun FullPasteOverDialog(
                     ) {
                         Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("读取剪贴板", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.dlg_paste_over_read_clipboard), style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
@@ -268,7 +270,7 @@ internal fun FullPasteOverDialog(
                             selectedFields = PasteOverFields.PRESET_TEXT_ONLY
                         }
                     },
-                    placeholder = { Text("粘贴每行一条纯文本，或完整的 ASS Dialogue 行…") },
+                    placeholder = { Text(stringResource(R.string.dlg_paste_over_placeholder)) },
                     minLines = 4,
                     maxLines = 7,
                     modifier = Modifier.fillMaxWidth(),
@@ -281,27 +283,27 @@ internal fun FullPasteOverDialog(
                     FilterChip(
                         selected = selectedFields == PasteOverFields.PRESET_TEXT_ONLY,
                         onClick = { selectedFields = PasteOverFields.PRESET_TEXT_ONLY },
-                        label = { Text("仅文本") },
+                        label = { Text(stringResource(R.string.dlg_paste_over_preset_text)) },
                     )
                     FilterChip(
                         selected = selectedFields == PasteOverFields.PRESET_TIMES_ONLY,
                         onClick = { selectedFields = PasteOverFields.PRESET_TIMES_ONLY },
-                        label = { Text("仅起止时间") },
+                        label = { Text(stringResource(R.string.dlg_paste_over_preset_times)) },
                     )
                     FilterChip(
                         selected = selectedFields == PasteOverFields.PRESET_STYLE_MARGINS,
                         onClick = { selectedFields = PasteOverFields.PRESET_STYLE_MARGINS },
-                        label = { Text("样式与边距") },
+                        label = { Text(stringResource(R.string.dlg_paste_over_preset_style)) },
                     )
                     FilterChip(
                         selected = selectedFields == PasteOverFields.PRESET_ALL,
                         onClick = { selectedFields = PasteOverFields.PRESET_ALL },
-                        label = { Text("全选") },
+                        label = { Text(stringResource(R.string.dlg_paste_over_preset_all)) },
                     )
                     FilterChip(
                         selected = selectedFields.isEmpty(),
                         onClick = { selectedFields = emptySet() },
-                        label = { Text("全不选") },
+                        label = { Text(stringResource(R.string.dlg_paste_over_preset_none)) },
                     )
                 }
 
@@ -324,7 +326,7 @@ internal fun FullPasteOverDialog(
                                         selectedFields = if (c) selectedFields + left else selectedFields - left
                                     },
                                 )
-                                Text(left.labelZh, style = MaterialTheme.typography.labelSmall)
+                                Text(left.labelRes(), style = MaterialTheme.typography.labelSmall)
                             }
                             val right = allFields.getOrNull(i + 1)
                             if (right != null) {
@@ -342,7 +344,7 @@ internal fun FullPasteOverDialog(
                                             selectedFields = if (c) selectedFields + right else selectedFields - right
                                         },
                                     )
-                                    Text(right.labelZh, style = MaterialTheme.typography.labelSmall)
+                                    Text(right.labelRes(), style = MaterialTheme.typography.labelSmall)
                                 }
                             } else {
                                 Spacer(Modifier.weight(1f))
@@ -357,10 +359,10 @@ internal fun FullPasteOverDialog(
                 enabled = raw.isNotBlank() && selectedFields.isNotEmpty(),
                 onClick = { onApply(raw, selectedFields) },
             ) {
-                Text("覆盖选中字段")
+                Text(stringResource(R.string.dlg_paste_over_apply))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -399,7 +401,7 @@ internal fun FullFindReplaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("查找与替换") },
+        title = { Text(stringResource(R.string.dlg_find_replace_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -408,14 +410,14 @@ internal fun FullFindReplaceDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("查找内容") },
+                    label = { Text(stringResource(R.string.dlg_find_replace_query)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = replacement,
                     onValueChange = { replacement = it },
-                    label = { Text("替换为") },
+                    label = { Text(stringResource(R.string.dlg_find_replace_replacement)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -428,15 +430,15 @@ internal fun FullFindReplaceDialog(
                         FilterChip(
                             selected = field == tf,
                             onClick = { field = tf },
-                            label = { Text(tf.labelZh, style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(tf.labelRes(), style = MaterialTheme.typography.labelSmall) },
                         )
                     }
                 }
 
-                SgmyCheckRow("忽略大小写", ignoreCase) { ignoreCase = it }
-                SgmyCheckRow("使用正则表达式 (Regex)", useRegex) { useRegex = it }
+                SgmyCheckRow(stringResource(R.string.dlg_find_replace_ignore_case), ignoreCase) { ignoreCase = it }
+                SgmyCheckRow(stringResource(R.string.dlg_find_replace_use_regex), useRegex) { useRegex = it }
                 if (selectedIds.isNotEmpty()) {
-                    SgmyCheckRow("全部替换时仅限选中的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                    SgmyCheckRow(stringResource(R.string.dlg_find_replace_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                 }
 
                 Row(
@@ -444,18 +446,18 @@ internal fun FullFindReplaceDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("匹配总数：$matchCount 处", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.dlg_find_replace_match_count, matchCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             enabled = query.isNotEmpty(),
                             onClick = { onFindNext(query, field, useRegex, ignoreCase) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        ) { Text("查找下一个", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.dlg_find_replace_find_next), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(
                             enabled = query.isNotEmpty(),
                             onClick = { onReplaceNext(query, replacement, field, useRegex, ignoreCase) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        ) { Text("替换并下一个", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.dlg_find_replace_replace_next), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }
@@ -465,10 +467,10 @@ internal fun FullFindReplaceDialog(
                 enabled = query.isNotEmpty(),
                 onClick = { onReplaceAll(query, replacement, field, useRegex, ignoreCase, selectedOnly) },
             ) {
-                Text("全部替换")
+                Text(stringResource(R.string.dlg_find_replace_replace_all))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
 }
 
@@ -484,34 +486,34 @@ internal fun FullSortLinesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("排序字幕行") },
+        title = { Text(stringResource(R.string.dlg_sort_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     SortKey.entries.forEach { k ->
                         val label = when (k) {
-                            SortKey.START -> "开始时间"
-                            SortKey.END -> "结束时间"
-                            SortKey.STYLE -> "样式名"
-                            SortKey.ACTOR -> "说话人"
-                            SortKey.EFFECT -> "特效备注"
-                            SortKey.LAYER -> "图层"
-                            SortKey.TEXT -> "台词文本"
+                            SortKey.START -> stringResource(R.string.dlg_sort_key_start)
+                            SortKey.END -> stringResource(R.string.dlg_sort_key_end)
+                            SortKey.STYLE -> stringResource(R.string.dlg_sort_key_style)
+                            SortKey.ACTOR -> stringResource(R.string.dlg_sort_key_actor)
+                            SortKey.EFFECT -> stringResource(R.string.dlg_sort_key_effect)
+                            SortKey.LAYER -> stringResource(R.string.dlg_sort_key_layer)
+                            SortKey.TEXT -> stringResource(R.string.dlg_sort_key_text)
                         }
                         FilterChip(selected = key == k, onClick = { key = k }, label = { Text(label) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = order == SortOrder.ASCENDING, onClick = { order = SortOrder.ASCENDING }, label = { Text("升序 ↑") })
-                    FilterChip(selected = order == SortOrder.DESCENDING, onClick = { order = SortOrder.DESCENDING }, label = { Text("降序 ↓") })
+                    FilterChip(selected = order == SortOrder.ASCENDING, onClick = { order = SortOrder.ASCENDING }, label = { Text(stringResource(R.string.dlg_sort_asc)) })
+                    FilterChip(selected = order == SortOrder.DESCENDING, onClick = { order = SortOrder.DESCENDING }, label = { Text(stringResource(R.string.dlg_sort_desc)) })
                 }
                 if (selectedCount >= 2) {
-                    SgmyCheckRow("仅在原位排序选中的 $selectedCount 行（未选中行保持原位置）", selectedOnly) { selectedOnly = it }
+                    SgmyCheckRow(stringResource(R.string.dlg_sort_selected_only, selectedCount), selectedOnly) { selectedOnly = it }
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSort(key, order, selectedOnly) }) { Text("执行排序") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { Button(onClick = { onSort(key, order, selectedOnly) }) { Text(stringResource(R.string.dlg_sort_apply)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -545,14 +547,14 @@ internal fun FullTimingProcessorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("时间后处理器") },
+        title = { Text(stringResource(R.string.dlg_timing_proc_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (selectedIds.isNotEmpty()) {
-                    SgmyCheckRow("仅处理当前选中的 ${selectedIds.size} 行", selectedOnly) { selectedOnly = it }
+                    SgmyCheckRow(stringResource(R.string.dlg_timing_proc_selected_only, selectedIds.size), selectedOnly) { selectedOnly = it }
                 }
                 if (styleNames.size > 1) {
                     Row(
@@ -562,7 +564,7 @@ internal fun FullTimingProcessorDialog(
                         FilterChip(
                             selected = allowedStyles.isEmpty(),
                             onClick = { allowedStyles = emptySet() },
-                            label = { Text("全部样式") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_all_styles)) },
                         )
                         styleNames.forEach { st ->
                             FilterChip(
@@ -577,14 +579,14 @@ internal fun FullTimingProcessorDialog(
                 }
 
                 HorizontalDivider()
-                Text("1. 防碰撞前后导延长", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.dlg_timing_proc_section_lead), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = enableLeadIn, onCheckedChange = { enableLeadIn = it })
                     OutlinedTextField(
                         value = leadIn,
                         onValueChange = { leadIn = it },
                         enabled = enableLeadIn,
-                        label = { Text("前导 Lead-In (ms)") },
+                        label = { Text(stringResource(R.string.dlg_timing_proc_lead_in)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -596,7 +598,7 @@ internal fun FullTimingProcessorDialog(
                         value = leadOut,
                         onValueChange = { leadOut = it },
                         enabled = enableLeadOut,
-                        label = { Text("后导 Lead-Out (ms)") },
+                        label = { Text(stringResource(R.string.dlg_timing_proc_lead_out)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -604,13 +606,13 @@ internal fun FullTimingProcessorDialog(
                 }
 
                 HorizontalDivider()
-                SgmyCheckRow("2. 相邻字幕连轴与消除微重叠", enableAdjacent) { enableAdjacent = it }
+                SgmyCheckRow(stringResource(R.string.dlg_timing_proc_section_adjacent), enableAdjacent) { enableAdjacent = it }
                 if (enableAdjacent) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = maxGap,
                             onValueChange = { maxGap = it },
-                            label = { Text("最大连轴间隙 (ms)") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_max_gap)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -618,27 +620,27 @@ internal fun FullTimingProcessorDialog(
                         OutlinedTextField(
                             value = maxOverlap,
                             onValueChange = { maxOverlap = it },
-                            label = { Text("最大去重叠 (ms)") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_max_overlap)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("边界偏置 ${(adjacentBias * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.dlg_timing_proc_bias, (adjacentBias * 100).roundToInt()), style = MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.width(8.dp))
                         Slider(value = adjacentBias, onValueChange = { adjacentBias = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
                     }
                 }
 
                 HorizontalDivider()
-                SgmyCheckRow("3. 关键帧吸附（当前已载入 $keyframeCount 个关键帧）", enableKfSnap) { enableKfSnap = it }
+                SgmyCheckRow(stringResource(R.string.dlg_timing_proc_section_keyframe, keyframeCount), enableKfSnap) { enableKfSnap = it }
                 if (enableKfSnap) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = startsBeforeKf,
                             onValueChange = { startsBeforeKf = it },
-                            label = { Text("起点早于关键帧 (ms)") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_starts_before)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -646,7 +648,7 @@ internal fun FullTimingProcessorDialog(
                         OutlinedTextField(
                             value = startsAfterKf,
                             onValueChange = { startsAfterKf = it },
-                            label = { Text("起点晚于关键帧 (ms)") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_starts_after)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -656,7 +658,7 @@ internal fun FullTimingProcessorDialog(
                         OutlinedTextField(
                             value = endsBeforeKf,
                             onValueChange = { endsBeforeKf = it },
-                            label = { Text("终点早于关键帧 (ms)") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_ends_before)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -664,7 +666,7 @@ internal fun FullTimingProcessorDialog(
                         OutlinedTextField(
                             value = endsAfterKf,
                             onValueChange = { endsAfterKf = it },
-                            label = { Text("终点晚于关键帧 (ms)") },
+                            label = { Text(stringResource(R.string.dlg_timing_proc_ends_after)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
@@ -694,9 +696,9 @@ internal fun FullTimingProcessorDialog(
                         endsAfterKfMs = endsAfterKf.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
                     ),
                 )
-            }) { Text("执行后处理") }
+            }) { Text(stringResource(R.string.dlg_timing_proc_apply)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -708,7 +710,7 @@ internal fun AutomationManagerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Automation 4 自动化脚本") },
+        title = { Text(stringResource(R.string.dlg_automation_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -718,7 +720,7 @@ internal fun AutomationManagerDialog(
                     onClick = onInsertTemplateStarter,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("在当前行上方插入卡拉OK模板示例 (template syl)")
+                    Text(stringResource(R.string.dlg_automation_insert_template))
                 }
                 HorizontalDivider()
                 AutomationEngine.BuiltinMacro.entries.forEach { macro ->
@@ -733,8 +735,8 @@ internal fun AutomationManagerDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(macro.titleZh, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(macro.subtitleZh, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(macro.titleRes(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(macro.subtitleRes(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             FilledTonalButton(
                                 onClick = { onRunMacro(macro); onDismiss() },
@@ -743,14 +745,14 @@ internal fun AutomationManagerDialog(
                             ) {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(2.dp))
-                                Text("运行", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.dlg_automation_run), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
 }
 
@@ -799,7 +801,7 @@ internal fun AttachmentsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ASS 内嵌附件管理 (${attachments.size})") },
+        title = { Text(stringResource(R.string.dlg_attachments_title, attachments.size)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -809,19 +811,19 @@ internal fun AttachmentsDialog(
                             openAttachmentLauncher.launch(arrayOf("font/*", "*/*"))
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("内嵌字体") }
+                    ) { Text(stringResource(R.string.dlg_attachments_embed_font)) }
                     FilledTonalButton(
                         onClick = {
                             pendingGroup = AttachmentGroup.GRAPHIC
                             openAttachmentLauncher.launch(arrayOf("image/*"))
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("内嵌图片") }
+                    ) { Text(stringResource(R.string.dlg_attachments_embed_graphic)) }
                 }
 
                 if (attachments.isEmpty()) {
                     Text(
-                        "当前脚本未包含 [Fonts] 或 [Graphics] 内嵌附件。",
+                        stringResource(R.string.dlg_attachments_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -830,20 +832,20 @@ internal fun AttachmentsDialog(
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                         items(attachments, key = { it.fileName }) { att ->
                             val kb = (att.approximateByteSize / 1024).coerceAtLeast(1)
-                            val typeTag = if (att.group == AttachmentGroup.FONT) "字体 [Fonts]" else "图片 [Graphics]"
+                            val typeTag = if (att.group == AttachmentGroup.FONT) stringResource(R.string.dlg_attachments_tag_font) else stringResource(R.string.dlg_attachments_tag_graphic)
                             ListItem(
                                 headlineContent = { Text(att.displayFileName, maxLines = 1) },
-                                supportingContent = { Text("$typeTag · 约 ${kb} KB") },
+                                supportingContent = { Text(stringResource(R.string.dlg_attachments_item_size, typeTag, kb)) },
                                 trailingContent = {
                                     Row {
                                         IconButton(onClick = {
                                             pendingExtract = att
                                             extractLauncher.launch(att.displayFileName)
                                         }) {
-                                            Icon(Icons.Filled.FileDownload, contentDescription = "提取保存")
+                                            Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.dlg_attachments_extract))
                                         }
                                         IconButton(onClick = { onRemoveAttachment(att.fileName) }) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "移除")
+                                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.dlg_attachments_remove))
                                         }
                                     }
                                 },
@@ -853,7 +855,7 @@ internal fun AttachmentsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_done)) } },
     )
 }
 
@@ -877,17 +879,17 @@ internal fun DummyVideoDialog(
 
     val colorChoices = remember {
         listOf(
-            0xFF181E29.toInt() to "深蓝灰",
-            0xFF000000.toInt() to "纯黑",
-            0xFF2F3640.toInt() to "中性灰",
-            0xFF00B140.toInt() to "绿幕",
-            0xFFFFFFFF.toInt() to "纯白",
+            0xFF181E29.toInt() to R.string.dlg_dummy_color_dark_blue,
+            0xFF000000.toInt() to R.string.dlg_dummy_color_black,
+            0xFF2F3640.toInt() to R.string.dlg_dummy_color_gray,
+            0xFF00B140.toInt() to R.string.dlg_dummy_color_green,
+            0xFFFFFFFF.toInt() to R.string.dlg_dummy_color_white,
         )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("虚拟视频画布 (Dummy Video)") },
+        title = { Text(stringResource(R.string.dlg_dummy_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -898,7 +900,7 @@ internal fun DummyVideoDialog(
                         Triple("1080p", "1920", "1080"),
                         Triple("720p", "1280", "720"),
                         Triple("4K", "3840", "2160"),
-                        Triple("竖屏 1080×1920", "1080", "1920"),
+                        Triple(stringResource(R.string.dlg_dummy_preset_vertical), "1080", "1920"),
                         Triple("SD 640×480", "640", "480"),
                     ).forEach { (lbl, w, h) ->
                         FilterChip(
@@ -912,7 +914,7 @@ internal fun DummyVideoDialog(
                     OutlinedTextField(
                         value = widthText,
                         onValueChange = { widthText = it },
-                        label = { Text("画幅宽度") },
+                        label = { Text(stringResource(R.string.dlg_dummy_width)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -920,7 +922,7 @@ internal fun DummyVideoDialog(
                     OutlinedTextField(
                         value = heightText,
                         onValueChange = { heightText = it },
-                        label = { Text("画幅高度") },
+                        label = { Text(stringResource(R.string.dlg_dummy_height)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -931,16 +933,16 @@ internal fun DummyVideoDialog(
                     OutlinedTextField(
                         value = fpsText,
                         onValueChange = { fpsText = it },
-                        label = { Text("帧率 FPS") },
+                        label = { Text(stringResource(R.string.dlg_dummy_fps)) },
                         singleLine = true,
                         isError = !fpsValid,
-                        supportingText = if (!fpsValid) ({ Text("请输入 1–240 之间的帧率") }) else null,
+                        supportingText = if (!fpsValid) ({ Text(stringResource(R.string.dlg_dummy_fps_error)) }) else null,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = durationMinutes,
                         onValueChange = { durationMinutes = it },
-                        label = { Text("总时长 (分钟)") },
+                        label = { Text(stringResource(R.string.dlg_dummy_duration)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -978,12 +980,12 @@ internal fun DummyVideoDialog(
                                     ),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(name, style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(name), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
 
-                SgmyCheckRow("叠加双色棋盘格底纹（便于观察半透明与遮罩）", checkerboard) { checkerboard = it }
+                SgmyCheckRow(stringResource(R.string.dlg_dummy_checkerboard), checkerboard) { checkerboard = it }
             }
         },
         confirmButton = {
@@ -996,9 +998,9 @@ internal fun DummyVideoDialog(
                     val mins = durationMinutes.trim().toLongOrNull() ?: 10L
                     onApply(w, h, fps, mins * 60_000L, colorArgb, checkerboard)
                 },
-            ) { Text("启用画布") }
+            ) { Text(stringResource(R.string.dlg_dummy_apply)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -1030,7 +1032,7 @@ internal fun JumpToDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("跳转到时间或帧号") },
+        title = { Text(stringResource(R.string.dlg_jump_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1043,7 +1045,7 @@ internal fun JumpToDialog(
                             timeInput = SubTime.ofMillis(ms).toAssString(false)
                         }
                     },
-                    label = { Text("帧号 (Frame)") },
+                    label = { Text(stringResource(R.string.dlg_jump_frame)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -1058,7 +1060,7 @@ internal fun JumpToDialog(
                             frameInput = msToFrame(st.millis).toString()
                         }
                     },
-                    label = { Text("时间码 (H:MM:SS.cc)") },
+                    label = { Text(stringResource(R.string.dlg_jump_timecode)) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
@@ -1066,9 +1068,9 @@ internal fun JumpToDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSeek(targetMs.coerceAtLeast(0L)); onDismiss() }) { Text("跳转") }
+            Button(onClick = { onSeek(targetMs.coerceAtLeast(0L)); onDismiss() }) { Text(stringResource(R.string.dlg_jump_apply)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
@@ -1090,44 +1092,44 @@ internal fun VideoDetailsDialog(
     val totalFrames = ((playback.durationMs / 1000.0) * fps).roundToInt()
     val resLabel = if (playback.videoWidth > 0 && playback.videoHeight > 0) {
         "${playback.videoWidth} × ${playback.videoHeight}"
-    } else "未加载"
+    } else stringResource(R.string.dlg_video_not_loaded)
     val playRes = "${script.getScriptInfo("PlayResX") ?: "1920"} × ${script.getScriptInfo("PlayResY") ?: "1080"}"
     val sourceType = when {
-        hasMedia -> "本地音视频文件"
-        playback.isDummyVideo -> "虚拟视频画布 (Dummy Video)"
-        else -> "未关联视频"
+        hasMedia -> stringResource(R.string.dlg_video_source_local)
+        playback.isDummyVideo -> stringResource(R.string.dlg_video_source_dummy)
+        else -> stringResource(R.string.dlg_video_source_none)
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("视频与时间码详情") },
+        title = { Text(stringResource(R.string.dlg_video_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                DetailKvRow("当前源类型", sourceType)
-                DetailKvRow("视频分辨率", resLabel)
-                DetailKvRow("脚本 PlayRes", playRes)
-                DetailKvRow("帧率与总帧数", "${"%.3f".format(fps)} fps · 约 $totalFrames 帧")
-                DetailKvRow("总时长", SubTime.ofMillis(playback.durationMs).toAssString(false))
-                DetailKvRow("色彩信息", playback.colorInfoLabel.ifEmpty { script.getScriptInfo("YCbCr Matrix") ?: "TV.709 (SDR)" })
-                DetailKvRow("关键帧数量", "$keyframeCount 个")
-                DetailKvRow("VFR 时间码表", if (timecodeCount > 0) "已载入 $timecodeCount 帧" else "恒定帧率 (CFR)")
+                DetailKvRow(stringResource(R.string.dlg_video_source_type), sourceType)
+                DetailKvRow(stringResource(R.string.dlg_video_resolution), resLabel)
+                DetailKvRow(stringResource(R.string.dlg_video_script_playres), playRes)
+                DetailKvRow(stringResource(R.string.dlg_video_fps_frames, String.format("%.3f", fps), totalFrames), "")
+                DetailKvRow(stringResource(R.string.dlg_video_duration), SubTime.ofMillis(playback.durationMs).toAssString(false))
+                DetailKvRow(stringResource(R.string.dlg_video_color_info), playback.colorInfoLabel.ifEmpty { script.getScriptInfo("YCbCr Matrix") ?: "TV.709 (SDR)" })
+                DetailKvRow(stringResource(R.string.dlg_video_keyframes), stringResource(R.string.dlg_video_keyframes_value, keyframeCount))
+                DetailKvRow(stringResource(R.string.dlg_video_timecodes), if (timecodeCount > 0) stringResource(R.string.dlg_video_timecodes_loaded, timecodeCount) else stringResource(R.string.dlg_video_timecodes_cfr))
 
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onDismiss(); onImportKeyframes() }, modifier = Modifier.weight(1f)) { Text("导入关键帧") }
-                    OutlinedButton(onClick = { onDismiss(); onExportKeyframes() }, modifier = Modifier.weight(1f)) { Text("导出关键帧") }
+                    OutlinedButton(onClick = { onDismiss(); onImportKeyframes() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.dlg_video_import_keyframes)) }
+                    OutlinedButton(onClick = { onDismiss(); onExportKeyframes() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.dlg_video_export_keyframes)) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onDismiss(); onImportTimecodes() }, modifier = Modifier.weight(1f)) { Text("导入时间码") }
-                    OutlinedButton(onClick = { onDismiss(); onExportTimecodes() }, modifier = Modifier.weight(1f)) { Text("导出时间码") }
+                    OutlinedButton(onClick = { onDismiss(); onImportTimecodes() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.dlg_video_import_timecodes)) }
+                    OutlinedButton(onClick = { onDismiss(); onExportTimecodes() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.dlg_video_export_timecodes)) }
                 }
-                TextButton(onClick = onOpenDummyVideo) { Text("配置虚拟视频画布…") }
+                TextButton(onClick = onOpenDummyVideo) { Text(stringResource(R.string.dlg_video_configure_dummy)) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
 }
 
@@ -1150,44 +1152,45 @@ internal fun TextImportOptionsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("纯文本台词分角解析") },
+        title = { Text(stringResource(R.string.dlg_text_import_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(":" to "英文冒号 (:)", "：" to "中文冒号 (：)", " - " to "破折号 ( - )").forEach { (sep, lbl) ->
+                    listOf(":" to stringResource(R.string.dlg_text_import_sep_ascii_colon), "：" to stringResource(R.string.dlg_text_import_sep_cjk_colon), " - " to stringResource(R.string.dlg_text_import_sep_dash)).forEach { (sep, lbl) ->
                         FilterChip(selected = actorSep == sep, onClick = { actorSep = sep }, label = { Text(lbl) })
                     }
                 }
                 OutlinedTextField(
                     value = actorSep,
                     onValueChange = { actorSep = it },
-                    label = { Text("说话人分隔符（例如 Alice: 台词）") },
+                    label = { Text(stringResource(R.string.dlg_text_import_actor_sep)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = commentStarter,
                     onValueChange = { commentStarter = it },
-                    label = { Text("注释行识别前缀") },
+                    label = { Text(stringResource(R.string.dlg_text_import_comment_prefix)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SgmyCheckRow("保留空白行", includeBlanks) { includeBlanks = it }
+                SgmyCheckRow(stringResource(R.string.dlg_text_import_keep_blanks), includeBlanks) { includeBlanks = it }
             }
         },
         confirmButton = {
             Button(onClick = {
                 onApply(TextImportProcessor.Options(actorSep, commentStarter, includeBlanks))
-            }) { Text("解析说话人") }
+            }) { Text(stringResource(R.string.dlg_text_import_apply)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
 
 private data class SpellIssue(
     val eventId: Long,
     val rowNumber: Int,
-    val description: String,
+    val descriptionRes: Int,
+    val descriptionArg: String? = null,
     val originalText: String,
     val suggestedText: String,
 )
@@ -1203,13 +1206,13 @@ internal fun SpellCheckerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("拼写与错字检查 (${issues.size})") },
+        title = { Text(stringResource(R.string.dlg_spell_title, issues.size)) },
         text = {
             if (issues.isEmpty()) {
-                Text("未发现重复词、未闭合花括号或常见英文拼写错误。", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.dlg_spell_no_issues), style = MaterialTheme.typography.bodyMedium)
             } else {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(issues, key = { "${it.eventId}_${it.description}" }) { item ->
+                    items(issues, key = { "${it.eventId}_${it.descriptionRes}" }) { item ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
@@ -1217,13 +1220,13 @@ internal fun SpellCheckerDialog(
                         ) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("#${item.rowNumber} · ${item.description}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text("#${item.rowNumber} · ${item.descriptionArg?.let { stringResource(item.descriptionRes, it) } ?: stringResource(item.descriptionRes)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     if (item.suggestedText != item.originalText) {
                                         TextButton(
                                             onClick = { onFixEventText(item.eventId, item.suggestedText) },
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                             modifier = Modifier.height(26.dp),
-                                        ) { Text("修正", style = MaterialTheme.typography.labelSmall) }
+                                        ) { Text(stringResource(R.string.dlg_spell_fix), style = MaterialTheme.typography.labelSmall) }
                                     }
                                 }
                                 Text(item.originalText, style = MaterialTheme.typography.bodySmall, maxLines = 2)
@@ -1240,10 +1243,10 @@ internal fun SpellCheckerDialog(
                         .distinctBy { it.eventId }
                         .forEach { onFixEventText(it.eventId, it.suggestedText) }
                     onDismiss()
-                }) { Text("一键全部修正") }
+                }) { Text(stringResource(R.string.dlg_spell_fix_all)) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
 }
 
@@ -1270,16 +1273,16 @@ private fun scanSpellAndTypoIssues(events: List<AssEvent>): List<SpellIssue> {
         val closeBraces = ev.text.count { it == '}' }
         if (openBraces != closeBraces) {
             val fixed = if (openBraces > closeBraces) ev.text + "}".repeat(openBraces - closeBraces) else ev.text
-            result += SpellIssue(ev.id, rowNum, "ASS 标签花括号未闭合", ev.text, fixed)
+            result += SpellIssue(ev.id, rowNum, R.string.dlg_spell_issue_braces, null, ev.text, fixed)
         }
         val stripped = ev.strippedText
         if (repeatedWordRe.containsMatchIn(stripped)) {
             val fixed = repeatedWordRe.replace(ev.text) { it.groupValues[1] }
-            result += SpellIssue(ev.id, rowNum, "连续重复单词", ev.text, fixed)
+            result += SpellIssue(ev.id, rowNum, R.string.dlg_spell_issue_repeated, null, ev.text, fixed)
         }
         if (doubleSpaceRe.containsMatchIn(stripped)) {
             val fixed = doubleSpaceRe.replace(ev.text, " ")
-            result += SpellIssue(ev.id, rowNum, "多余连续空格", ev.text, fixed)
+            result += SpellIssue(ev.id, rowNum, R.string.dlg_spell_issue_spaces, null, ev.text, fixed)
         }
         for ((re, replacement) in contractionTypos) {
             if (re.containsMatchIn(stripped)) {
@@ -1287,10 +1290,67 @@ private fun scanSpellAndTypoIssues(events: List<AssEvent>): List<SpellIssue> {
                     val hit = m.value
                     if (hit.first().isUpperCase()) replacement.replaceFirstChar { it.uppercase() } else replacement
                 }
-                result += SpellIssue(ev.id, rowNum, "英文拼写/缩写建议 ($replacement)", ev.text, fixed)
+                result += SpellIssue(ev.id, rowNum, R.string.dlg_spell_issue_typo, replacement, ev.text, fixed)
                 break
             }
         }
     }
     return result
+}
+
+/** 以下为 domain 枚举中文标签的本地化映射（domain 层无法访问资源，故在 UI 层解析）。 */
+@Composable
+private fun ExportPipeline.ExportCharset.labelRes(): String = when (this) {
+    ExportPipeline.ExportCharset.UTF8 -> stringResource(R.string.dlg_export_charset_utf8)
+    ExportPipeline.ExportCharset.UTF8_BOM -> stringResource(R.string.dlg_export_charset_utf8_bom)
+    ExportPipeline.ExportCharset.UTF16LE -> stringResource(R.string.dlg_export_charset_utf16le)
+    ExportPipeline.ExportCharset.GB18030 -> stringResource(R.string.dlg_export_charset_gb18030)
+    ExportPipeline.ExportCharset.BIG5 -> stringResource(R.string.dlg_export_charset_big5)
+    ExportPipeline.ExportCharset.SHIFT_JIS -> stringResource(R.string.dlg_export_charset_shift_jis)
+}
+
+@Composable
+private fun PasteOverFields.Field.labelRes(): String = when (this) {
+    PasteOverFields.Field.COMMENT -> stringResource(R.string.dlg_paste_field_comment)
+    PasteOverFields.Field.LAYER -> stringResource(R.string.dlg_paste_field_layer)
+    PasteOverFields.Field.START_TIME -> stringResource(R.string.dlg_paste_field_start)
+    PasteOverFields.Field.END_TIME -> stringResource(R.string.dlg_paste_field_end)
+    PasteOverFields.Field.STYLE -> stringResource(R.string.dlg_paste_field_style)
+    PasteOverFields.Field.ACTOR -> stringResource(R.string.dlg_paste_field_actor)
+    PasteOverFields.Field.MARGIN_L -> stringResource(R.string.dlg_paste_field_margin_l)
+    PasteOverFields.Field.MARGIN_R -> stringResource(R.string.dlg_paste_field_margin_r)
+    PasteOverFields.Field.MARGIN_V -> stringResource(R.string.dlg_paste_field_margin_v)
+    PasteOverFields.Field.EFFECT -> stringResource(R.string.dlg_paste_field_effect)
+    PasteOverFields.Field.TEXT -> stringResource(R.string.dlg_paste_field_text)
+}
+
+@Composable
+private fun FindReplaceStepper.TargetField.labelRes(): String = when (this) {
+    FindReplaceStepper.TargetField.TEXT -> stringResource(R.string.dlg_find_field_text)
+    FindReplaceStepper.TargetField.STRIPPED_TEXT -> stringResource(R.string.dlg_find_field_stripped)
+    FindReplaceStepper.TargetField.STYLE -> stringResource(R.string.dlg_find_field_style)
+    FindReplaceStepper.TargetField.ACTOR -> stringResource(R.string.dlg_find_field_actor)
+    FindReplaceStepper.TargetField.EFFECT -> stringResource(R.string.dlg_find_field_effect)
+}
+
+@Composable
+private fun AutomationEngine.BuiltinMacro.titleRes(): String = when (this) {
+    AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER -> stringResource(R.string.dlg_macro_karaoke_templater_title)
+    AutomationEngine.BuiltinMacro.CLEAN_TAGS -> stringResource(R.string.dlg_macro_clean_tags_title)
+    AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR -> stringResource(R.string.dlg_macro_edge_blur_title)
+    AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH -> stringResource(R.string.dlg_macro_fullwidth_title)
+    AutomationEngine.BuiltinMacro.STRIP_TAGS -> stringResource(R.string.dlg_macro_strip_tags_title)
+    AutomationEngine.BuiltinMacro.KARAOKE_AUTO_LEADIN -> stringResource(R.string.dlg_macro_auto_leadin_title)
+    AutomationEngine.BuiltinMacro.SELECT_OVERLAPS -> stringResource(R.string.dlg_macro_select_overlaps_title)
+}
+
+@Composable
+private fun AutomationEngine.BuiltinMacro.subtitleRes(): String = when (this) {
+    AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER -> stringResource(R.string.dlg_macro_karaoke_templater_desc)
+    AutomationEngine.BuiltinMacro.CLEAN_TAGS -> stringResource(R.string.dlg_macro_clean_tags_desc)
+    AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR -> stringResource(R.string.dlg_macro_edge_blur_desc)
+    AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH -> stringResource(R.string.dlg_macro_fullwidth_desc)
+    AutomationEngine.BuiltinMacro.STRIP_TAGS -> stringResource(R.string.dlg_macro_strip_tags_desc)
+    AutomationEngine.BuiltinMacro.KARAOKE_AUTO_LEADIN -> stringResource(R.string.dlg_macro_auto_leadin_desc)
+    AutomationEngine.BuiltinMacro.SELECT_OVERLAPS -> stringResource(R.string.dlg_macro_select_overlaps_desc)
 }
