@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.samgum.aegisub.R
@@ -84,6 +85,7 @@ import io.github.samgum.aegisub.domain.model.AttachmentGroup
 import io.github.samgum.aegisub.domain.text.FindReplace
 import io.github.samgum.aegisub.domain.time.SubTime
 import io.github.samgum.aegisub.feature.preview.PlaybackState
+import io.github.samgum.aegisub.ui.input.InputParse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,6 +119,10 @@ internal fun ExportPipelineDialog(
     var transformFps by remember { mutableStateOf(false) }
     var fromFps by remember { mutableStateOf("23.976") }
     var toFps by remember { mutableStateOf("25.0") }
+    // 帧率仅在开启转换时校验；非法输入标红并禁用确认，而不是悄悄回退到默认值
+    val fromFpsValid = InputParse.double(fromFps)?.let { it > 0 } == true
+    val toFpsValid = InputParse.double(toFps)?.let { it > 0 } == true
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -173,6 +179,9 @@ internal fun ExportPipelineDialog(
                             onValueChange = { fromFps = it },
                             label = { Text(stringResource(R.string.dlg_export_from_fps)) },
                             singleLine = true,
+                            isError = !fromFpsValid,
+                            supportingText = if (!fromFpsValid) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -180,6 +189,9 @@ internal fun ExportPipelineDialog(
                             onValueChange = { toFps = it },
                             label = { Text(stringResource(R.string.dlg_export_to_fps)) },
                             singleLine = true,
+                            isError = !toFpsValid,
+                            supportingText = if (!toFpsValid) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -211,13 +223,13 @@ internal fun ExportPipelineDialog(
                             cleanTags = cleanTags,
                             stripAllTags = stripTags,
                             transformFramerate = transformFps,
-                            fromFps = fromFps.toDoubleOrNull()?.takeIf { it > 0 } ?: 23.976,
-                            toFps = toFps.toDoubleOrNull()?.takeIf { it > 0 } ?: 25.0,
+                            fromFps = InputParse.double(fromFps) ?: 23.976,
+                            toFps = InputParse.double(toFps) ?: 25.0,
                         ),
                         charset = charset,
                     ),
                 )
-            }) {
+            }, enabled = !transformFps || (fromFpsValid && toFpsValid)) {
                 Text(stringResource(R.string.dlg_export_confirm))
             }
         },
@@ -398,6 +410,10 @@ internal fun FullFindReplaceDialog(
             }
         }
     }
+    // 正则模式下半输入态（如 "("）会被底层吞掉并静默计为 0，这里明确标红并禁用操作按钮
+    val regexInvalid = useRegex && query.isNotEmpty() &&
+        runCatching { Regex(query, if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else emptySet()) }.isFailure
+    val invalidRegexText = stringResource(R.string.input_invalid_regex)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -412,6 +428,9 @@ internal fun FullFindReplaceDialog(
                     onValueChange = { query = it },
                     label = { Text(stringResource(R.string.dlg_find_replace_query)) },
                     singleLine = true,
+                    isError = regexInvalid,
+                    supportingText = if (regexInvalid) ({ Text(invalidRegexText) }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -419,6 +438,7 @@ internal fun FullFindReplaceDialog(
                     onValueChange = { replacement = it },
                     label = { Text(stringResource(R.string.dlg_find_replace_replacement)) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -449,12 +469,12 @@ internal fun FullFindReplaceDialog(
                     Text(stringResource(R.string.dlg_find_replace_match_count, matchCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
-                            enabled = query.isNotEmpty(),
+                            enabled = query.isNotEmpty() && !regexInvalid,
                             onClick = { onFindNext(query, field, useRegex, ignoreCase) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         ) { Text(stringResource(R.string.dlg_find_replace_find_next), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(
-                            enabled = query.isNotEmpty(),
+                            enabled = query.isNotEmpty() && !regexInvalid,
                             onClick = { onReplaceNext(query, replacement, field, useRegex, ignoreCase) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         ) { Text(stringResource(R.string.dlg_find_replace_replace_next), style = MaterialTheme.typography.labelSmall) }
@@ -464,7 +484,7 @@ internal fun FullFindReplaceDialog(
         },
         confirmButton = {
             Button(
-                enabled = query.isNotEmpty(),
+                enabled = query.isNotEmpty() && !regexInvalid,
                 onClick = { onReplaceAll(query, replacement, field, useRegex, ignoreCase, selectedOnly) },
             ) {
                 Text(stringResource(R.string.dlg_find_replace_replace_all))
@@ -545,6 +565,13 @@ internal fun FullTimingProcessorDialog(
     var endsBeforeKf by remember { mutableStateOf("200") }
     var endsAfterKf by remember { mutableStateOf("250") }
 
+    // 非法/负数输入不再悄悄当作 0：标红并禁用“应用”，只有启用中的字段才参与校验
+    fun nonNeg(s: String): Boolean = (InputParse.long(s) ?: -1L) >= 0L
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
+    val allValid = (!enableLeadIn || nonNeg(leadIn)) && (!enableLeadOut || nonNeg(leadOut)) &&
+        (!enableAdjacent || (nonNeg(maxGap) && nonNeg(maxOverlap))) &&
+        (!enableKfSnap || (nonNeg(startsBeforeKf) && nonNeg(startsAfterKf) && nonNeg(endsBeforeKf) && nonNeg(endsAfterKf)))
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dlg_timing_proc_title)) },
@@ -582,27 +609,31 @@ internal fun FullTimingProcessorDialog(
                 Text(stringResource(R.string.dlg_timing_proc_section_lead), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = enableLeadIn, onCheckedChange = { enableLeadIn = it })
-                    OutlinedTextField(
-                        value = leadIn,
-                        onValueChange = { leadIn = it },
-                        enabled = enableLeadIn,
-                        label = { Text(stringResource(R.string.dlg_timing_proc_lead_in)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
+                        OutlinedTextField(
+                            value = leadIn,
+                            onValueChange = { leadIn = it },
+                            enabled = enableLeadIn,
+                            label = { Text(stringResource(R.string.dlg_timing_proc_lead_in)) },
+                            singleLine = true,
+                            isError = enableLeadIn && !nonNeg(leadIn),
+                            supportingText = if (enableLeadIn && !nonNeg(leadIn)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            modifier = Modifier.weight(1f),
+                        )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = enableLeadOut, onCheckedChange = { enableLeadOut = it })
-                    OutlinedTextField(
-                        value = leadOut,
-                        onValueChange = { leadOut = it },
-                        enabled = enableLeadOut,
-                        label = { Text(stringResource(R.string.dlg_timing_proc_lead_out)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
+                        OutlinedTextField(
+                            value = leadOut,
+                            onValueChange = { leadOut = it },
+                            enabled = enableLeadOut,
+                            label = { Text(stringResource(R.string.dlg_timing_proc_lead_out)) },
+                            singleLine = true,
+                            isError = enableLeadOut && !nonNeg(leadOut),
+                            supportingText = if (enableLeadOut && !nonNeg(leadOut)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            modifier = Modifier.weight(1f),
+                        )
                 }
 
                 HorizontalDivider()
@@ -614,7 +645,9 @@ internal fun FullTimingProcessorDialog(
                             onValueChange = { maxGap = it },
                             label = { Text(stringResource(R.string.dlg_timing_proc_max_gap)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !nonNeg(maxGap),
+                            supportingText = if (!nonNeg(maxGap)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -622,7 +655,9 @@ internal fun FullTimingProcessorDialog(
                             onValueChange = { maxOverlap = it },
                             label = { Text(stringResource(R.string.dlg_timing_proc_max_overlap)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !nonNeg(maxOverlap),
+                            supportingText = if (!nonNeg(maxOverlap)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -642,7 +677,9 @@ internal fun FullTimingProcessorDialog(
                             onValueChange = { startsBeforeKf = it },
                             label = { Text(stringResource(R.string.dlg_timing_proc_starts_before)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !nonNeg(startsBeforeKf),
+                            supportingText = if (!nonNeg(startsBeforeKf)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -650,7 +687,9 @@ internal fun FullTimingProcessorDialog(
                             onValueChange = { startsAfterKf = it },
                             label = { Text(stringResource(R.string.dlg_timing_proc_starts_after)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !nonNeg(startsAfterKf),
+                            supportingText = if (!nonNeg(startsAfterKf)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -660,7 +699,9 @@ internal fun FullTimingProcessorDialog(
                             onValueChange = { endsBeforeKf = it },
                             label = { Text(stringResource(R.string.dlg_timing_proc_ends_before)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !nonNeg(endsBeforeKf),
+                            supportingText = if (!nonNeg(endsBeforeKf)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -668,7 +709,9 @@ internal fun FullTimingProcessorDialog(
                             onValueChange = { endsAfterKf = it },
                             label = { Text(stringResource(R.string.dlg_timing_proc_ends_after)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !nonNeg(endsAfterKf),
+                            supportingText = if (!nonNeg(endsAfterKf)) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -682,21 +725,21 @@ internal fun FullTimingProcessorDialog(
                         allowedStyles = allowedStyles,
                         selectedIds = if (selectedOnly) selectedIds else emptySet(),
                         enableLeadIn = enableLeadIn,
-                        leadInMs = leadIn.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+                        leadInMs = InputParse.long(leadIn) ?: 0L,
                         enableLeadOut = enableLeadOut,
-                        leadOutMs = leadOut.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+                        leadOutMs = InputParse.long(leadOut) ?: 0L,
                         enableMakeAdjacent = enableAdjacent,
-                        maxGapMs = maxGap.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
-                        maxOverlapMs = maxOverlap.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+                        maxGapMs = InputParse.long(maxGap) ?: 0L,
+                        maxOverlapMs = InputParse.long(maxOverlap) ?: 0L,
                         adjacentBias = adjacentBias.toDouble(),
                         enableKeyframeSnap = enableKfSnap,
-                        startsBeforeKfMs = startsBeforeKf.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
-                        startsAfterKfMs = startsAfterKf.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
-                        endsBeforeKfMs = endsBeforeKf.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
-                        endsAfterKfMs = endsAfterKf.toLongOrNull()?.coerceAtLeast(0L) ?: 0L,
+                        startsBeforeKfMs = InputParse.long(startsBeforeKf) ?: 0L,
+                        startsAfterKfMs = InputParse.long(startsAfterKf) ?: 0L,
+                        endsBeforeKfMs = InputParse.long(endsBeforeKf) ?: 0L,
+                        endsAfterKfMs = InputParse.long(endsAfterKf) ?: 0L,
                     ),
                 )
-            }) { Text(stringResource(R.string.dlg_timing_proc_apply)) }
+            }, enabled = allValid) { Text(stringResource(R.string.dlg_timing_proc_apply)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
@@ -876,6 +919,10 @@ internal fun DummyVideoDialog(
     val durationValid = durationMinutes.trim().toLongOrNull() in 1L..600L
     var checkerboard by remember { mutableStateOf(playback.dummyCheckerboard) }
     var colorArgb by remember { mutableIntStateOf(playback.dummyColorArgb) }
+    // 按钮原本已按合法性禁用，但用户看不到原因：给每个字段补上范围提示
+    val widthErr = stringResource(R.string.input_invalid_int_range, 64, 7680)
+    val heightErr = stringResource(R.string.input_invalid_int_range, 64, 4320)
+    val durationErr = stringResource(R.string.input_invalid_int_range, 1, 600)
 
     val colorChoices = remember {
         listOf(
@@ -916,7 +963,9 @@ internal fun DummyVideoDialog(
                         onValueChange = { widthText = it },
                         label = { Text(stringResource(R.string.dlg_dummy_width)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !widthValid,
+                        supportingText = if (!widthValid) ({ Text(widthErr) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -924,7 +973,9 @@ internal fun DummyVideoDialog(
                         onValueChange = { heightText = it },
                         label = { Text(stringResource(R.string.dlg_dummy_height)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !heightValid,
+                        supportingText = if (!heightValid) ({ Text(heightErr) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -937,6 +988,7 @@ internal fun DummyVideoDialog(
                         singleLine = true,
                         isError = !fpsValid,
                         supportingText = if (!fpsValid) ({ Text(stringResource(R.string.dlg_dummy_fps_error)) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -944,7 +996,9 @@ internal fun DummyVideoDialog(
                         onValueChange = { durationMinutes = it },
                         label = { Text(stringResource(R.string.dlg_dummy_duration)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !durationValid,
+                        supportingText = if (!durationValid) ({ Text(durationErr) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1029,6 +1083,11 @@ internal fun JumpToDialog(
     var targetMs by remember { mutableStateOf(playback.positionMs) }
     var frameInput by remember { mutableStateOf(msToFrame(playback.positionMs).toString()) }
     var timeInput by remember { mutableStateOf(SubTime.ofMillis(playback.positionMs).toAssString(false)) }
+    // SubTime.parseAss 会吞掉非数字字符（"abc" → 0:00:00.00），因此单独用严格解析判断合法性
+    val frameValid = (InputParse.int(frameInput) ?: -1) >= 0
+    val timeValid = InputParse.timeMs(timeInput) != null
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
+    val invalidTimeText = stringResource(R.string.input_invalid_time)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1039,7 +1098,7 @@ internal fun JumpToDialog(
                     value = frameInput,
                     onValueChange = { raw ->
                         frameInput = raw
-                        raw.toIntOrNull()?.let { f ->
+                        (InputParse.int(raw)?.takeIf { it >= 0 })?.let { f ->
                             val ms = frameToMs(f)
                             targetMs = ms
                             timeInput = SubTime.ofMillis(ms).toAssString(false)
@@ -1047,7 +1106,9 @@ internal fun JumpToDialog(
                     },
                     label = { Text(stringResource(R.string.dlg_jump_frame)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = !frameValid,
+                    supportingText = if (!frameValid) ({ Text(invalidNumberText) }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1055,20 +1116,26 @@ internal fun JumpToDialog(
                     value = timeInput,
                     onValueChange = { raw ->
                         timeInput = raw
-                        runCatching { SubTime.parseAss(raw) }.onSuccess { st ->
+                        InputParse.timeMs(raw)?.let { ms ->
+                            val st = SubTime.ofMillis(ms)
                             targetMs = st.millis
                             frameInput = msToFrame(st.millis).toString()
                         }
                     },
                     label = { Text(stringResource(R.string.dlg_jump_timecode)) },
                     singleLine = true,
+                    isError = !timeValid,
+                    supportingText = if (!timeValid) ({ Text(invalidTimeText) }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onSeek(targetMs.coerceAtLeast(0L)); onDismiss() }) { Text(stringResource(R.string.dlg_jump_apply)) }
+            Button(onClick = { onSeek(targetMs.coerceAtLeast(0L)); onDismiss() }, enabled = frameValid && timeValid) {
+                Text(stringResource(R.string.dlg_jump_apply))
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )

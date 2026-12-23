@@ -11,6 +11,17 @@ A subtitle editor for Android that follows the workflow of desktop [Aegisub](htt
 
 **Author / Maintainer**: 伤感咩吖 (`samgum`) · **APK**: [GitHub Releases](https://github.com/samgum/aegisub-android/releases/latest)
 
+## Screenshots
+
+Captured from the v1.0.1 build on an Android 15 tablet-size screen (1600×1000, English UI; the default UI language is Chinese).
+
+| Workspace | Lua automation (Automation 4) |
+| --- | --- |
+| ![Workspace: subtitle grid, edit box, audio waveform and video preview](docs/screenshots/workspace.png) | ![Lua automation dialog listing the macros of a loaded script](docs/screenshots/lua-automation.png) |
+| **Font picker** — system fonts with per-font previews, embedded `[Fonts]`, or type a name; writes `{\fn…}` to the selected lines | **Project home** — recent projects with search, import, new subtitles |
+| ![Font picker dialog](docs/screenshots/font-picker.png) | ![Home screen](docs/screenshots/home.png) |
+
+
 > **What this is and is not.** This is an independent re-implementation, not a port of Aegisub's C++ code. The preview renderer is written in Compose Canvas and *approximates* libass — fine for timing, translation, styling and simple typesetting, but not pixel-identical to a player. Lua runs on a pure-Java interpreter with an Auto4-compatible API subset. There is no libass, Avisynth/VapourSynth or MKV video decoding. See [Fidelity](#fidelity-what-matches-and-what-does-not).
 
 ## Table of contents
@@ -31,7 +42,7 @@ A subtitle editor for Android that follows the workflow of desktop [Aegisub](htt
 ### Editing
 - Synchronised **video stage**, **audio timing deck**, **edit box** and **subtitle grid** (`# / L / Start / End / CPS / Style / Actor / Effect / L / R / V / Text`, sortable headers, multi-select, comment and overflow/CPS badges). Every edit is undoable; continuous typing is one undo step.
 - Edit box with ASS syntax highlighting, `B / I / U / S`, colour picker (HSV / RGB / hex / `&HBBGGRR&`), per-line style/actor/margins/effect/layer/comment toggles, `\N` insertion, quick-tag strip, character and CPS readout.
-- Line operations: split (midpoint / by karaoke / at video time), join (keep first / concatenate / as karaoke), recombine, duplicate, insert before/after, move, delete, sort (start/end/layer/style/actor/effect/text, all or selected), select by criteria, find & replace with field selector and regex.
+- Line operations: split (midpoint / by karaoke / at video time), join (keep first / concatenate / as karaoke), recombine, duplicate, insert before/after, move, delete, sort (start/end/layer/style/actor/effect/text, all or selected), select by criteria, find & replace with field selector and regex; font picker (system + embedded fonts with live previews) for `{\fn…}` and style fonts; time/number fields keep what you type and validate on commit.
 - Timing tools: timing post-processor (style filter, lead-in/out, make adjacent with bias, keyframe snapping), shift times, snap to scene, make times continuous, kanji timer, bookmarks, stitch timings, same-style overlap check.
 - Styles: manager with live preview, 9-grid `\an` selector, batch style replacement, resolution resampler, spelling/typo checker, fonts collector, SGMY fix-common-errors and text cleanup.
 
@@ -165,5 +176,6 @@ GitHub Actions runs the same command on every push and uploads the release APK a
 ## License and provenance
 
 BSD 3-Clause — see [LICENCE](LICENCE). Independently implemented, ported and adapted from [samgum/Aegisub](https://github.com/samgum/Aegisub) and upstream [Aegisub](http://www.aegisub.org) (BSD); bundles Aegisub's `automation/include` Lua libraries (BSD) and [LuaJ](https://github.com/luaj/luaj) 3.0.1 (MIT). Maintained by **伤感咩吖 (`samgum`)**.
+
 
 

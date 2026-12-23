@@ -77,4 +77,6 @@
     <string name="vm_lua_macro_done">Lua 宏完成：%1$s</string>
     <string name="vm_lua_macro_cancelled">Lua 宏已取消</string>
     <string name="vm_lua_error">Lua 脚本出错：%1$s</string>
+    <string name="vm_set_font_done">已为 %1$d 行设置字体 %2$s</string>
+    <string name="vm_set_font_cleared">已清除 %1$d 行的字体标签</string>
 </resources>

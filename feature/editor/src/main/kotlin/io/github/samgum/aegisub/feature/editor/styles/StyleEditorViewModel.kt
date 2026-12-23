@@ -40,6 +40,17 @@ class StyleEditorViewModel @Inject constructor(
         .map { it.styles }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** 当前脚本内嵌字体的族名（`[Fonts]` 附件），供字体选择对话框列出。 */
+    val embeddedFontNames: StateFlow<List<String>> = session.script
+        .filterNotNull()
+        .map { s ->
+            s.attachments
+                .filter { it.group == io.github.samgum.aegisub.domain.model.AttachmentGroup.FONT }
+                .map { it.displayFileName.substringBeforeLast('.') }
+                .distinct()
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** 全局样式库（跨工程持久化，仿桌面 Aegisub Styles Manager 左栏 Storage）。 */
     val storageStyles: StateFlow<List<AssStyle>> = settingsRepository.settings
         .map { s -> s.styleStorageLines.mapNotNull { line -> runCatching { AssStyle.parse(line) }.getOrNull() } }

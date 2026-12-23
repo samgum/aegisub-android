@@ -11,6 +11,17 @@
 
 **作者 / 维护者**：伤感咩吖（`samgum`）· **APK 下载**：[GitHub Releases](https://github.com/samgum/aegisub-android/releases/latest)
 
+## 截图
+
+来自 v1.0.1 构建，Android 15 平板尺寸屏幕（1600×1000，英文界面；默认界面语言为中文）。
+
+| 工作台 | Lua 自动化（Automation 4） |
+| --- | --- |
+| ![工作台：字幕网格、编辑框、音频波形与视频预览](docs/screenshots/workspace.png) | ![Lua 自动化对话框，列出已加载脚本注册的宏](docs/screenshots/lua-automation.png) |
+| **字体选择**——系统字体逐个预览、脚本内嵌 `[Fonts]`，或直接输入字体名；为选中行写入 `{\fn…}` | **工程首页**——最近工程、搜索、导入、新建字幕 |
+| ![字体选择对话框](docs/screenshots/font-picker.png) | ![首页](docs/screenshots/home.png) |
+
+
 > **它是什么、不是什么。** 这是一个独立的重新实现，不是 Aegisub C++ 源码的移植。预览渲染器基于 Compose Canvas 手写，是对 libass 的**近似**——打轴、翻译、样式和简单排版够用，但与播放器最终画面不是像素级一致。Lua 运行在纯 Java 解释器上，提供 Auto4 兼容的 API 子集。不含 libass、Avisynth/VapourSynth，不解码 MKV 视频。详见[保真度](#保真度哪些一致哪些是近似)。
 
 ## 目录
@@ -31,7 +42,7 @@
 ### 编辑
 - **视频区**、**音频打轴区**、**编辑框**与**字幕网格**（`# / L / Start / End / CPS / Style / Actor / Effect / L / R / V / Text`，表头排序、多选、注释与超框/高 CPS 标记）实时同步；所有编辑可撤销，连续输入合并为一步。
 - 编辑框：ASS 语法高亮、`B / I / U / S`、颜色选择器（HSV / RGB / 十六进制 / `&HBBGGRR&`）、每行样式/说话人/边距/特效/层级/注释、插入 `\N`、快捷标签条、字符数与 CPS。
-- 行操作：分割（中点 / 按卡拉OK / 按视频时间）、合并（保留首句 / 拼接 / 合并为卡拉OK）、双行交叉重组、复制、在上方/下方插入、移动、删除、排序（起点/终点/层级/样式/说话人/特效/文本，全部或选中）、按条件选择、带字段选择与正则的查找替换。
+- 行操作：分割（中点 / 按卡拉OK / 按视频时间）、合并（保留首句 / 拼接 / 合并为卡拉OK）、双行交叉重组、复制、在上方/下方插入、移动、删除、排序（起点/终点/层级/样式/说话人/特效/文本，全部或选中）、按条件选择、带字段选择与正则的查找替换；字体选择器（系统字体 + 内嵌字体，实时预览）用于 `{\fn…}` 与样式字体；时间/数字输入框保留原始输入，提交时校验。
 - 时间工具：时间后处理器（样式过滤、提前/延后、相邻吸附与偏置、关键帧吸附）、平移时间、吸附场景、使时间连续、汉字计时器、书签、时间缝合器、同样式重叠检查。
 - 样式：带实时预览的样式管理器、九宫格 `\an`、批量替换样式、分辨率重采样、拼写与错字检查、字体收集、SGMY 修复常见错误与文本清理。
 
@@ -165,5 +176,6 @@ GitHub Actions 在每次推送时执行同一命令，并上传 Release APK 产�
 ## 许可证与来源
 
 BSD 3-Clause，见 [LICENCE](LICENCE)。独立实现，移植并改编自 [samgum/Aegisub](https://github.com/samgum/Aegisub) 与上游 [Aegisub](http://www.aegisub.org)（BSD）；随包附带 Aegisub 的 `automation/include` Lua 库（BSD）与 [LuaJ](https://github.com/luaj/luaj) 3.0.1（MIT）。由 **伤感咩吖（`samgum`）** 维护。
+
 
 

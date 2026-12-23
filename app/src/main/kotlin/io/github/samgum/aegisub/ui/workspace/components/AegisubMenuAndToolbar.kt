@@ -110,6 +110,8 @@ enum class WorkspaceDialogType {
     SGMY_FIX_COMMON_ERRORS,
     SGMY_LYRIC_SCROLL,
     MKV_IMPORT,
+    /** 为选中的字幕行设置 `{\fn}` 字体（列出系统字体与脚本内嵌字体）。 */
+    FONT_PICKER,
     LUA_AUTOMATION,
     SGMY_CHINESE_CONVERT,
     SGMY_TEXT_CLEANUP,
@@ -281,7 +283,8 @@ fun DesktopMenuAndToolbar(
                     ShortcutMenuItem(stringResource(R.string.menu_apply_karaoke_template)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER) }
         ShortcutMenuItem(stringResource(R.string.menu_run_lua)) { dismiss(); onOpenDialog(WorkspaceDialogType.LUA_AUTOMATION) }
                     ShortcutMenuItem(stringResource(R.string.menu_clean_tags)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.CLEAN_TAGS) }
-                    ShortcutMenuItem(stringResource(R.string.menu_add_edge_blur)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR) }
+            ShortcutMenuItem(stringResource(R.string.menu_add_edge_blur)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR) }
+            ShortcutMenuItem(stringResource(R.string.menu_set_line_font)) { dismiss(); onOpenDialog(WorkspaceDialogType.FONT_PICKER) }
                     ShortcutMenuItem(stringResource(R.string.menu_make_fullwidth)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH) }
                     ShortcutMenuItem(stringResource(R.string.menu_strip_tags)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.STRIP_TAGS) }
                     ShortcutMenuItem(stringResource(R.string.menu_karaoke_auto_leadin)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_AUTO_LEADIN) }

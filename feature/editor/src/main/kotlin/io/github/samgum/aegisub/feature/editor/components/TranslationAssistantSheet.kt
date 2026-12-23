@@ -59,7 +59,8 @@ fun TranslationAssistantSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val hasStoredOriginal = event.actor.isNotBlank()
     val original = if (hasStoredOriginal) event.actor else event.text
-    var translation by remember(event.id) {
+    // 键控 event.id + event.text：切行或外部（如网格）改写该行文本时重置为当前译文，避免把旧草稿写到别的行
+    var translation by remember(event.id, event.text) {
         mutableStateOf(if (hasStoredOriginal) event.text else "")
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {

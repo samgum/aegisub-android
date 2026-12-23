@@ -120,4 +120,10 @@
     <string name="settings_hotkey_fix_common_errors">Fix common errors</string>
     <string name="settings_hotkey_lyric_scroll">Scrolling lyrics generator</string>
     <string name="settings_hotkey_cycle_tag_hiding">Cycle grid tag display</string>
+    <!-- Edit box / settings input validation -->
+    <string name="edit_end_before_start">End time is before start time</string>
+    <string name="edit_layer_negative">Layer cannot be negative</string>
+    <string name="edit_invalid_time">Time format: H:MM:SS.cc, MM:SS.cc or seconds</string>
+    <string name="settings_cps_range_error">Enter an integer between 10 and 60</string>
+    <string name="settings_lead_range_error">Enter an integer between 0 and 2000</string>
 </resources>

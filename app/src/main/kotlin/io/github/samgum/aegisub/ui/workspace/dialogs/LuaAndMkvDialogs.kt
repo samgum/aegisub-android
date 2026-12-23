@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -33,6 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -201,6 +204,15 @@ internal fun LuaScriptDialogHost(
     val textStates = remember(request) { request.controls.map { c -> mutableStateOf(c.value?.toString() ?: "") } }
     val boolStates = remember(request) { request.controls.map { c -> mutableStateOf(c.value as? Boolean ?: false) } }
     val intStates = remember(request) { request.controls.map { c -> mutableStateOf(((c.value as? Double) ?: (c.value as? Int)?.toDouble() ?: 0.0)) } }
+    // 任一 int/float 控件非法时禁用按钮：原先非法输入会悄悄沿用上一次合法值
+    val numericInvalid = remember(request) {
+        request.controls.map { c ->
+            val initial = (c.value as? Double) ?: (c.value as? Int)?.toDouble()
+            mutableStateOf(initial != null && luaNumericInvalid(c, initial))
+        }
+    }
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
+    val anyNumericInvalid = numericInvalid.any { it.value }
     AlertDialog(
         onDismissRequest = { onRespond(null) },
         title = { Text(stringResource(R.string.auto_lua_dialog_title, request.controls.firstOrNull { it.kind == "label" }?.label ?: "")) },
@@ -213,10 +225,17 @@ internal fun LuaScriptDialogHost(
                             var raw by remember(request, i) { mutableStateOf(formatNum(c.value)) }
                             OutlinedTextField(
                                 value = raw,
-                                onValueChange = { raw = it; raw.toDoubleOrNull()?.let { v -> intStates[i].value = v } },
+                                onValueChange = {
+                                    raw = it
+                                    val v = it.trim().takeIf { s -> s.isNotEmpty() }?.toDoubleOrNull()
+                                    numericInvalid[i].value = luaNumericInvalid(c, v)
+                                    if (v != null) intStates[i].value = v
+                                },
                                 label = { Text(c.label) },
                                 singleLine = true,
-                                isError = raw.toDoubleOrNull()?.let { v -> (c.min != null && v < c.min!!) || (c.max != null && v > c.max!!) } ?: true,
+                                isError = numericInvalid[i].value,
+                                supportingText = if (numericInvalid[i].value) ({ Text(invalidNumberText) }) else null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -255,7 +274,7 @@ internal fun LuaScriptDialogHost(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 request.buttons.forEachIndexed { idx, label ->
-                    TextButton(onClick = {
+                    TextButton(enabled = !anyNumericInvalid, onClick = {
                         request.controls.forEachIndexed { i, c ->
                             when (c.kind) {
                                 "int" -> if (c.isInteger) Math.round(intStates[i].value).toDouble() else intStates[i].value
@@ -282,3 +301,8 @@ private fun formatNum(v: Any?): String = when (v) {
     is Int -> v.toString()
     else -> v?.toString() ?: ""
 }
+
+/** Lua 对话框 int/float 控件合法性：必须是数字，整数控件不能带小数，且落在 [min, max] 内。 */
+private fun luaNumericInvalid(c: LuaAutomation.LuaDialogControl, v: Double?): Boolean =
+    v == null || !v.isFinite() || (c.isInteger && v != Math.floor(v)) ||
+        (c.min != null && v < c.min!!) || (c.max != null && v > c.max!!)

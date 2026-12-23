@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -21,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,7 +44,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import io.github.samgum.aegisub.ui.input.CommitTextField
+import io.github.samgum.aegisub.ui.input.InputParse
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,9 +77,10 @@ fun SettingsScreen(
     val hotkeys by hotkeyVM.hotkeys.collectAsStateWithLifecycle()
     var capturingAction by remember { mutableStateOf<HotkeyAction?>(null) }
 
-    var leadInInput by remember(s.defaultLeadInMs) { mutableStateOf(s.defaultLeadInMs.toString()) }
-    var leadOutInput by remember(s.defaultLeadOutMs) { mutableStateOf(s.defaultLeadOutMs.toString()) }
-    var cpsInput by remember(s.cpsWarningThreshold) { mutableStateOf(s.cpsWarningThreshold.toString()) }
+    // 数值字段改为“提交式”：键入过程不再因外部值变化被重置/钳制（例如输入 5000 会被立刻改写成 2000），
+    // 只在 IME Done / 失焦时解析，超出范围则标红提示
+    val cpsRangeErr = stringResource(R.string.settings_cps_range_error)
+    val leadRangeErr = stringResource(R.string.settings_lead_range_error)
 
     Scaffold(
         topBar = {
@@ -127,16 +129,16 @@ fun SettingsScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = cpsInput,
-                    onValueChange = { v ->
-                        cpsInput = v
-                        // 只在输入落在合法区间时提交；边输入边钳制会让 "2"→"10"、"25" 无法输入
-                        v.toIntOrNull()?.takeIf { it in 10..60 }?.let(viewModel::setCpsWarningThreshold)
+                CommitTextField(
+                    value = s.cpsWarningThreshold.toString(),
+                    onCommit = { raw ->
+                        val v = InputParse.int(raw)?.takeIf { it in 10..60 } ?: return@CommitTextField false
+                        viewModel.setCpsWarningThreshold(v)
+                        true
                     },
                     label = { Text(stringResource(R.string.settings_cps_threshold)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    invalidText = cpsRangeErr,
+                    keyboardType = KeyboardType.Number,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -165,26 +167,30 @@ fun SettingsScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = leadInInput,
-                    onValueChange = { v ->
-                        leadInInput = v
-                        v.toIntOrNull()?.coerceIn(0, 2000)?.let { viewModel.updateTimingPrefs(leadInMs = it) }
+                CommitTextField(
+                    value = s.defaultLeadInMs.toString(),
+                    onCommit = { raw ->
+                        val v = InputParse.int(raw)?.takeIf { it in 0..2000 } ?: return@CommitTextField false
+                        viewModel.updateTimingPrefs(leadInMs = v)
+                        true
                     },
                     label = { Text(stringResource(R.string.settings_lead_in)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    invalidText = leadRangeErr,
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
-                    value = leadOutInput,
-                    onValueChange = { v ->
-                        leadOutInput = v
-                        v.toIntOrNull()?.coerceIn(0, 2000)?.let { viewModel.updateTimingPrefs(leadOutMs = it) }
+                CommitTextField(
+                    value = s.defaultLeadOutMs.toString(),
+                    onCommit = { raw ->
+                        val v = InputParse.int(raw)?.takeIf { it in 0..2000 } ?: return@CommitTextField false
+                        viewModel.updateTimingPrefs(leadOutMs = v)
+                        true
                     },
                     label = { Text(stringResource(R.string.settings_lead_out)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    invalidText = leadRangeErr,
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -333,4 +339,3 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         modifier = Modifier.clickable { onCheckedChange(!checked) },
     )
 }
-

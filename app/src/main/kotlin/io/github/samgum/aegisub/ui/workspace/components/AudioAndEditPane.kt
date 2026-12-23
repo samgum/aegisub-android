@@ -80,6 +80,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
@@ -95,9 +96,10 @@ import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.Margins
 import io.github.samgum.aegisub.domain.sgmy.SubtitleOverflowDetector
-import io.github.samgum.aegisub.domain.time.SubTime
 import io.github.samgum.aegisub.feature.preview.PlaybackState
 import io.github.samgum.aegisub.feature.preview.components.AegisubAudioBox
+import io.github.samgum.aegisub.ui.input.CommitTextField
+import io.github.samgum.aegisub.ui.input.InputParse
 
 /**
  * 音频打轴操作台：清爽的主打轴按钮 + 次级试听菜单 + 可捏合/滚轮缩放波形频谱画布。
@@ -304,8 +306,13 @@ fun AegisubSubsEditBox(
     var styleDropdownOpen by remember { mutableStateOf(false) }
     var pickingColorSlot by remember { mutableIntStateOf(0) }
 
-    var startInput by remember(event.id, event.start) { mutableStateOf(event.start.toAssString(false)) }
-    var endInput by remember(event.id, event.end) { mutableStateOf(event.end.toAssString(false)) }
+    // 结束时间早于开始时间：底层仍按原逻辑钳制（end = start + 1ms），这里保留错误提示
+    var endBeforeStart by remember(event.id) { mutableStateOf(false) }
+    val invalidTimeText = stringResource(R.string.edit_invalid_time)
+    val endBeforeStartText = stringResource(R.string.edit_end_before_start)
+    val layerNegativeText = stringResource(R.string.edit_layer_negative)
+    val metaLabelStyle = MaterialTheme.typography.labelSmall
+    val metaTextStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
 
     val baseStyle = styles.firstOrNull { it.name == event.style } ?: AssStyle()
 
@@ -442,46 +449,55 @@ fun AegisubSubsEditBox(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_start),
-                        value = startInput,
-                        width = 100.dp,
-                        mono = true,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = { raw ->
-                            startInput = raw
-                            // 只在输入成为完整时间戳（H:MM:SS.cc）时提交，避免每敲一个字符就被重新格式化而无法输入
-                            if (TIME_INPUT.matches(raw.trim())) {
-                                runCatching { SubTime.parseAss(raw) }.onSuccess { s -> onTimesChange(s.millis, event.end.millis) }
-                            }
+                    // 时间字段：保留原始键入文本，仅在 IME Done / 失焦时解析提交；非法格式显示错误而不改写输入
+                    CommitTextField(
+                        value = event.start.toAssString(false),
+                        onCommit = { raw ->
+                            val s = InputParse.timeMs(raw) ?: return@CommitTextField false
+                            onTimesChange(s, event.end.millis)
+                            endBeforeStart = event.end.millis < s
+                            true
                         },
+                        label = { Text(stringResource(R.string.edit_start), style = metaLabelStyle) },
+                        invalidText = invalidTimeText,
+                        keyboardType = KeyboardType.Ascii,
+                        textStyle = metaTextStyle,
+                        modifier = Modifier.width(100.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                     SmallToolbarChip("-50ms") { onNudgeStart(-50L) }
                     SmallToolbarChip("+50ms") { onNudgeStart(50L) }
 
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_end),
-                        value = endInput,
-                        width = 100.dp,
-                        mono = true,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = { raw ->
-                            endInput = raw
-                            if (TIME_INPUT.matches(raw.trim())) {
-                                runCatching { SubTime.parseAss(raw) }.onSuccess { e -> onTimesChange(event.start.millis, e.millis) }
-                            }
+                    CommitTextField(
+                        value = event.end.toAssString(false),
+                        onCommit = { raw ->
+                            val e = InputParse.timeMs(raw) ?: return@CommitTextField false
+                            endBeforeStart = e < event.start.millis
+                            onTimesChange(event.start.millis, e)
+                            true
                         },
+                        label = { Text(stringResource(R.string.edit_end), style = metaLabelStyle) },
+                        invalidText = invalidTimeText,
+                        errorText = if (endBeforeStart) endBeforeStartText else null,
+                        keyboardType = KeyboardType.Ascii,
+                        textStyle = metaTextStyle,
+                        modifier = Modifier.width(100.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                     SmallToolbarChip("-50ms") { onNudgeEnd(-50L) }
                     SmallToolbarChip("+50ms") { onNudgeEnd(50L) }
 
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_layer),
+                    // 层号：允许键入 "-" 与多位数，提交时才解析；负数报错（底层会钳制为 0，这里明确提示）
+                    CommitTextField(
                         value = event.layer.toString(),
-                        width = 56.dp,
-                        numberOnly = true,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = { it.toIntOrNull()?.let(onLayerChange) },
+                        onCommit = { raw ->
+                            val v = InputParse.int(raw) ?: return@CommitTextField false
+                            v >= 0 && run { onLayerChange(v); true }
+                        },
+                        label = { Text(stringResource(R.string.edit_layer), style = metaLabelStyle) },
+                        invalidText = layerNegativeText,
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done,
+                        textStyle = metaTextStyle,
+                        modifier = Modifier.width(56.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                     CompactMetaField(
                         label = stringResource(R.string.edit_actor),
@@ -497,29 +513,34 @@ fun AegisubSubsEditBox(
                         onFocusChanged = onInputFocusChanged,
                         onValueChange = onEffectChange,
                     )
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_margin_left),
+                    // 边距：ASS 允许负值，"-" 必须能在首次键入后保留；提交时才解析
+                    val invalidNumberText = stringResource(R.string.input_invalid_number)
+                    CommitTextField(
                         value = event.margins.left.toString(),
-                        width = 54.dp,
-                        numberOnly = true,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = { v -> v.toIntOrNull()?.let { onMarginsChange(event.margins.copy(left = it)) } },
+                        onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(left = it)); true } ?: false },
+                        label = { Text(stringResource(R.string.edit_margin_left), style = metaLabelStyle) },
+                        invalidText = invalidNumberText,
+                        keyboardType = KeyboardType.Decimal,
+                        textStyle = metaTextStyle,
+                        modifier = Modifier.width(54.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_margin_right),
+                    CommitTextField(
                         value = event.margins.right.toString(),
-                        width = 54.dp,
-                        numberOnly = true,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = { v -> v.toIntOrNull()?.let { onMarginsChange(event.margins.copy(right = it)) } },
+                        onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(right = it)); true } ?: false },
+                        label = { Text(stringResource(R.string.edit_margin_right), style = metaLabelStyle) },
+                        invalidText = invalidNumberText,
+                        keyboardType = KeyboardType.Decimal,
+                        textStyle = metaTextStyle,
+                        modifier = Modifier.width(54.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_margin_vertical),
+                    CommitTextField(
                         value = event.margins.vertical.toString(),
-                        width = 54.dp,
-                        numberOnly = true,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = { v -> v.toIntOrNull()?.let { onMarginsChange(event.margins.copy(vertical = it)) } },
+                        onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(vertical = it)); true } ?: false },
+                        label = { Text(stringResource(R.string.edit_margin_vertical), style = metaLabelStyle) },
+                        invalidText = invalidNumberText,
+                        keyboardType = KeyboardType.Decimal,
+                        textStyle = metaTextStyle,
+                        modifier = Modifier.width(54.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                 }
             }
@@ -702,8 +723,6 @@ private fun CompactMetaField(
     label: String,
     value: String,
     width: Dp,
-    mono: Boolean = false,
-    numberOnly: Boolean = false,
     onFocusChanged: (Boolean) -> Unit = {},
     onValueChange: (String) -> Unit,
 ) {
@@ -712,10 +731,7 @@ private fun CompactMetaField(
         onValueChange = onValueChange,
         label = { Text(label, style = MaterialTheme.typography.labelSmall) },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodySmall.let {
-            if (mono) it.copy(fontFamily = FontFamily.Monospace) else it
-        },
-        keyboardOptions = if (numberOnly) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         modifier = Modifier.width(width).onFocusChanged { onFocusChanged(it.isFocused) },
     )
 }
@@ -996,6 +1012,3 @@ private fun hsvToRgb(h: Float, s: Float, v: Float): Triple<Int, Int, Int> {
         ((b1 + m) * 255f).toInt().coerceIn(0, 255),
     )
 }
-
-/** 完整的时间戳输入（H:MM:SS.cc 或 .mmm），满足后才提交到脚本，避免每敲一个字符就被重新格式化。 */
-private val TIME_INPUT = Regex("""^\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}$""")

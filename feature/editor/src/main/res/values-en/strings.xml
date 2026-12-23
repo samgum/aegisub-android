@@ -155,4 +155,11 @@
     <string name="style_field_rotation">Rotation°</string>
     <string name="style_section_encoding">Encoding</string>
     <string name="style_field_encoding_hint">ASS &amp;HAABBGGRR or HTML #RRGGBB</string>
+    <string name="font_picker_title">Choose font</string>
+    <string name="font_picker_search">Search fonts</string>
+    <string name="font_picker_custom">Font name</string>
+    <string name="font_picker_custom_hint">Or type the ASS font name directly (e.g. Arial, Noto Sans CJK SC)</string>
+    <string name="font_picker_count">%1$d fonts available</string>
+    <string name="font_picker_sample">Subtitle preview ABC 123 日本語 한국어</string>
+    <string name="font_picker_embedded">embedded</string>
 </resources>

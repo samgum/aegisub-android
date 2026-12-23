@@ -422,5 +422,11 @@
     <string name="dlg_cjk_pairs_unclosed">"%2$s" at character %1$d is never closed</string>
     <string name="dlg_cjk_pairs_ascii_double">Unpaired ASCII double quote</string>
     <string name="dlg_cjk_pairs_ascii_single">Unpaired ASCII single quote</string>
+    <!-- Input validation (parsed on commit; invalid input is reported instead of silently falling back) -->
+    <string name="input_invalid_number">Enter a valid number</string>
+    <string name="input_invalid_time">Time format: H:MM:SS.cc, MM:SS.cc or seconds</string>
+    <string name="input_invalid_int_range">Enter an integer between %1$d and %2$d</string>
+    <string name="input_invalid_number_range">Enter a number between %1$s and %2$s</string>
+    <string name="input_invalid_fps">Enter a frame rate between 1 and 240</string>
+    <string name="input_invalid_regex">Invalid regular expression</string>
 </resources>
-

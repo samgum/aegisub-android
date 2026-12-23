@@ -120,4 +120,10 @@
     <string name="settings_hotkey_fix_common_errors">修复常见错误</string>
     <string name="settings_hotkey_lyric_scroll">滚动歌词生成器</string>
     <string name="settings_hotkey_cycle_tag_hiding">切换网格标签显示</string>
+    <!-- 编辑框 / 设置输入校验 -->
+    <string name="edit_end_before_start">结束时间早于开始时间</string>
+    <string name="edit_layer_negative">层号不能为负数</string>
+    <string name="edit_invalid_time">时间格式：H:MM:SS.cc、MM:SS.cc 或秒数</string>
+    <string name="settings_cps_range_error">请输入 10–60 之间的整数</string>
+    <string name="settings_lead_range_error">请输入 0–2000 之间的整数</string>
 </resources>

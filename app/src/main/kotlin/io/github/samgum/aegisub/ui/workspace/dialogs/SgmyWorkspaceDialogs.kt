@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.res.stringResource
@@ -67,6 +68,7 @@ import io.github.samgum.aegisub.domain.sgmy.StyleOverlapChecker
 import io.github.samgum.aegisub.domain.sgmy.SubtitleTextCleaner
 import io.github.samgum.aegisub.ui.workspace.WorkspaceViewModel
 import io.github.samgum.aegisub.ui.workspace.components.WorkspaceDialogType
+import io.github.samgum.aegisub.ui.input.InputParse
 import kotlinx.coroutines.launch
 
 /**
@@ -101,6 +103,13 @@ fun SgmyFixCommonErrorsDialog(
     var minDurText by remember { mutableStateOf("1000") }
     var maxDurText by remember { mutableStateOf("7000") }
     var lastResult by remember { mutableStateOf<FixCommonErrors.Result?>(null) }
+    // 原先非法输入悄悄回退到 100/1000/7000ms；现在标红并禁用应用（含“最短 > 最长”）
+    val minGapValid = (InputParse.long(minGapText) ?: -1L) >= 0L
+    val minDurValid = (InputParse.long(minDurText) ?: -1L) >= 100L
+    val maxDurValid = (InputParse.long(maxDurText) ?: -1L) >= 500L
+    val durOrderValid = (InputParse.long(minDurText) ?: 0L) <= (InputParse.long(maxDurText) ?: 0L)
+    val allValid = minGapValid && minDurValid && maxDurValid && durOrderValid
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -127,7 +136,9 @@ fun SgmyFixCommonErrorsDialog(
                         onValueChange = { minGapText = it },
                         label = { Text(stringResource(R.string.dlg_fix_errors_min_gap)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !minGapValid,
+                        supportingText = if (!minGapValid) ({ Text(invalidNumberText) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -135,7 +146,9 @@ fun SgmyFixCommonErrorsDialog(
                         onValueChange = { minDurText = it },
                         label = { Text(stringResource(R.string.dlg_fix_errors_min_dur)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !minDurValid || !durOrderValid,
+                        supportingText = if (!minDurValid) ({ Text(invalidNumberText) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -143,7 +156,9 @@ fun SgmyFixCommonErrorsDialog(
                         onValueChange = { maxDurText = it },
                         label = { Text(stringResource(R.string.dlg_fix_errors_max_dur)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !maxDurValid || !durOrderValid,
+                        supportingText = if (!maxDurValid) ({ Text(invalidNumberText) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -174,13 +189,14 @@ fun SgmyFixCommonErrorsDialog(
                         fixLongDurations = fixLongDur,
                         removeEmptyLines = removeEmpty,
                         stripTrailingWhitespace = stripTrailing,
-                        minGapMs = minGapText.toLongOrNull()?.coerceAtLeast(0L) ?: 100L,
-                        minDurationMs = minDurText.toLongOrNull()?.coerceAtLeast(100L) ?: 1_000L,
-                        maxDurationMs = maxDurText.toLongOrNull()?.coerceAtLeast(500L) ?: 7_000L,
+                        minGapMs = InputParse.long(minGapText) ?: 100L,
+                        minDurationMs = InputParse.long(minDurText) ?: 1_000L,
+                        maxDurationMs = InputParse.long(maxDurText) ?: 7_000L,
                         selectedIds = if (selectedOnly) selectedIds else emptySet(),
                     )
                     lastResult = onApply(cfg)
                 },
+                enabled = allValid,
             ) { Text(stringResource(R.string.dlg_fix_errors_apply)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
@@ -205,6 +221,14 @@ fun SgmyLyricScrollDialog(
     var transitionMsText by remember { mutableStateOf("550") }
     var customWText by remember { mutableStateOf("1920") }
     var customHText by remember { mutableStateOf("1080") }
+    // 自定义分辨率仅在 CUSTOM 预设下参与校验；非法值不再悄悄回退
+    val customWValid = (InputParse.int(customWText) ?: 0) >= 16
+    val customHValid = (InputParse.int(customHText) ?: 0) >= 16
+    val neighborsValid = (InputParse.int(neighborsText) ?: 0) in 1..6
+    val transitionValid = (InputParse.int(transitionMsText) ?: 0) in 100..2000
+    val allValid = (preset != LyricScrollGenerator.ResolutionPreset.CUSTOM || (customWValid && customHValid)) &&
+        neighborsValid && transitionValid
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -242,7 +266,9 @@ fun SgmyLyricScrollDialog(
                             onValueChange = { customWText = it },
                             label = { Text(stringResource(R.string.dlg_lyric_scroll_width_px)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !customWValid,
+                            supportingText = if (!customWValid) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedTextField(
@@ -250,7 +276,9 @@ fun SgmyLyricScrollDialog(
                             onValueChange = { customHText = it },
                             label = { Text(stringResource(R.string.dlg_lyric_scroll_height_px)) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = !customHValid,
+                            supportingText = if (!customHValid) ({ Text(invalidNumberText) }) else null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -306,7 +334,9 @@ fun SgmyLyricScrollDialog(
                         onValueChange = { neighborsText = it },
                         label = { Text(stringResource(R.string.dlg_lyric_scroll_neighbors)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !neighborsValid,
+                        supportingText = if (!neighborsValid) ({ Text(stringResource(R.string.input_invalid_int_range, 1, 6)) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -314,7 +344,9 @@ fun SgmyLyricScrollDialog(
                         onValueChange = { transitionMsText = it },
                         label = { Text(stringResource(R.string.dlg_lyric_scroll_transition)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !transitionValid,
+                        supportingText = if (!transitionValid) ({ Text(stringResource(R.string.input_invalid_int_range, 100, 2000)) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -336,15 +368,16 @@ fun SgmyLyricScrollDialog(
                         clearPrevious = clearPrev,
                         animate = animate,
                         resolutionPreset = preset,
-                        customWidth = customWText.toIntOrNull() ?: 1920,
-                        customHeight = customHText.toIntOrNull() ?: 1080,
+                        customWidth = InputParse.int(customWText) ?: 1920,
+                        customHeight = InputParse.int(customHText) ?: 1080,
                         horizontalAlign = align,
-                        visibleNeighborLines = (neighborsText.toIntOrNull() ?: 3).coerceIn(1, 6),
-                        transitionMs = (transitionMsText.toIntOrNull() ?: 550).coerceIn(100, 2000),
+                        visibleNeighborLines = InputParse.int(neighborsText) ?: 3,
+                        transitionMs = InputParse.int(transitionMsText) ?: 550,
                     )
                     onGenerate(settings)
                     onDismiss()
                 },
+                enabled = allValid,
             ) { Text(stringResource(R.string.dlg_lyric_scroll_generate)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
@@ -525,6 +558,7 @@ fun SgmyCjkToolsDialog(
                     var position by remember { mutableStateOf(FuriganaAnnotator.Position.ABOVE) }
                     var kanaMode by remember { mutableStateOf(FuriganaAnnotator.KanaMode.HIRAGANA) }
                     var sizePct by remember { mutableStateOf("55") }
+                    val sizeValid = (InputParse.int(sizePct) ?: 0) in 25..100
                     var readingsText by remember(script.events, styleFilter, selectedOnly, kanaMode) {
                         mutableStateOf(
                             FuriganaAnnotator.buildReadingTemplate(
@@ -568,7 +602,9 @@ fun SgmyCjkToolsDialog(
                                 onValueChange = { sizePct = it },
                                 label = { Text(stringResource(R.string.dlg_cjk_furigana_size)) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = !sizeValid,
+                                supportingText = if (!sizeValid) ({ Text(stringResource(R.string.input_invalid_int_range, 25, 100)) }) else null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                                 modifier = Modifier.width(120.dp),
                             )
                             Box(Modifier.weight(1f)) {
@@ -591,13 +627,14 @@ fun SgmyCjkToolsDialog(
                                     FuriganaAnnotator.Config(
                                         position = position,
                                         kanaMode = kanaMode,
-                                        sizePercent = (sizePct.toIntOrNull() ?: 55).coerceIn(25, 100),
+                                        sizePercent = InputParse.int(sizePct) ?: 55,
                                         selectedIds = if (selectedOnly) selectedIds else emptySet(),
                                         styleFilter = styleFilter.ifBlank { null },
                                     ),
                                 )
                                 onDismiss()
                             },
+                            enabled = sizeValid,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.dlg_cjk_furigana_apply)) }
                     }
@@ -645,6 +682,8 @@ fun SgmyTimingToolsDialog(
                 var unitMode by remember { mutableStateOf(StitchTimings.UnitMode.TIME_MS) }
                 var maxGapText by remember { mutableStateOf("250") }
                 var selectedOnly by remember { mutableStateOf(selectedIds.isNotEmpty()) }
+                val maxGapValid = (InputParse.long(maxGapText) ?: -1L) >= 0L
+                val invalidNumberText = stringResource(R.string.input_invalid_number)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.dlg_timing_stitch_desc), style = MaterialTheme.typography.bodySmall)
@@ -675,7 +714,9 @@ fun SgmyTimingToolsDialog(
                         onValueChange = { maxGapText = it },
                         label = { Text(stringResource(R.string.dlg_timing_max_gap)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !maxGapValid,
+                        supportingText = if (!maxGapValid) ({ Text(invalidNumberText) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (selectedIds.isNotEmpty()) {
@@ -687,12 +728,13 @@ fun SgmyTimingToolsDialog(
                                 StitchTimings.Config(
                                     anchor = anchor,
                                     unitMode = unitMode,
-                                    maxGapMs = maxGapText.toLongOrNull()?.coerceAtLeast(0L) ?: 250L,
+                                    maxGapMs = InputParse.long(maxGapText) ?: 250L,
                                     selectedIds = if (selectedOnly) selectedIds else emptySet(),
                                 ),
                             )
                             onDismiss()
                         },
+                        enabled = maxGapValid,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.dlg_timing_run)) }
                 }
@@ -822,10 +864,10 @@ fun SgmyAiAnalysisSheet(
                                 }
                             }
                         }
-                        OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text(stringResource(R.string.dlg_ai_base_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text(stringResource(R.string.dlg_ai_base_url)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text(stringResource(R.string.dlg_ai_model)) }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = targetLang, onValueChange = { targetLang = it }, label = { Text(stringResource(R.string.dlg_ai_target_lang)) }, singleLine = true, modifier = Modifier.width(120.dp))
+                            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text(stringResource(R.string.dlg_ai_model)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next), modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = targetLang, onValueChange = { targetLang = it }, label = { Text(stringResource(R.string.dlg_ai_target_lang)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next), modifier = Modifier.width(120.dp))
                         }
                         OutlinedTextField(
                             value = apiKey,
@@ -833,6 +875,7 @@ fun SgmyAiAnalysisSheet(
                             label = { Text(stringResource(R.string.dlg_ai_api_key)) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(

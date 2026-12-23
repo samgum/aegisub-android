@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.samgum.aegisub.R
@@ -56,6 +57,7 @@ import io.github.samgum.aegisub.domain.edit.ShiftTarget
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.time.SubTime
+import io.github.samgum.aegisub.ui.input.InputParse
 import io.github.samgum.aegisub.feature.editor.components.StylingAssistantSheet
 import io.github.samgum.aegisub.feature.editor.components.TranslationAssistantSheet
 import io.github.samgum.aegisub.feature.preview.PlaybackState
@@ -206,6 +208,13 @@ fun WorkspaceDialogHost(
             onImportTrack = viewModel::importMkvTrack,
             onImportAttachments = viewModel::importMkvAttachments,
             onDismiss = dismiss,
+        )
+
+        WorkspaceDialogType.FONT_PICKER -> io.github.samgum.aegisub.feature.editor.styles.FontPickerDialog(
+            current = "",
+            embeddedFonts = viewModel.embeddedFontsForPicker,
+            onCancel = dismiss,
+            onPick = { viewModel.setLineFont(it); dismiss() },
         )
 
         WorkspaceDialogType.LUA_AUTOMATION -> LuaAutomationDialog(
@@ -421,6 +430,11 @@ private fun ScriptPropertiesDialog(
     var ycbcr by remember { mutableStateOf(script.getScriptInfo("YCbCr Matrix") ?: "TV.709") }
     var author by remember { mutableStateOf(script.getScriptInfo("Original Script") ?: "") }
     var translator by remember { mutableStateOf(script.getScriptInfo("Original Translation") ?: "") }
+    // 非法的分辨率/换行样式不再悄悄回退到 1920×1080 / 0：标红并禁用保存
+    val resXValid = (InputParse.int(resX) ?: 0) >= 1
+    val resYValid = (InputParse.int(resY) ?: 0) >= 1
+    val wrapValid = (InputParse.int(wrapStyle) ?: -1) in 0..3
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -429,15 +443,15 @@ private fun ScriptPropertiesDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.dlg_properties_title_field)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = resX, onValueChange = { resX = it }, label = { Text(stringResource(R.string.dlg_properties_play_res_x)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = resY, onValueChange = { resY = it }, label = { Text(stringResource(R.string.dlg_properties_play_res_y)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = resX, onValueChange = { resX = it }, label = { Text(stringResource(R.string.dlg_properties_play_res_x)) }, singleLine = true, isError = !resXValid, supportingText = if (!resXValid) ({ Text(invalidNumberText) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = resY, onValueChange = { resY = it }, label = { Text(stringResource(R.string.dlg_properties_play_res_y)) }, singleLine = true, isError = !resYValid, supportingText = if (!resYValid) ({ Text(invalidNumberText) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     listOf("1920" to "1080", "3840" to "2160", "1280" to "720", "1080" to "1920").forEach { (w, h) ->
                         FilterChip(selected = resX == w && resY == h, onClick = { resX = w; resY = h }, label = { Text("${w}×$h") })
                     }
                 }
-                OutlinedTextField(value = wrapStyle, onValueChange = { wrapStyle = it }, label = { Text(stringResource(R.string.dlg_properties_wrap_style)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = wrapStyle, onValueChange = { wrapStyle = it }, label = { Text(stringResource(R.string.dlg_properties_wrap_style)) }, singleLine = true, isError = !wrapValid, supportingText = if (!wrapValid) ({ Text(stringResource(R.string.input_invalid_int_range, 0, 3)) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = ycbcr, onValueChange = { ycbcr = it }, label = { Text(stringResource(R.string.dlg_properties_ycbcr)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text(stringResource(R.string.dlg_properties_author)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = translator, onValueChange = { translator = it }, label = { Text(stringResource(R.string.dlg_properties_translator)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -450,8 +464,8 @@ private fun ScriptPropertiesDialog(
                 onApply(
                     mapOf(
                         "Title" to title,
-                        "PlayResX" to (resX.toIntOrNull()?.coerceAtLeast(1) ?: 1920).toString(),
-                        "PlayResY" to (resY.toIntOrNull()?.coerceAtLeast(1) ?: 1080).toString(),
+                        "PlayResX" to (InputParse.int(resX) ?: 1920).toString(),
+                        "PlayResY" to (InputParse.int(resY) ?: 1080).toString(),
                         "WrapStyle" to wrapStyle.trim().ifEmpty { "0" },
                         "ScaledBorderAndShadow" to if (scaledBorder) "yes" else "no",
                         "YCbCr Matrix" to ycbcr.trim().ifEmpty { "TV.709" },
@@ -459,7 +473,7 @@ private fun ScriptPropertiesDialog(
                         "Original Translation" to translator,
                     ),
                 )
-            }) { Text(stringResource(R.string.dlg_properties_save)) }
+            }, enabled = resXValid && resYValid && wrapValid) { Text(stringResource(R.string.dlg_properties_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
@@ -675,6 +689,9 @@ private fun ShiftTimesDialog(
     var target by remember { mutableStateOf(ShiftTarget.BOTH) }
     var afterActive by remember { mutableStateOf(false) }
     var selOnly by remember { mutableStateOf(hasSelection) }
+    // 非法偏移不再悄悄当作 0ms 应用
+    val msValid = (InputParse.long(msText) ?: -1L) >= 0L
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -686,7 +703,9 @@ private fun ShiftTimesDialog(
                     onValueChange = { msText = it },
                     label = { Text(stringResource(R.string.dlg_shift_times_offset)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = !msValid,
+                    supportingText = if (!msValid) ({ Text(invalidNumberText) }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -705,9 +724,9 @@ private fun ShiftTimesDialog(
         },
         confirmButton = {
             Button(onClick = {
-                val absMs = msText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                val absMs = InputParse.long(msText) ?: 0L
                 onApply(if (backward) -absMs else absMs, target, afterActive, selOnly)
-            }) { Text(stringResource(R.string.dlg_shift_times_apply)) }
+            }, enabled = msValid) { Text(stringResource(R.string.dlg_shift_times_apply)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
@@ -743,6 +762,10 @@ private fun FramerateConvertDialog(
 ) {
     var fromText by remember { mutableStateOf("23.976") }
     var toText by remember { mutableStateOf("25.0") }
+    // 原先非法输入时按钮可用但点击无任何反应；现在标红并禁用
+    val fromValid = InputParse.double(fromText)?.let { it > 0 } == true
+    val toValid = InputParse.double(toText)?.let { it > 0 } == true
+    val invalidNumberText = stringResource(R.string.input_invalid_number)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dlg_framerate_title)) },
@@ -752,8 +775,8 @@ private fun FramerateConvertDialog(
                     stringResource(R.string.dlg_framerate_desc),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedTextField(value = fromText, onValueChange = { fromText = it }, label = { Text(stringResource(R.string.dlg_framerate_from)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = toText, onValueChange = { toText = it }, label = { Text(stringResource(R.string.dlg_framerate_to)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = fromText, onValueChange = { fromText = it }, label = { Text(stringResource(R.string.dlg_framerate_from)) }, singleLine = true, isError = !fromValid, supportingText = if (!fromValid) ({ Text(invalidNumberText) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = toText, onValueChange = { toText = it }, label = { Text(stringResource(R.string.dlg_framerate_to)) }, singleLine = true, isError = !toValid, supportingText = if (!toValid) ({ Text(invalidNumberText) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     FramerateConverter.PRESETS.forEach { (lbl, v) ->
                         FilterChip(selected = toText == lbl, onClick = { toText = v.toString() }, label = { Text(lbl) })
@@ -763,10 +786,10 @@ private fun FramerateConvertDialog(
         },
         confirmButton = {
             Button(onClick = {
-                val f = fromText.trim().toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
-                val t = toText.trim().toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
+                val f = InputParse.double(fromText)?.takeIf { it > 0 }
+                val t = InputParse.double(toText)?.takeIf { it > 0 }
                 if (f != null && t != null) onApply(f, t)
-            }) { Text(stringResource(R.string.dlg_framerate_apply)) }
+            }, enabled = fromValid && toValid) { Text(stringResource(R.string.dlg_framerate_apply)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
@@ -783,14 +806,18 @@ private fun ResampleResolutionDialog(
     var toH by remember { mutableStateOf("1080") }
     var scalePos by remember { mutableStateOf(true) }
     var scaleBord by remember { mutableStateOf(true) }
+    // 非法尺寸不再悄悄回退到 1920×1080：标红并禁用应用
+    val wValid = (InputParse.int(toW) ?: 0) >= 16
+    val hValid = (InputParse.int(toH) ?: 0) >= 16
+    val sizeErr = stringResource(R.string.input_invalid_int_range, 16, 7680)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dlg_resample_title, currentW, currentH)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = toW, onValueChange = { toW = it }, label = { Text(stringResource(R.string.dlg_resample_width)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = toH, onValueChange = { toH = it }, label = { Text(stringResource(R.string.dlg_resample_height)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = toW, onValueChange = { toW = it }, label = { Text(stringResource(R.string.dlg_resample_width)) }, singleLine = true, isError = !wValid, supportingText = if (!wValid) ({ Text(sizeErr) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = toH, onValueChange = { toH = it }, label = { Text(stringResource(R.string.dlg_resample_height)) }, singleLine = true, isError = !hValid, supportingText = if (!hValid) ({ Text(sizeErr) }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     listOf("1920" to "1080", "3840" to "2160", "1280" to "720", "1080" to "1920").forEach { (w, h) ->
@@ -803,8 +830,8 @@ private fun ResampleResolutionDialog(
         },
         confirmButton = {
             Button(onClick = {
-                onApply((toW.toIntOrNull() ?: 1920).coerceAtLeast(16), (toH.toIntOrNull() ?: 1080).coerceAtLeast(16), scalePos, scaleBord)
-            }) { Text(stringResource(R.string.dlg_resample_apply)) }
+                onApply(InputParse.int(toW) ?: 1920, InputParse.int(toH) ?: 1080, scalePos, scaleBord)
+            }, enabled = wValid && hValid) { Text(stringResource(R.string.dlg_resample_apply)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
@@ -833,5 +860,3 @@ private fun KaraokeGeneratorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
-
-

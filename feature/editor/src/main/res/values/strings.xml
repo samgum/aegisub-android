@@ -155,4 +155,11 @@
     <string name="style_field_rotation">旋转°</string>
     <string name="style_section_encoding">编码</string>
     <string name="style_field_encoding_hint">ASS &amp;HAABBGGRR 或 HTML #RRGGBB</string>
+    <string name="font_picker_title">选择字体</string>
+    <string name="font_picker_search">搜索字体</string>
+    <string name="font_picker_custom">字体名</string>
+    <string name="font_picker_custom_hint">也可直接输入 ASS 字体名（如 Arial、Noto Sans CJK SC）</string>
+    <string name="font_picker_count">%1$d 个可用字体</string>
+    <string name="font_picker_sample">字幕预览 ABC 123 日本語 한국어</string>
+    <string name="font_picker_embedded">内嵌</string>
 </resources>

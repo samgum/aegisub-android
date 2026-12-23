@@ -1582,6 +1582,34 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     fun clearLuaDialogRequest() { _luaDialogRequest.value?.respond(null); _luaDialogRequest.value = null }
+
+    /** 字体选择对话框可列出的脚本内嵌字体（带解包后的文件，可按字体预览）。 */
+    val embeddedFontsForPicker: List<io.github.samgum.aegisub.feature.editor.styles.PickerFont>
+        get() = embeddedFontFiles.map { (name, file) -> io.github.samgum.aegisub.feature.editor.styles.PickerFont(name, file, embedded = true) }
+
+    private val fnTag = Regex("""\{\\fn[^}]*\}""")
+
+    /**
+     * 为选中的行（无多选时为当前行）加上 `{\fn字体}`；[font] 为空时移除行内已有的 `\fn`。
+ * 作为一步撤销写回。
+     */
+    fun setLineFont(font: String?) {
+        val sel = _selectedIds.value.ifEmpty { setOfNotNull(_activeEventId.value) }
+        if (sel.isEmpty()) return
+        val name = font?.trim().orEmpty()
+        var count = 0
+        session.editEvents { events ->
+            events.map { e ->
+                if (e.id !in sel) e else {
+                    val cleaned = e.text.replace(fnTag, "")
+                    count++
+                    if (name.isEmpty()) e.copy(text = cleaned)
+                    else e.copy(text = if (cleaned.startsWith("{")) "{\\fn$name}$cleaned" else "{\\fn$name}$cleaned")
+                }
+            }
+        }
+        postBanner(if (name.isEmpty()) R.string.vm_set_font_cleared else R.string.vm_set_font_done, count, name)
+    }
     fun redo() = session.redo()
 
     override fun onCleared() {
@@ -1600,3 +1628,4 @@ class WorkspaceViewModel @Inject constructor(
         const val LUA_DIALOG_TIMEOUT_MS = 15 * 60 * 1000L
     }
 }
+

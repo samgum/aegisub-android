@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Upload
@@ -92,6 +93,7 @@ fun StyleEditorScreen(
     viewModel: StyleEditorViewModel = hiltViewModel(),
 ) {
     val styles by viewModel.styles.collectAsStateWithLifecycle()
+    val embeddedFonts by viewModel.embeddedFontNames.collectAsStateWithLifecycle()
     val storageStyles by viewModel.storageStyles.collectAsStateWithLifecycle()
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
@@ -154,6 +156,7 @@ fun StyleEditorScreen(
                 )
                 VerticalDivider()
                 ScriptStylesPane(
+                    embeddedFonts = embeddedFonts,
                     styles = styles,
                     onUpdate = viewModel::updateStyle,
                     onDuplicate = viewModel::duplicateStyle,
@@ -194,6 +197,7 @@ fun StyleEditorScreen(
                     )
                 } else {
                     ScriptStylesPane(
+                        embeddedFonts = embeddedFonts,
                         styles = styles,
                         onUpdate = viewModel::updateStyle,
                         onDuplicate = viewModel::duplicateStyle,
@@ -266,6 +270,7 @@ private fun StoragePane(
 @Composable
 private fun ScriptStylesPane(
     styles: List<AssStyle>,
+    embeddedFonts: List<String>,
     onUpdate: (Int, (AssStyle) -> AssStyle) -> Unit,
     onDuplicate: (Int) -> Unit,
     onSaveToStorage: (AssStyle) -> Unit,
@@ -285,6 +290,7 @@ private fun ScriptStylesPane(
             itemsIndexed(styles, key = { i, s -> s.name + "#" + i }) { index, style ->
                 StyleCard(
                     style = style,
+                    embeddedFonts = embeddedFonts,
                     onUpdate = { transform -> onUpdate(index, transform) },
                     onDuplicate = { onDuplicate(index) },
                     onSaveToStorage = { onSaveToStorage(style) },
@@ -298,6 +304,7 @@ private fun ScriptStylesPane(
 @Composable
 private fun StyleCard(
     style: AssStyle,
+    embeddedFonts: List<String>,
     onUpdate: (transform: (AssStyle) -> AssStyle) -> Unit,
     onDuplicate: () -> Unit,
     onSaveToStorage: () -> Unit,
@@ -339,7 +346,7 @@ private fun StyleCard(
             // 仿桌面 Aegisub 棋盘格实时样式渲染预览框
             StyleLivePreviewBanner(style)
             AnimatedVisibility(visible = expanded) {
-                StyleFields(style, onUpdate)
+                StyleFields(style, embeddedFonts, onUpdate)
             }
         }
     }
@@ -403,23 +410,28 @@ private fun StyleLivePreviewBanner(style: AssStyle) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StyleFields(style: AssStyle, onUpdate: (transform: (AssStyle) -> AssStyle) -> Unit) {
+private fun StyleFields(style: AssStyle, embeddedFonts: List<String>, onUpdate: (transform: (AssStyle) -> AssStyle) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel(stringResource(R.string.style_section_name_font))
-        OutlinedTextField(
-            value = style.name,
-            onValueChange = { v -> onUpdate { it.copy(name = v) } },
-            label = { Text(stringResource(R.string.style_field_name)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        var showFontPicker by remember { mutableStateOf(false) }
+        if (showFontPicker) {
+            FontPickerDialog(
+                current = style.font,
+                embeddedFonts = embeddedFonts.map { PickerFont(it, null, embedded = true) },
+                onCancel = { showFontPicker = false },
+                onPick = { name -> onUpdate { it.copy(font = name) }; showFontPicker = false },
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             OutlinedTextField(
                 value = style.font,
                 onValueChange = { v -> onUpdate { it.copy(font = v) } },
                 label = { Text(stringResource(R.string.style_field_font)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
+                trailingIcon = {
+                    IconButton(onClick = { showFontPicker = true }) { Icon(Icons.Default.FontDownload, contentDescription = stringResource(R.string.font_picker_title)) }
+                },
             )
             NumberField(stringResource(R.string.style_field_font_size), style.fontSize) { v -> onUpdate { it.copy(fontSize = v) } }
         }

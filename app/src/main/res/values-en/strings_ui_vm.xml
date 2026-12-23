@@ -77,4 +77,6 @@
     <string name="vm_lua_macro_done">Lua macro finished: %1$s</string>
     <string name="vm_lua_macro_cancelled">Lua macro cancelled</string>
     <string name="vm_lua_error">Lua script error: %1$s</string>
+    <string name="vm_set_font_done">Font %2$s applied to %1$d lines</string>
+    <string name="vm_set_font_cleared">Font tag removed from %1$d lines</string>
 </resources>
