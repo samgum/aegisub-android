@@ -251,6 +251,12 @@ class LuaAutomationTest {
             "assert(os.execute == nil and os.remove == nil and os.rename == nil and os.exit == nil and os.getenv == nil)",
             "assert(loadfile == nil and dofile == nil and type(loadstring) == 'function')",
             "assert(pcall(function() return luajava.bindClass('java.lang.System') end) == false)",
+            // LuaJ 的搜索器能从磁盘读文件 / 通过 Class.forName 重新装载 LuajavaLib：必须全部不可达
+            "assert(package.searchers == nil and package.loadlib == nil and package.path == '' and package.cpath == '')",
+            "assert(pcall(require, 'org.luaj.vm2.lib.jse.LuajavaLib') == false)",
+            "assert(pcall(require, '/etc/passwd') == false and pcall(require, 'C:/Windows/win.ini') == false)",
+            "assert(package.loaded.io == nil and package.loaded.luajava == nil and debug == nil)",
+            "assert(script_name == 'macro' and script_description == '')",
             "assert(unpack or table.unpack)",
         ).joinToString("\n")
         val loaded = LuaAutomation.load(probe)
@@ -259,6 +265,60 @@ class LuaAutomationTest {
             override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
         })
         assertTrue(r.error == null || r.error.contains("no macro"), r.error)
+    }
+
+    @Test fun retime_and_relayer_act_on_selected_lines() {
+        val loaded = LuaAutomation.load("""
+            aegisub.register_macro('T', '', function(subs, sel, active)
+              assert(#sel >= 1, 'no selection passed')
+              aegisub.relayer(7)
+              aegisub.retime('s2s', 500)
+              aegisub.retime('e2e', 0, -250)
+              for i = 1, #sel do local l = subs[sel[i]]; assert(l.layer == 7 and l.duration == l.end_time - l.start_time) end
+            end)
+        """.trimIndent())
+        val script = sampleScript()
+        val ids = script.events.take(1).map { it.id }.toSet()
+        val r = loaded.run(0, script, ids, null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            override fun fps(): Double = 25.0
+        })
+        assertNull(r.error) { r.error }
+        val first = r.script.events.first()
+        assertEquals(7, first.layer)
+        assertEquals(500L, first.start.millis - script.events.first().start.millis)
+        assertEquals(-250L, first.end.millis - script.events.first().end.millis)
+        assertEquals(0, r.script.events[1].layer)
+    }
+
+    @Test fun frame_conversions_use_the_host_fps() {
+        val loaded = LuaAutomation.load("aegisub.register_macro('F','',function() assert(aegisub.frame_from_ms(4000) == 100); assert(aegisub.ms_from_frame(75) == 3000) end)")
+        val r = loaded.run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            override fun fps(): Double = 25.0
+        })
+        assertNull(r.error) { r.error }
+    }
+
+    @Test fun require_reports_loops_and_nil_modules_like_lua() {
+        val r = runLua("""
+            aegisub.register_macro('R','',function()
+              package.preload['selfmod'] = function() require('selfmod'); return 1 end
+              local ok, err = pcall(require, 'selfmod')
+              assert(not ok and tostring(err):find('loop or previous error'), tostring(err))
+              package.preload['nilmod'] = function() return nil end
+              assert(require('nilmod') == true)
+              assert(package.loaded['nilmod'] == true)
+            end)
+        """.trimIndent())
+        assertNull(r.error) { r.error }
+    }
+
+    @Test fun top_level_infinite_loop_is_stopped_by_the_load_watchdog() {
+        val started = System.currentTimeMillis()
+        val r = LuaAutomation.load("while true do end")
+        assertNotNull(r.error)
+        assertTrue(System.currentTimeMillis() - started < 60_000, "load watchdog took too long")
     }
 
     @Test fun lua_patterns_with_unescaped_brace_in_character_class_work() {
@@ -373,3 +433,5 @@ class LuaAutomationTest {
         assertTrue(r.log.isNotEmpty(), r.log.joinToString())
     }
 }
+
+

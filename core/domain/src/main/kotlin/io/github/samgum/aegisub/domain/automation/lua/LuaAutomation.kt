@@ -33,9 +33,9 @@ import org.luaj.vm2.lib.ZeroArgFunction
  * `subs[i]` 返回一个普通的 Lua 表（字段与 Auto4 相同）；脚本结束后按表里的值重建脚本，
  * 因此脚本必须把修改后的表写回 `subs[i] = line`（与桌面一致）。`subs.insert / delete / deleterange` 直接操作该表。
  *
- * 沙箱：不装载 IoLib / LuajavaLib，`io`、`luajava`、`os` 的文件与进程函数、`dofile`、`loadfile`、`debug` 均不可用，
- * `require` 只能取到已注册的模块。不支持：`aegisub.ffi`、`re`（需要 lpeg）、MoonScript。
- * 宏在 [Result.cancel] 后会在 progress / debug / text_extents / dialog 等回调处中断；纯计算死循环无法被打断。
+ * 沙箱：`io`、`luajava`、`debug`、`os` 的文件与进程函数、`dofile`、`loadfile`、`package.searchers/loadlib/path` 均不可用，
+ * `require` 只能取到随包的模块（aegisub.util / lpeg / re / moonscript.*）。不支持 `aegisub.ffi`。
+ * 宏在 [Result.cancel] 或超时后被强制停止（协作式中断 + Thread.stop），死循环不会卡住应用。
  *
  * @author 伤感咩吖
  */
@@ -75,6 +75,12 @@ class LuaAutomation private constructor(
      */
     fun measureText(font: String, fontSize: Double, bold: Boolean, italic: Boolean, spacing: Double, text: String): DoubleArray? = null
 
+    /** 视频帧率；用于 `frame_from_ms` / `ms_from_frame`，默认 23.976。 */
+    fun fps(): Double = 23.976
+
+    /** 当前视频帧的时间（毫秒），供 `aegisub.retime` 使用；没有视频时返回 null。 */
+    fun currentVideoMs(): Long? = null
+
         /** 写入剪贴板。 */
         fun setClipboard(text: String) {}
     }
@@ -103,6 +109,8 @@ class LuaAutomation private constructor(
     companion object {
         /** 单个宏的最长运行时间；超过后强制停止脚本线程。 */
         const val MACRO_TIMEOUT_MS = 5 * 60 * 1000L
+        /** 脚本顶层代码（注册宏）的最长执行时间。 */
+        const val LOAD_TIMEOUT_MS = 15 * 1000L
 
     /** 把 Lua 模式中字符类 `[...]` 之外、未被 `%` 转义的 `}` 改写为单元素字符类 `[}]`（`%bxy` 的两个字符原样保留）。 */
     internal fun escapeStrayClosingBraces(pattern: String): String {
@@ -115,7 +123,8 @@ class LuaAutomation private constructor(
                 // %bxy 平衡匹配的两个字符必须原样保留
                 c == '%' && i + 3 < pattern.length && pattern[i + 1] == 'b' -> { sb.append(pattern, i, i + 4); i += 4; continue }
                 c == '%' && i + 1 < pattern.length -> { sb.append(c).append(pattern[i + 1]); i += 2; continue }
-                c == '[' && !inClass -> { inClass = true; sb.append(c) }
+                // `[]...]` / `[^]...]`：紧跟在 `[`（或 `[^`）之后的 `]` 是普通字符，不结束字符类
+                c == '[' && !inClass -> { inClass = true; sb.append(c); if (i + 1 < pattern.length && pattern[i + 1] == '^') { sb.append('^'); i++ }; if (i + 1 < pattern.length && pattern[i + 1] == ']') { sb.append(']'); i++ } }
                 c == ']' && inClass -> { inClass = false; sb.append(c) }
                 // 用单元素字符类 [}] 代替裸 }：LuaJ 把 %} 还原成裸 }，只有放进字符类才是合法的 Java/ICU 正则
                 c == '}' && !inClass -> sb.append("[}]")
@@ -321,9 +330,13 @@ class LuaAutomation private constructor(
     /** 用随包的 MoonScript 编译器把 `.moon` 源码翻译成 Lua；返回 (代码, 块名)。 */
     private fun compileMoon(g: Globals, source: String, scriptName: String): Pair<String, String> {
         val moon = g.load("local ok, ms = pcall(require, 'moonscript'); if not ok then error(ms) end return ms", "=moonscript-loader").call()
+        // moonscript.base 的 insert_loader 会往 package 搜索器列表里塞一个读文件的加载器：编译完立刻移除，并再次清空搜索器
+        runCatching { moon.get("remove_loader").call() }
+        g.get("package").let { pkg -> if (pkg.istable()) for (k in listOf("searchers")) pkg.set(k, LuaValue.NIL)
+        g.get("package").let { pkg -> if (pkg.istable()) pkg.set("loaders", LuaTable()) } }
         val result = moon.get("to_lua").invoke(LuaValue.varargsOf(arrayOf(LuaValue.valueOf(source))))
         val code = result.arg(1)
-        if (!code.isstring()) throw LuaError("moonscript: " + result.arg(2).luaErrorText())
+        if (!code.isstring()) throw LuaError("moonscript: $scriptName: " + result.arg(2).luaErrorText())
         return code.checkjstring() to "@${scriptName.removeSuffix(".moon")}.lua"
     }
 
@@ -339,8 +352,13 @@ class LuaAutomation private constructor(
                 engine.usePureStringPatterns()
                 // 顶层代码就会调用 aegisub.register_macro / include，所以 API 必须在加载前可用
                 engine.installAegisubApi(AssScript.default(), LuaTable())
+                // 与桌面 Auto4 相同的全局：script_name / script_description（karaskel 等库用它们命名注册的宏）
+                val stem = scriptName.substringAfterLast('/').substringBeforeLast('.')
+                engine.globals.set("script_name", stem)
+                engine.globals.set("script_description", "")
                 val (code, chunkName) = if (scriptName.endsWith(".moon", true)) compileMoon(engine.globals, source, scriptName) else source to scriptName
-                engine.globals.load(code, chunkName).call()
+                val finished = engine.runWithWatchdog(LOAD_TIMEOUT_MS) { engine.globals.load(code, chunkName).call() }
+                if (engine.cancelled) throw LuaError(if (finished) "script did not finish loading within ${LOAD_TIMEOUT_MS / 1000} s (infinite loop at top level?)" else "cancelled: the script thread could not be stopped")
                 Result(engine.macros.map { it.first }, null, engine, engine.log.toList())
             } catch (e: Throwable) {
                 // 死循环递归会抛 StackOverflowError、超大字符串会 OOM：都要变成错误信息而不是让应用崩溃
@@ -364,13 +382,17 @@ class LuaAutomation private constructor(
                 override fun call(chunk: LuaValue, name: LuaValue): LuaValue = g.load(chunk.checkjstring(), name.optjstring("=(loadstring)"))
             })
             g.get("os").let { os -> if (os.istable()) {
-                for (k in listOf("execute", "remove", "rename", "exit", "getenv", "tmpname", "clock")) os.set(k, LuaValue.NIL)
+                for (k in listOf("execute", "remove", "rename", "exit", "getenv", "tmpname")) os.set(k, LuaValue.NIL)
             } }
             g.get("package").let { pkg -> if (pkg.istable()) {
                 pkg.get("loaded").let { loaded -> if (loaded.istable()) { loaded.set("io", LuaValue.NIL); loaded.set("luajava", LuaValue.NIL) } }
-                // 只保留 preload 与"随包资源"搜索器：require 只能取到已注册模块与 automation/ 目录下的模块
-                // （aegisub.util / aegisub.unicode / lpeg / re / moonscript.*），不访问文件系统
-                pkg.set("searchpath", LuaValue.NIL)
+                // LuaJ 的 package.searchers[2] 会从磁盘读取任意文件，[3] 是 java_searcher（Class.forName + newInstance，
+                // 可重新装载 LuajavaLib / JseIoLib）——全部置空；require 由下面的 Kotlin 实现提供，只查随包资源。
+                // loaders 留一张空表：MoonScript 的 insert_loader 会往里插入并需要 #loaders；LuaJ 自己只用 searchers
+                pkg.set("loaders", LuaTable())
+                for (k in listOf("searchers", "loadlib", "searchpath")) pkg.set(k, LuaValue.NIL)
+                // path/cpath 置为空串而不是 nil：MoonScript 的 create_moonpath 会拼接 package.path
+                pkg.set("path", ""); pkg.set("cpath", "")
             } }
             g.set("luajava", LuaValue.NIL)
             installResourceLoader(g)
@@ -386,7 +408,9 @@ class LuaAutomation private constructor(
                 override fun call(arg: LuaValue): LuaValue {
                     val name = arg.checkjstring()
                     val loaded = g.get("package").get("loaded")
-                    loaded.get(name).takeIf { !it.isnil() }?.let { return it }
+                    val cached = loaded.get(name)
+                    if (cached.isboolean() && !cached.toboolean()) throw LuaError("loop or previous error loading module '$name'")
+                    cached.takeIf { !it.isnil() }?.let { return it }
                     if (name == "lpeg" || name == "re") {
                         var lib = loaded.get("lpeg")
                         if (!lib.istable()) {
@@ -398,7 +422,11 @@ class LuaAutomation private constructor(
                         return if (name == "re") lib.get("re") else lib
                     }
                     if (name == "io" || name == "luajava" || name == "ffi" || name == "lfs" || name == "debug") throw LuaError("module '$name' is not available in the sandbox")
-                    preload.get(name).takeIf { it.isfunction() }?.let { return it.call(name) }
+                    val sentinel = loaded.get(name)
+                    if (sentinel.isboolean() && !sentinel.toboolean()) throw LuaError("loop or previous error loading module '$name'")
+                    // 与 Lua 语义一致：加载前置 false 哨兵（自引用模块报错而不是无限递归），返回 nil 时存 true
+                    loaded.set(name, LuaValue.FALSE)
+                    preload.get(name).takeIf { it.isfunction() }?.let { return finishModule(loaded, name, it.call(name)) }
                     // 搜索顺序：automation/、automation/moonscript/（moonscript 与 moon 标准库）、automation/include/
                     val path = name.replace('.', '/') + ".lua"
                     var found: Pair<String, String>? = null
@@ -408,11 +436,17 @@ class LuaAutomation private constructor(
                         if (found != null) break
                     }
                     val (src, loadedName) = found ?: throw LuaError("module '$name' is not available in the sandbox")
-                    val value = g.load(src, "@$loadedName").call()
-                    loaded.set(name, value)
-                    return value
+                    val value = runCatching { g.load(src, "@$loadedName").call() }
+                        .getOrElse { loaded.set(name, LuaValue.NIL); throw LuaError("${it.luaMessage()}") }
+                    return finishModule(loaded, name, value)
                 }
             })
+        }
+
+        private fun finishModule(loaded: LuaValue, name: String, value: LuaValue): LuaValue {
+            val stored = if (value.isnil()) LuaValue.TRUE else value
+            loaded.set(name, stored)
+            return stored
         }
 
         private fun Throwable.luaMessage(): String = when (this) {
@@ -430,6 +464,7 @@ class LuaAutomation private constructor(
 
         fun run(macroIndex: Int, script: AssScript, selectedIds: Set<Long>, activeId: Long?, host: Host): RunResult {
             val e = engine ?: return RunResult(script, log, error ?: "script not loaded", false)
+            if (e.poisoned) return RunResult(script, log, "cancelled: the previous run could not be stopped; reload the script", true)
             return e.runMacro(macroIndex, script, selectedIds, activeId, host)
         }
 
@@ -443,6 +478,9 @@ class LuaAutomation private constructor(
     private var cancelled = false
     private var currentScript: AssScript = AssScript.default()
 
+    private var currentSubs: LuaTable = LuaTable()
+    private var currentSelected: LuaTable = LuaTable()
+    private var currentActive: LuaValue = LuaValue.NIL
     private fun logSnapshot(): List<String> = synchronized(log) { log.toList() }
 
     private fun checkCancelled() {
@@ -457,21 +495,24 @@ class LuaAutomation private constructor(
             ?: return RunResult(script, log.toList(), "no macro #${macroIndex + 1} registered", false)
         log.clear()
         val subs = toSubs(script)
+        // subs 的前几项是 [Script Info] 与样式：对话行从 1 + info.size + styles.size 开始
+        val dialogueOffset = script.info.size + script.styles.size
+        fun subsIndexOf(id: Long): Int? = script.events.indexOfFirst { e -> e.id == id }.takeIf { it >= 0 }?.let { it + dialogueOffset + 1 }
         val selected = LuaTable().also { t ->
             var n = 0
-            for (id in selectedIds) {
-                val idx = script.events.indexOfFirst { e -> e.id == id }
-                if (idx >= 0) t.set(++n, LuaValue.valueOf(idx + 1))
-            }
+            for (id in selectedIds) subsIndexOf(id)?.let { idx -> t.set(++n, LuaValue.valueOf(idx)) }
         }
-        val activeIndex = activeId?.let { id -> script.events.indexOfFirst { e -> e.id == id } }?.takeIf { it >= 0 }?.plus(1)
+        val activeIndex = activeId?.let { subsIndexOf(it) }
         val activeLine = activeIndex?.let { subs.get(it) } ?: LuaValue.NIL
 
         // 宏在独立线程里执行：纯计算死循环无法用协作式中断，只能靠 [Result.cancel] / 超时后强制停止该线程
         val outcome = arrayOfNulls<RunResult>(1)
-        val worker = Thread({
+        val stopped = runWithWatchdog(MACRO_TIMEOUT_MS) {
             try {
                 installAegisubApi(script, subs)
+                currentSubs = subs
+                currentSelected = selected
+                currentActive = activeLine
                 entry.second.call(subs, selected, activeLine)
                 outcome[0] = RunResult(fromSubs(subs, script), logSnapshot(), null, false)
             } catch (e: Throwable) {
@@ -479,20 +520,41 @@ class LuaAutomation private constructor(
                 val reason = if (cancelled || host.isCancelled()) "cancelled" else e.luaMessage()
                 outcome[0] = RunResult(script, logSnapshot(), reason, reason == "cancelled")
             }
-        }, "aegisub-lua")
+        }
+        return outcome[0] ?: RunResult(
+            script, logSnapshot(),
+            if (stopped) "script did not stop within ${MACRO_TIMEOUT_MS / 1000} s and could not be interrupted" else "cancelled: the script thread could not be stopped; the engine was discarded",
+            cancelled,
+        )
+    }
+
+    /** 强制停止失败过一次的引擎不再复用（线程可能仍在它的 Globals 上运行）。 */
+    @Volatile private var poisoned = false
+
+    /**
+     * 在独立线程里执行 [body]，等待至多 [timeoutMs]；取消或超时后尝试 Thread.stop()。
+     * 返回 true 表示线程确实结束了。停止失败时把引擎标记为 [poisoned]，后续 run() 直接报错而不是再开一个线程。
+     */
+    private fun runWithWatchdog(timeoutMs: Long, body: () -> Unit): Boolean {
+        if (poisoned) { body(); return true }
+        val failure = arrayOfNulls<Throwable>(1)
+        val worker = Thread({ try { body() } catch (t: Throwable) { failure[0] = t } }, "aegisub-lua")
         worker.isDaemon = true
         worker.start()
-        val deadline = System.currentTimeMillis() + MACRO_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + timeoutMs
         while (worker.isAlive) {
-            worker.join(100)
+            worker.join(50)
             if (worker.isAlive && (cancelled || host.isCancelled() || System.currentTimeMillis() > deadline)) {
                 cancelled = true
-                runCatching { worker.stop() }
+                val stopSupported = runCatching { worker.stop(); true }.getOrDefault(false)
                 worker.join(3_000)
-                break
+                if (worker.isAlive) poisoned = true
+                return !worker.isAlive
             }
         }
-        return outcome[0] ?: RunResult(script, logSnapshot(), "script did not stop within ${MACRO_TIMEOUT_MS / 1000} s and could not be interrupted", cancelled)
+        // 线程正常结束：把异常交还给调用方（被 Thread.stop 杀掉时的 ThreadDeath 不属于此类）
+        failure[0]?.takeUnless { it is ThreadDeath }?.let { throw it }
+        return true
     }
 
     /**
@@ -618,10 +680,53 @@ class LuaAutomation private constructor(
             }
         })
         ag.set("frame_from_ms", object : OneArgFunction() {
-            override fun call(arg: LuaValue): LuaValue = LuaValue.valueOf((arg.todouble() * 23.976 / 1000.0).toInt())
+            override fun call(arg: LuaValue): LuaValue = LuaValue.valueOf((arg.todouble() * host.fps() / 1000.0).toInt())
         })
         ag.set("ms_from_frame", object : OneArgFunction() {
-            override fun call(arg: LuaValue): LuaValue = LuaValue.valueOf((arg.todouble() * 1000.0 / 23.976).toInt())
+            override fun call(arg: LuaValue): LuaValue = LuaValue.valueOf((arg.todouble() * 1000.0 / host.fps()).toInt())
+        })
+        // 与桌面 Auto4 相同的行级辅助：作用于当前选中的行（无多选时为活动行）
+        val eachSelected = { action: (LuaTable) -> Unit ->
+            val indices = currentSelected
+            if (indices.length() == 0) currentActive?.takeIf { it.istable() }?.let { action(it as LuaTable) }
+            else for (i in 1..indices.length()) currentSubs.get(indices.get(i).toint()).takeIf { it.istable() }?.let { action(it as LuaTable) }
+        }
+        ag.set("relayer", object : OneArgFunction() {
+            override fun call(arg: LuaValue): LuaValue {
+                val layer = arg.toint()
+                eachSelected { it.set("layer", layer) }
+                return LuaValue.NIL
+            }
+        })
+        ag.set("retime", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val mode = args.checkjstring(1)
+                val adjustStart = args.arg(2).optint(0)
+                val adjustEnd = args.arg(3).optint(0)
+                val current = host.currentVideoMs()
+                eachSelected { l ->
+                    val start = l.get("start_time").tolong()
+                    val end = l.get("end_time").tolong()
+                    // s2c / c2e：以当前视频帧为起点 / 终点；s / e（或 s2s / e2e）：分别平移起点 / 终点；shift：整体平移
+                    val ns: Long = when (mode) {
+                        "s2c" -> current ?: throw LuaError("retime: no video position available")
+                        "s", "s2s", "shift" -> start + adjustStart
+                        else -> start
+                    }
+                    val ne: Long = when (mode) {
+                        "c2e" -> current ?: throw LuaError("retime: no video position available")
+                        "e", "e2e", "shift" -> end + (if (args.narg() >= 3) adjustEnd else adjustStart)
+                        else -> end
+                    }
+                    if (mode !in setOf("s2c", "c2e", "s", "e", "s2s", "e2e", "shift")) throw LuaError("retime: unknown mode '$mode'")
+                    val newStartMs: Long = ns.coerceAtLeast(0L)
+                    val newEndMs: Long = ne.coerceAtLeast(newStartMs)
+                    l.setv("start_time", newStartMs)
+                    l.setv("end_time", newEndMs)
+                    l.setv("duration", newEndMs - newStartMs)
+                }
+                return LuaValue.NIL
+            }
         })
         ag.set("clipboard", LuaTable().also { t ->
             t.set("get", object : ZeroArgFunction() {
@@ -858,7 +963,7 @@ class LuaAutomation private constructor(
         for (e in script.events) {
             val l = LuaTable()
             l.setv("class", "dialogue"); l.setv("text", e.text); l.setv("comment", e.comment)
-            l.setv("layer", e.layer); l.setv("start_time", e.start.millis); l.setv("end_time", e.end.millis)
+            l.setv("layer", e.layer); l.setv("start_time", e.start.millis); l.setv("end_time", e.end.millis); l.setv("duration", e.end.millis - e.start.millis)
             l.setv("style", e.style); l.setv("actor", e.actor)
             l.setv("margin_l", e.margins.left); l.setv("margin_r", e.margins.right); l.setv("margin_v", e.margins.vertical)
             l.setv("margin_t", e.margins.vertical); l.setv("margin_b", e.margins.vertical)
@@ -1027,5 +1132,6 @@ class LuaAutomation private constructor(
     private fun parseStyleColor(v: LuaValue, fallback: io.github.samgum.aegisub.domain.model.AssColor) =
         if (v.isstring()) io.github.samgum.aegisub.domain.model.AssColor.parseAssOrNull(v.tojstring()) ?: fallback else fallback
 }
+
 
 
