@@ -34,13 +34,13 @@
     <!-- About -->
     <string name="about_title">About</string>
     <string name="about_app_name">Aegisub SGMY Android</string>
-    <string name="about_tagline">Complete Android studio replica of samgum/Aegisub (SGMY), engineered for phones, tablets, and foldable postures.</string>
+    <string name="about_tagline">An Android subtitle editor following the desktop Aegisub workflow with the samgum/Aegisub (SGMY) tools, for phones, tablets and foldables. Preview is an approximation; no libass or Lua.</string>
     <string name="about_author_label">Author / Maintainer</string>
     <string name="about_author_value">伤感咩吖</string>
     <string name="about_license_label">License</string>
     <string name="about_license_value">BSD 3-Clause (Aegisub Compatible)</string>
     <string name="about_version_label">Version</string>
-    <string name="about_based_on">Faithfully ported from samgum/Aegisub (Aegisub SGMY) and upstream Aegisub (BSD License).</string>
+    <string name="about_based_on">Independently implemented, ported and adapted from samgum/Aegisub (Aegisub SGMY) and upstream Aegisub (BSD License).</string>
     <string name="about_github">Android Repository</string>
     <string name="about_github_url">https://github.com/samgum/aegisub-android</string>
     <string name="about_open_browser">Open</string>

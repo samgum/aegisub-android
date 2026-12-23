@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -563,13 +564,14 @@ fun AegisubSubsEditBox(
             }
 
             // 台词输入框：支持键盘 Enter 提交下一句、Shift+Enter 插入 \N、Ctrl+B/I/U 快捷加粗斜体
+            val darkTheme = isSystemInDarkTheme()
             OutlinedTextField(
                 value = event.text,
                 onValueChange = { raw ->
                     // 软键盘的回车会插入真实换行；ASS 正文必须是单行，转换为 \N（与桌面 Shift+Enter 一致）
                     onTextChange(AssEvent.serializeText(raw))
                 },
-                visualTransformation = remember { AssSyntaxVisualTransformation() },
+                visualTransformation = remember(darkTheme) { AssSyntaxVisualTransformation(darkTheme) },
                 textStyle = MaterialTheme.typography.bodyMedium,
                 minLines = if (compactMode) 1 else 2,
                 maxLines = if (compactMode) 3 else 4,
@@ -698,11 +700,18 @@ private fun CompactMetaField(
 /**
  * 零偏移 ASS 标签语法高亮器（保持 1:1 字符索引映射，光标零漂移）。
  */
-private class AssSyntaxVisualTransformation : VisualTransformation {
-    private val braceStyle = SpanStyle(color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
-    private val tagCmdStyle = SpanStyle(color = Color(0xFF38BDF8), fontWeight = FontWeight.SemiBold)
-    private val tagArgStyle = SpanStyle(color = Color(0xFFA7F3D0))
-    private val escapeStyle = SpanStyle(color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+private class AssSyntaxVisualTransformation(darkTheme: Boolean) : VisualTransformation {
+    // 浅色主题下沿用桌面 Aegisub 编辑框的配色（深蓝/蓝/洋红/紫），深色主题使用高亮配色
+    private val braceStyle = SpanStyle(
+        color = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF64748B), fontWeight = FontWeight.Bold,
+    )
+    private val tagCmdStyle = SpanStyle(
+        color = if (darkTheme) Color(0xFF38BDF8) else Color(0xFF1D4ED8), fontWeight = FontWeight.SemiBold,
+    )
+    private val tagArgStyle = SpanStyle(color = if (darkTheme) Color(0xFFA7F3D0) else Color(0xFF047857))
+    private val escapeStyle = SpanStyle(
+        color = if (darkTheme) Color(0xFFFBBF24) else Color(0xFFB45309), fontWeight = FontWeight.Bold,
+    )
 
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
@@ -967,3 +976,5 @@ private fun hsvToRgb(h: Float, s: Float, v: Float): Triple<Int, Int, Int> {
 
 /** 完整的时间戳输入（H:MM:SS.cc 或 .mmm），满足后才提交到脚本，避免每敲一个字符就被重新格式化。 */
 private val TIME_INPUT = Regex("""^\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}$""")
+
+

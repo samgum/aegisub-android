@@ -2,39 +2,35 @@
 
 > Author / Maintainer: 伤感咩吖 (`samgum`)
 
-## Current Status: ✅ v1.0.0 Full Desktop Aegisub + SGMY Parity
+## Current status
 
-`aegisub-android` replicates **both the complete upstream desktop Aegisub feature set and all custom features of [samgum/Aegisub (Aegisub SGMY)](https://github.com/samgum/Aegisub)**, paired with native adaptive layouts for **Phones, Tablets / DeX, Foldables (Tabletop & Book)**, and full **Keyboard + Mouse/Trackpad** support.
+`aegisub-android` is an independent Kotlin re-implementation of the desktop Aegisub workflow plus the SGMY tools. It is **not** a complete replica: the preview renderer approximates libass, there is no Lua interpreter and no Avisynth/VapourSynth. See [docs/COMPARISON.md](docs/COMPARISON.md) for the per-feature status.
 
----
+What is in place and tested (domain layer, ~390 unit tests):
 
-## Completed Milestones
+- ASS / SSA / SRT / WebVTT / TTML / LRC / TTXT / MicroDVD / TranStation / Encore / TXT reading and writing, attachments (UUEncode), charset detection on import.
+- Line operations, timing post-processor, paste-over, find/replace, sort, resampler, framerate transform, karaoke tools.
+- Karaoke Templater subset and the six other bundled Automation macros.
+- SGMY tools.
 
-### Milestone 1 · Core Domain, 11 Formats, Attachments & SGMY Suite (`:core:domain`) ✅
-- [x] Microsecond-precision `SubTime` + immutable `AssScript / AssEvent / AssStyle / AssInfo / AssColor / AssAttachment`
-- [x] Byte-accurate `[Fonts]` & `[Graphics]` UUEncode codec (`AssUuCodec`, ported from `libaegisub/ass/uuencode.cpp`)
-- [x] Bidirectional **11-format engine**: ASS, SSA, SRT, WebVTT, TTML/DFXP, Enhanced LRC, MPEG-4 TTXT (`.ttxt`), MicroDVD (`.sub`), TranStation, Adobe Encore, and Plain Text (with 17 ported upstream `lyric_readers.cpp` edge-case tests)
-- [x] **Automation 4 & Karaoke Templater**: `AutomationEngine` porting `kara-templater`, `cleantags`, `strip-tags`, `macro-1-edgeblur`, `macro-2-mkfullwitdh`, `karaoke-auto-leadin`, and `select-overlaps`
-- [x] **Full Desktop Batch Engines**: 11-field `PasteOverFields`, 4-in-1 `FullTimingProcessor`, `SortSelectedLines`, `TextImportProcessor`, `TimecodesIo` (`v1/v2`), `FindReplaceStepper`, and multi-charset `ExportPipeline`
-- [x] **SGMY Exclusive Domain Suite**: `FixCommonErrors`, `LyricScrollGenerator`, `ChineseConverter`, `SubtitleTextCleaner`, `PairedPunctuationChecker`, `FuriganaAnnotator`, `StitchTimings`, `StyleOverlapChecker`, and `SubtitleOverflowDetector`
+In the app:
 
-### Milestone 2 · Data, HDR Media, Playable Dummy Video & Zoomable Audio (`:core:data`, `:feature:*`) ✅
-- [x] Room persistence (projects, snapshots, bookmarks) + DataStore preferences & customizable hotkeys
-- [x] `AiAnalysisService` (DeepSeek, OpenRouter, Gemini, DashScope, Custom OpenAI-compatible presets; volatile in-memory API key)
-- [x] Media3 `VideoPlayer` with `0.25×–4.0×` pitch-preserving speed, `playRange`, HDR10/HLG/Dolby Vision/BT.2020 detection, **plus playable monotonic Dummy Video clock**
-- [x] Streaming OOM-safe `WaveformExtractor` + STFT spectrogram + keyframe scanner
-- [x] Aspect-locked `SubtitleOverlay` & 8-mode `VisualTypesettingOverlay` + zoomable `AegisubAudioBox`
-- [x] Dual-pane Global Style Storage + Script Styles Manager
+- Adaptive workspace for phones, tablets/DeX and foldables; keyboard + mouse support; visual typesetting tools; waveform/spectrogram timing deck; dummy video.
+- Compose-based preview renderer with embedded-font support, `\p` drawings, glyph-width `\kf` sweep and collision avoidance (approximate).
 
-### Milestone 3 · Clean Adaptive Studio UI & Full Keyboard/Mouse Support (`:app`) ✅
-- [x] Clean, intuitive Material 3 Studio UI across 5 hardware postures (`DESKTOP_THREE_ZONE`, `BOOK_DUAL_PANE`, `TABLETOP`, `LANDSCAPE_SPLIT`, `PHONE_COMPACT`)
-- [x] Complete physical keyboard & mouse/trackpad support (focus-isolated hotkeys, right-click menus across grid/projects/video/audio, `Ctrl+Click` / `Shift+Click`, wheel pan & zoom, hover cursors)
-- [x] All 34 Desktop Aegisub & SGMY engineering dialogs wired end-to-end
-- [x] Bilingual documentation ([README.md](README.md) ↔ [README_CN.md](README_CN.md)) + GitHub Actions CI
+## Known gaps (in priority order)
 
----
+1. **libass JNI backend** — optional pixel-exact rendering next to the Compose renderer (NDK build of libass + FreeType/HarfBuzz/FriBidi, font provider for embedded fonts, blend onto the video surface).
+2. **Lua / Automation 4 scripting** — an embedded Lua interpreter with the `aegisub.*` API so user scripts and `code line/syl/once`, `retime`, `relayer` work.
+3. **MKV support** — subtitle-track and font-attachment extraction.
+4. **Renderer polish** — `\blur/\be`, `\q0/\q3`, real B-splines, font-config style matching.
+5. **Localization** — move the remaining hardcoded Chinese UI strings into resources.
+6. **Full-resolution spectrum cache** and scroll-synced waveform like desktop Aegisub.
 
-## Future Horizons
-- [ ] Optional native `libass` JNI pixel-exact renderer backend alongside the Compose real-time vector overlay
-- [ ] Embedded Matroska (`.mkv`) subtitle track demuxing & font attachment extraction
-- [ ] User-supplied external `.lua` / `.moon` script interpreter sandbox
+## Done
+
+- Milestone 1 — Core domain: formats, attachments, edit ops, automation subset, SGMY suite.
+- Milestone 2 — Data, HDR-aware Media3 player, dummy video, waveform/spectrogram extraction.
+- Milestone 3 — Adaptive workspace UI, keyboard/mouse, dialogs, bilingual README.
+- v1.0.0 release build configuration and CI.
+- Upstream-parity pass: ASS/SSA/SRT/VTT parsing fixes, Karaoke Templater semantics (`keeptags`, `char`, `fx`), framerate/resampler semantics, Recombine Lines, renderer fidelity (`\p`, `\kf`, per-span tags, embedded fonts, letterbox-aware mapping), input and data-safety fixes.

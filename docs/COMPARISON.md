@@ -1,53 +1,78 @@
-# Upstream Desktop Aegisub & `samgum/Aegisub` (SGMY) ↔ `aegisub-android` Feature Parity Matrix
+# Feature comparison: desktop Aegisub / SGMY ↔ Aegisub Android
 
-> Updated for **v1.0.0** · Author / Maintainer: 伤感咩吖 (`samgum`)
+Status legend:
 
-This matrix documents parity between **upstream desktop Aegisub**, **[samgum/Aegisub (Aegisub SGMY)](https://github.com/samgum/Aegisub)**, and **Aegisub Android**.
+- ✅ **Ported** — behaviour follows the upstream source and is covered by unit tests where it is pure logic.
+- 🟡 **Approximate** — exists, but the implementation differs from upstream in documented ways.
+- ❌ **Missing** — not available on Android in this project.
 
----
+"Upstream" refers to [TypesettingTools/Aegisub](https://github.com/TypesettingTools/Aegisub) `master`; "SGMY" to [samgum/Aegisub](https://github.com/samgum/Aegisub).
 
-## 1. Upstream Desktop Aegisub Core Features
+## 1. File formats
 
-| Category | Desktop Aegisub Feature | Android v2.0 | Implementation Details |
-|---|---|---|---|
-| **Formats (11)** | ASS, SSA, SRT, WebVTT, TTML/DFXP, LRC, MicroDVD, MPEG-4 TTXT, TranStation, Adobe Encore, Plain Text | ✅ | Lossless microsecond `SubTime`, auto-detection, SAF import/export, `ACTION_VIEW` file open |
-| **ASS Attachments** | `[Fonts]` & `[Graphics]` UUEncoded embedded files (`AssAttachment` / `uuencode.cpp`) | ✅ | Byte-accurate 6-bit `+33` 80-char codec (`AssUuCodec`), attach font/graphic, extract to file, lossless round-trip |
-| **Automation 4** | `Karaoke Templater`, `Clean Tags`, `Strip Tags`, `Add Edge Blur`, `Make Fullwidth`, `Karaoke Auto-LeadIn`, `Select Overlaps` | ✅ | Dedicated `Automation` menu + `AutomationEngine` supporting `template line/pre-line/syl/char`, `$vars`, `!expr!`, `repeat N` |
-| **Export Pipeline** | Export Filters (`Karaoke Templater`, `Clean Tags`, `Transform Framerate`, `Strip Tags`) + Charset encoding | ✅ | `ExportPipeline` outputting exact bytes in `UTF-8`, `UTF-8 BOM`, `UTF-16LE`, `GB18030`, `Big5`, `Shift_JIS` |
-| **Video & Dummy Video** | Hardware Video + Playable Dummy Video + Jump To Frame/Time (`Ctrl+G`) + Video Details + `video_context` menu | ✅ | Monotonic virtual playback clock (`startDummyClock`), checkerboard/solid color, CFR & VFR `# timecode format v1/v2` I/O |
-| **Visual Typesetting** | Crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry+\org`, `\fscx/\fscy`, Rect `\clip/\iclip`, Vector `\clip/\iclip` | ✅ | Aspect-locked overlay, mouse live `(x, y)` HUD, pinch & `Ctrl+Wheel` zoom (`50%–300%`), safe-area guides |
-| **Audio Timing Box** | Waveform + STFT Spectrogram + Keyframe lines & snap + Karaoke syllable drag + Segment auditions | ✅ | `2s–60s` zoomable viewport, left-click Start / right-click End, wheel pan, `Ctrl/Shift+Wheel` zoom, `# keyframe format v1` I/O |
-| **Edit Box & Color** | Full event fields, `B/I/U/S`, `1c..4c` + `1a..4a`, zero-drift ASS syntax highlighting, HSV/RGB/Hex/ASS Color Picker | ✅ | Focus-guarded hotkeys, `Enter` commit & advance, `Shift+Enter` `\N`, full HSV + RGB + Alpha + `#RRGGBB` / `&HBBGGRR&` picker |
-| **Paste Over** | 11-field `DialogPasteOver` (`Comment`, `Layer`, `Start`, `End`, `Style`, `Actor`, `MarginL/R/V`, `Effect`, `Text`) | ✅ | Supports both plain text lines and full copied ASS `Dialogue:` lines with quick field presets |
-| **Timing Processor** | 4-in-1 `DialogTimingProcessor` (Style filter, safe Lead-In/Out, Make Adjacent + Bias, 4-threshold Keyframe Snap) | ✅ | Collision-safe `safe_time` lead-in/out + bias slider (`0..1`) + independent before/after keyframe snap distances |
-| **Search, Sort & Check** | Find Next / Replace Next / Field selector, Sort All or Selected Only in-place, Text Actor Separator, Spell Checker | ✅ | `FindReplaceStepper` (incl. `STRIPPED_TEXT`), `SortSelectedLines`, `TextImportProcessor`, `SpellCheckerDialog` |
-| **Styles & Assistants** | Dual-pane Style Manager (`Storage` ↔ `Script`), Styling Assistant, Translation Assistant, Kanji Timer, Fonts Collector, Resample Resolution | ✅ | Live checkerboard style preview, 9-grid `\an` selector, missing style extractor, full undo integration |
-
----
-
-## 2. `samgum/Aegisub` (SGMY) Exclusive Features
-
-| SGMY Desktop Feature | Android v2.0 | Implementation Details |
+| Feature | Status | Notes |
 |---|---|---|
-| **Fix Common Errors** (`dialog_timing_tools.cpp`) | ✅ | Overlaps, short gaps, short/long durations, trailing `U+3000` whitespace, ASS whitespace-only empty lines (preserving `template*` & `\p1`), staged undo commits |
-| **Music Lyrics Scroll Generator** (`apply_lyric_scroll`) | ✅ | Single & Bilingual auto-pairing, 7 resolution presets (incl. vertical `1080×1920`), `ScrollCurrent`/`ScrollDim` styles, cubic ease-out `\move` + `\t` animation |
-| **Chinese Simplified ↔ Traditional (ICU)** | ✅ | Android ICU `Transliterator` + phrase dictionary fallback, skips `{...}` tags, style & selection filters |
-| **Subtitle Text Cleanup** | ✅ | Full-width commas, Chinese period smart spacing/removal, smart quotes, double-space collapsing |
-| **Paired Punctuation Checker** | ✅ | Stack-based CJK & Western bracket/quote pairing diagnostics with 1-tap row jump |
-| **Japanese Furigana Annotator** | ✅ | Kanji extraction, `@row#occ:term=reading` & global mapping, Hiragana/Katakana, above/below ruby, idempotent `{*sgmy-furigana}` update |
-| **Stitch Timings & Style Overlap Checker** | ✅ | `Previous End` / `Next Start` anchors (ms or frame boundary) + per-style overlap audit |
-| **Enhanced LRC & TTML Lyrics** (`lyric_readers.cpp` verified) | ✅ | `[offset:]`, `<mm:ss.xx>` word karaoke → `{\kf}`, Apple Music trailing end markers, TTML `<span>` karaoke & `ttm:role="x-bg"` harmony splitting (17 upstream C++ parity tests ported) |
-| **Subtitle Overflow Highlighting** (`subtitle_overflow.cpp`) | ✅ | PlayRes width estimation + CPS warning badge in grid and edit box |
-| **HDR / Dolby Vision / BT.2020 & 0.25×–4.0× Speed** | ✅ | Media3 HDR10/HLG/Dolby Vision metadata detection + 1080p HDR preview downscale toggle + pitch-preserving speed |
-| **AI Subtitle Analysis** (`dialog_ai_analysis.cpp`) | ✅ | DeepSeek, OpenRouter, Gemini, DashScope & Custom OpenAI-compatible presets; session-only API key |
+| ASS read/write | ✅ | `[Script Info]` comments kept verbatim, dialogue whitespace preserved, unknown keys kept, attachments round-trip |
+| `[Fonts]` / `[Graphics]` UUEncode | ✅ | Port of `libaegisub/ass/uuencode.cpp` (80-column lines, `+33` alphabet) |
+| SSA v4 read/write | ✅ | 18-field styles, decimal BGR colours, SSA alignment numbers ⇄ `\an` |
+| SRT / WebVTT | ✅ | HTML markup ⇄ ASS tags, cue splitting on every timing line, anchored timestamp parsing |
+| TTML / DFXP, Enhanced LRC, TTXT, MicroDVD, TranStation, Encore, TXT | 🟡 | Readers/writers exist and are tested on sample files; uncommon edge cases of each dialect are not exhaustively covered. MicroDVD `{y:i}` style codes are kept as text. |
+| Export charsets | ✅ | UTF-8, UTF-8 BOM, UTF-16LE, GB18030, Big5, Shift_JIS |
+| Import charset detection | ✅ | BOM → strict UTF-8 → GB18030 → Big5 → Shift_JIS |
 
----
+## 2. Editing and timing
 
-## 3. Multi-Device & Input Adaptation
-
-| Capability | Android v2.0 | Details |
+| Feature | Status | Notes |
 |---|---|---|
-| **Phone Portrait & Landscape** | ✅ | Clean clutter-free layout, collapsible media bar when no video is attached, 2-column categorized toolbox sheet |
-| **Tablet & Samsung DeX** | ✅ | Full desktop 8-menu bar (`File`, `Edit`, `Subtitle`, `Timing`, `Video/Audio`, `Automation`, `Tools`, `View`) + draggable 3-zone splitters |
-| **Foldables (Book & Tabletop)** | ✅ | Jetpack `WindowInfoTracker` + `FoldingFeature` hinge-aware dual-page and laptop-style postures |
-| **Keyboard & Mouse / Trackpad** | ✅ | Input-focus hotkey guard, right-click menus, `Ctrl+Click` / `Shift+Click`, wheel pan & `Ctrl/Shift+Wheel` zoom, hover cursors |
+| Grid, edit box, undo/redo | ✅ | Snapshot undo with structural sharing; no-op edits do not create undo points |
+| Line ops (join ×3, split, recombine, duplicate, swap, delete) | ✅ | `Recombine Lines` follows the text-based upstream algorithm |
+| Timing post-processor, paste-over, shift times, make continuous, sort | ✅ | |
+| Find / replace (field selector, skip tags) | ✅ | |
+| Karaoke mode (split/join syllables, drag boundaries) | ✅ | |
+| Audio waveform + spectrogram + keyframes | 🟡 | Decoded with MediaCodec; spectrogram is a coarse overview (fixed sample budget), not Aegisub's full-resolution cache |
+| Resolution resampler | ✅ | Scales `\pos \move \org \clip \fs \fscx/y \fsp \bord \shad` and styles |
+| Transform framerate | ✅ | Keeps frame numbers like the upstream export filter; converts `\fad \fade \move \t \k` |
+
+## 3. Rendering (preview)
+
+| Feature | Status | Notes |
+|---|---|---|
+| `\an1..9`, margins, `\pos`, `\move`, `\fad`, `\fade` | ✅ | Mapped onto the displayed video rectangle (letterbox-aware) |
+| `\t(...)` animation, `\frz` + `\org`, `\fscx/\fscy` | ✅ | |
+| Per-span `\fs \fsp \bord \shad` and colours/alpha | ✅ | |
+| `\clip` / `\iclip` (rectangle and polygon) | ✅ | Bezier/spline control points are treated as vertices |
+| `\k` / `\ko` / `\kf` | ✅ | `\kf` sweeps by glyph width |
+| `\p` drawings | 🟡 | `m l b c n` and quadratic approximation for `s`/`p` |
+| Line collision avoidance | 🟡 | Simple per-band pushing; disabled for `\pos`/`\move`/`\org`/`\t` lines |
+| `\blur` / `\be` | ❌ | Parsed but not rendered |
+| `\frx` / `\fry` | 🟡 | Approximated with `cos` compression |
+| `\q0` / `\q3` wrapping styles | 🟡 | Treated like `\q1` (word wrap); `\q2` disables wrapping |
+| Embedded fonts | 🟡 | `[Fonts]` are unpacked and used; system fonts are matched by family name only |
+| Pixel-identical libass output | ❌ | Requires a libass JNI backend (see ROADMAP) |
+
+## 4. Visual typesetting tools
+
+Crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry` + `\org`, scale, rectangle clip, vector clip: ✅ all eight modes are available with mouse and touch.
+
+## 5. Automation
+
+| Script | Status | Notes |
+|---|---|---|
+| Karaoke Templater | 🟡 | `line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!math!` are reimplemented. `code line/syl/once`, `retime`, `relayer`, `maxloop`, `fxgroup` UI and arbitrary Lua are **not** supported; unsupported expressions are left verbatim. |
+| Clean Tags, Strip Tags, Edge Blur, Make Fullwidth, Karaoke Auto Lead-In, Select Overlaps | ✅ | |
+| User `.lua` / `.moon` scripts | ❌ | No interpreter |
+
+## 6. SGMY tools
+
+Fix Common Errors, Lyric Scroll Generator, Simplified↔Traditional conversion (ICU), text cleanup, paired punctuation check, furigana annotator, stitch timings, style overlap check, LRC/TTML lyric import, overflow / high-CPS highlighting, `0.25×–4×` speed, HDR detection, AI assistant: ✅ ported. OpenCC phrase coverage is smaller than the desktop fork's dictionary; ambiguous one-to-many characters may be mistranslated in the fallback table (🟡).
+
+## 7. Platform
+
+| Capability | Status |
+|---|---|
+| Phone portrait / landscape, tablet, DeX, foldable postures | ✅ |
+| Hardware keyboard hotkeys (customisable), mouse right-click menus, wheel zoom | ✅ |
+| Media decoding (Media3) | ✅ hardware decoding; HDR10/HLG flagged, Dolby Vision profile 5 not tone-mapped |
+| Avisynth / VapourSynth, DirectShow | ❌ |
+| MKV subtitle-track and attachment extraction | ❌ |
+| Localization | 🟡 UI strings are mostly Simplified Chinese; an English string file exists but covers only a few screens |

@@ -34,13 +34,13 @@
     <!-- 关于 -->
     <string name="about_title">关于</string>
     <string name="about_app_name">Aegisub SGMY Android</string>
-    <string name="about_tagline">完整复刻桌面 samgum/Aegisub (SGMY)，专为手机、平板与折叠屏打造的自适应专业字幕工作站</string>
+    <string name="about_tagline">沿用桌面 Aegisub 工作流并移植 samgum/Aegisub (SGMY) 工具的 Android 字幕编辑器，适配手机、平板与折叠屏。预览为近似渲染，不含 libass 与 Lua。</string>
     <string name="about_author_label">作者 / 维护</string>
     <string name="about_author_value">伤感咩吖</string>
     <string name="about_license_label">许可证</string>
     <string name="about_license_value">BSD 3-Clause (Aegisub Compatible)</string>
     <string name="about_version_label">版本</string>
-    <string name="about_based_on">1:1 复刻并移植自 samgum/Aegisub (Aegisub SGMY) 与上游 Aegisub 高级字幕编辑器（BSD 许可）</string>
+    <string name="about_based_on">独立实现，移植并改编自 samgum/Aegisub (Aegisub SGMY) 与上游 Aegisub 高级字幕编辑器（BSD 许可）</string>
     <string name="about_github">Android 仓库</string>
     <string name="about_github_url">https://github.com/samgum/aegisub-android</string>
     <string name="about_open_browser">打开</string>
