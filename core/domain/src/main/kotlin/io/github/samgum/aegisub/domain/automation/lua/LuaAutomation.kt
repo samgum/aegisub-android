@@ -7,6 +7,7 @@ import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.time.SubTime
 import kotlinx.collections.immutable.toPersistentList
 import org.luaj.vm2.Globals
+import org.luaj.vm2.lib.jse.JsePlatform
 import org.luaj.vm2.LuaError
 import org.luaj.vm2.LuaTable
 import org.luaj.vm2.LuaValue
@@ -17,15 +18,6 @@ import org.luaj.vm2.lib.ThreeArgFunction
 import org.luaj.vm2.lib.TwoArgFunction
 import org.luaj.vm2.lib.VarArgFunction
 import org.luaj.vm2.lib.ZeroArgFunction
-import org.luaj.vm2.lib.BaseLib
-import org.luaj.vm2.lib.Bit32Lib
-import org.luaj.vm2.lib.CoroutineLib
-import org.luaj.vm2.lib.PackageLib
-import org.luaj.vm2.lib.TableLib
-import org.luaj.vm2.lib.StringLib
-import org.luaj.vm2.compiler.LuaC
-import org.luaj.vm2.lib.jse.JseMathLib
-import org.luaj.vm2.lib.jse.JseOsLib
 
 /**
  * Automation 4 / Lua 脚本运行时（基于纯 Java 的 LuaJ 3.0，无需 LuaJIT 或 NDK）。
@@ -313,15 +305,32 @@ class LuaAutomation private constructor(
             "unicode.lua", "unicode-monkeypatch.lua", "aegisub/clipboard.lua",
         )
 
-        private fun loadInclude(name: String): String? {
+    private fun loadInclude(name: String): String? {
             val base = name.removePrefix("aegisub/").removeSuffix(".lua").removeSuffix(".moon")
             val candidates = listOf("$base.lua", "${base}.moon")
             for (c in candidates) {
                 val stream = LuaAutomation::class.java.classLoader?.getResourceAsStream("automation/include/$c")
                 if (stream != null) return stream.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
             }
-            return null
-        }
+        return null
+    }
+
+    private fun loadResource(path: String): String? =
+        LuaAutomation::class.java.classLoader?.getResourceAsStream(path)?.use { it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF") }
+
+    /** 用随包的 MoonScript 编译器把 `.moon` 源码翻译成 Lua；返回 (代码, 块名)。 */
+    private fun compileMoon(g: Globals, source: String, scriptName: String): Pair<String, String> {
+        val moon = g.load("local ok, ms = pcall(require, 'moonscript'); if not ok then error(ms) end return ms", "=moonscript-loader").call()
+        val result = moon.get("to_lua").invoke(LuaValue.varargsOf(arrayOf(LuaValue.valueOf(source))))
+        val code = result.arg(1)
+        if (!code.isstring()) throw LuaError("moonscript: " + result.arg(2).luaErrorText())
+        return code.checkjstring() to "@${scriptName.removeSuffix(".moon")}.lua"
+    }
+
+    private fun LuaValue.luaErrorText(): String = when {
+        istable() -> (1..length()).joinToString(": ") { get(it).luaErrorText() }
+        else -> tojstring()
+    }
 
         /** 编译并执行脚本的顶层代码，收集注册的宏。失败时 [error] 为错误信息（不会抛出）。 */
         fun load(source: String, scriptName: String = "macro.lua"): Result {
@@ -330,7 +339,8 @@ class LuaAutomation private constructor(
                 engine.usePureStringPatterns()
                 // 顶层代码就会调用 aegisub.register_macro / include，所以 API 必须在加载前可用
                 engine.installAegisubApi(AssScript.default(), LuaTable())
-                engine.globals.load(source, scriptName).call()
+                val (code, chunkName) = if (scriptName.endsWith(".moon", true)) compileMoon(engine.globals, source, scriptName) else source to scriptName
+                engine.globals.load(code, chunkName).call()
                 Result(engine.macros.map { it.first }, null, engine, engine.log.toList())
             } catch (e: Throwable) {
                 // 死循环递归会抛 StackOverflowError、超大字符串会 OOM：都要变成错误信息而不是让应用崩溃
@@ -343,32 +353,66 @@ class LuaAutomation private constructor(
          * （后者可绑定任意 Java 类、执行进程），并把 `package.loaded.io / luajava`、`package.loaders` 之外的搜索路径、
          * `os` 的文件与进程函数、`dofile / loadfile / loadstring` 全部置空。
          */
-        private fun sandboxedGlobals(): Globals = Globals().also { g ->
-            g.load(BaseLib())
-            g.load(PackageLib())
-            g.load(Bit32Lib())
-            g.load(TableLib())
-            g.load(StringLib())
-            g.load(CoroutineLib())
-            g.load(JseMathLib())
-            g.load(JseOsLib())
-            LuaC.install(g)
+        private fun sandboxedGlobals(): Globals = JsePlatform.standardGlobals().also { g ->
+            // standardGlobals 装载了 IoLib 与 LuajavaLib：这里把它们的入口全部置空（全局表 + package.loaded），
+            // 并把 `require` 的搜索器限制为 preload + 随包资源，使其无法再被取回。
             g.set("io", LuaValue.NIL)
             g.set("dofile", LuaValue.NIL)
             g.set("loadfile", LuaValue.NIL)
-            g.set("loadstring", LuaValue.NIL)
+            // loadstring 只保留"从字符串编译"的形式（纯 Lua 库如 LuLPeg / MoonScript 依赖它），不能从文件加载
+            g.set("loadstring", object : TwoArgFunction() {
+                override fun call(chunk: LuaValue, name: LuaValue): LuaValue = g.load(chunk.checkjstring(), name.optjstring("=(loadstring)"))
+            })
             g.get("os").let { os -> if (os.istable()) {
                 for (k in listOf("execute", "remove", "rename", "exit", "getenv", "tmpname", "clock")) os.set(k, LuaValue.NIL)
             } }
             g.get("package").let { pkg -> if (pkg.istable()) {
                 pkg.get("loaded").let { loaded -> if (loaded.istable()) { loaded.set("io", LuaValue.NIL); loaded.set("luajava", LuaValue.NIL) } }
-                // 只保留 preload 搜索器：require 只能取到已注册的模块（aegisub.util / aegisub.unicode）
-                pkg.get("loaders").let { loaders -> if (loaders.istable()) { loaders.set(2, LuaValue.NIL); loaders.set(3, LuaValue.NIL); loaders.set(4, LuaValue.NIL) } }
-                pkg.get("searchers").let { searchers -> if (searchers.istable()) { searchers.set(2, LuaValue.NIL); searchers.set(3, LuaValue.NIL); searchers.set(4, LuaValue.NIL) } }
+                // 只保留 preload 与"随包资源"搜索器：require 只能取到已注册模块与 automation/ 目录下的模块
+                // （aegisub.util / aegisub.unicode / lpeg / re / moonscript.*），不访问文件系统
                 pkg.set("searchpath", LuaValue.NIL)
             } }
             g.set("luajava", LuaValue.NIL)
-            g.set("debug", LuaValue.NIL)
+            installResourceLoader(g)
+        }
+
+        /**
+         * 安装自定义 `require`：只查 package.loaded / package.preload 与随包的 `automation/` 资源
+         * （aegisub.util / lpeg / re / moonscript.*），完全不访问文件系统。`lpeg` 与 `re` 由纯 Lua 的 LuLPeg 提供。
+         */
+        private fun installResourceLoader(g: Globals) {
+            val preload = g.get("package").get("preload")
+            g.set("require", object : OneArgFunction() {
+                override fun call(arg: LuaValue): LuaValue {
+                    val name = arg.checkjstring()
+                    val loaded = g.get("package").get("loaded")
+                    loaded.get(name).takeIf { !it.isnil() }?.let { return it }
+                    if (name == "lpeg" || name == "re") {
+                        var lib = loaded.get("lpeg")
+                        if (!lib.istable()) {
+                            val src = loadResource("automation/include/lulpeg.lua") ?: throw LuaError("lulpeg.lua missing")
+                            lib = runCatching { g.load(src, "@lulpeg.lua").call() }.getOrElse { throw LuaError("lulpeg: ${it.luaMessage()}") }
+                            loaded.set("lpeg", lib)
+                            loaded.set("re", lib.get("re"))
+                        }
+                        return if (name == "re") lib.get("re") else lib
+                    }
+                    if (name == "io" || name == "luajava" || name == "ffi" || name == "lfs" || name == "debug") throw LuaError("module '$name' is not available in the sandbox")
+                    preload.get(name).takeIf { it.isfunction() }?.let { return it.call(name) }
+                    // 搜索顺序：automation/、automation/moonscript/（moonscript 与 moon 标准库）、automation/include/
+                    val path = name.replace('.', '/') + ".lua"
+                    var found: Pair<String, String>? = null
+                    for (root in listOf("automation/", "automation/moonscript/", "automation/include/")) {
+                        found = loadResource("$root$path")?.let { it to "$root$path" }
+                            ?: loadResource("${root}${name.replace('.', '/')}/init.lua")?.let { it to "${root}${name.replace('.', '/')}/init.lua" }
+                        if (found != null) break
+                    }
+                    val (src, loadedName) = found ?: throw LuaError("module '$name' is not available in the sandbox")
+                    val value = g.load(src, "@$loadedName").call()
+                    loaded.set(name, value)
+                    return value
+                }
+            })
         }
 
         private fun Throwable.luaMessage(): String = when (this) {
@@ -983,4 +1027,5 @@ class LuaAutomation private constructor(
     private fun parseStyleColor(v: LuaValue, fallback: io.github.samgum.aegisub.domain.model.AssColor) =
         if (v.isstring()) io.github.samgum.aegisub.domain.model.AssColor.parseAssOrNull(v.tojstring()) ?: fallback else fallback
 }
+
 

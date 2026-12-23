@@ -24,11 +24,12 @@
     <string name="auto_lua_run">运行</string>
     <string name="auto_lua_running">正在运行…</string>
     <string name="auto_lua_log">输出</string>
-    <string name="auto_lua_limits">支持 karaskel / utils / cleantags 等 include 库与 aegisub.dialog、progress、text_extents（系统字体度量）。脚本在沙箱中运行，可随时取消，超时 5 分钟自动停止。不支持 ffi、re（lpeg）、MoonScript。</string>
+    <string name="auto_lua_limits">支持 karaskel / utils / cleantags 等 include 库，aegisub.dialog、progress、text_extents（系统字体度量），lpeg / re（纯 Lua 的 LuLPeg）与 MoonScript（.moon 文件自动编译）。脚本在沙箱中运行，可随时取消，超时 5 分钟自动停止。不支持 ffi 与文件系统操作。</string>
     <string name="auto_lua_dialog_title">脚本对话框 · %1$s</string>
     <string name="auto_lua_cancel">取消运行</string>
     <string name="auto_close">关闭</string>
     <string name="auto_cancel">取消</string>
 </resources>
+
 
 

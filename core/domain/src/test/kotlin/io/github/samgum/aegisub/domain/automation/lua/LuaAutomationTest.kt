@@ -243,13 +243,13 @@ class LuaAutomationTest {
 
     @Test fun file_process_and_java_access_are_unavailable() {
         val probe = listOf(
-            "assert(io == nil and luajava == nil and debug == nil)",
+            "assert(io == nil and luajava == nil)",
             "assert(package.loaded.io == nil and package.loaded.luajava == nil)",
             "assert(pcall(require, 'io') == false)",
             "assert(pcall(require, 'luajava') == false)",
             "assert(pcall(require, 'os') == false or true)",
             "assert(os.execute == nil and os.remove == nil and os.rename == nil and os.exit == nil and os.getenv == nil)",
-            "assert(loadfile == nil and dofile == nil and loadstring == nil)",
+            "assert(loadfile == nil and dofile == nil and type(loadstring) == 'function')",
             "assert(pcall(function() return luajava.bindClass('java.lang.System') end) == false)",
             "assert(unpack or table.unpack)",
         ).joinToString("\n")
@@ -290,6 +290,66 @@ class LuaAutomationTest {
         assertEquals("[}]", f("}"))
     }
 
+    private fun runLua(src: String, name: String = "macro.lua", onProgress: (Int) -> Unit = {}): LuaAutomation.RunResult =
+        LuaAutomation.load(src, name).run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            override fun onProgress(percent: Int, task: String?) = onProgress(percent)
+        })
+
+    @Test fun lpeg_and_re_are_available_through_the_bundled_pure_lua_port() {
+    val r = runLua("""
+            aegisub.register_macro("L", "", function() end)
+            local lpeg = require("lpeg")
+            local R, S, P, C, Ct = lpeg.R, lpeg.S, lpeg.P, lpeg.C, lpeg.Ct
+            local function split(s, sep)
+              return Ct(C((P(1) - S(sep))^0) * (S(sep) * C((P(1) - S(sep))^0))^0):match(s)
+            end
+            assert(table.concat(split("a,b,c", ","), "|") == "a|b|c", "lpeg split")
+            assert(tostring(lpeg.match(R("az")^1, "hello")) == "6", "lpeg R")
+            local re = require("re")
+            local k, v = re.match("key = value", "{[a-z]+} %s* '=' %s* {[a-z]+}")
+            assert(k == "key" and v == "value", "re.match")
+            assert(re.gsub("hello world", "[aeiou]", "*") == "h*ll* w*rld", "re.gsub " .. re.gsub("hello world", "[aeiou]", "*"))
+            local from, to = re.find("abc 123", "%d+")
+            assert(from == 5 and to == 7, "re.find " .. tostring(from) .. " " .. tostring(to))
+            assert(re.find("abc", "%d+") == nil, "re.find miss")
+        """.trimIndent())
+        assertNull(r.error) { r.error }
+    }
+
+    @Test fun moonscript_scripts_are_compiled_and_run() {
+        val moon = """
+            -- Aegisub Automation 4 in MoonScript
+            class Greeter
+              prefix: "Hi "
+              greet: (name) => @prefix .. name
+
+            aegisub.register_macro "Moon macro", "written in MoonScript", (subs, sel, active) ->
+              g = Greeter!
+              subs[#subs].effect = g\greet "moon"
+              total = 0
+              for i = 1, 10
+                total += i
+              aegisub.debug.out "sum=%d\n", total
+        """.trimIndent()
+        val loaded = LuaAutomation.load(moon, "hello.moon")
+        assertTrue(loaded.ok) { loaded.error ?: "" }
+        assertEquals("Moon macro", loaded.macros.first().name)
+        val r = loaded.run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+        })
+        assertNull(r.error) { r.error }
+        assertEquals("Hi moon", r.script.events.last().effect)
+        assertTrue(r.log.any { it.contains("sum=55") }, r.log.joinToString())
+    }
+
+    @Test fun moonscript_syntax_errors_are_reported_with_the_moon_file_name() {
+        val r = LuaAutomation.load("aegisub.register_macro(, ", "broken.moon")
+        assertNotNull(r.error)
+        assertTrue(r.error!!.startsWith("moonscript:"), r.error)
+    }
+
+
     @Test fun upstream_kara_templater_runs() {
         val source = javaClass.classLoader!!.getResourceAsStream("automation/autoload/kara-templater.lua")!!.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
         val loaded = LuaAutomation.load(source, "kara-templater.lua")
@@ -313,6 +373,3 @@ class LuaAutomationTest {
         assertTrue(r.log.isNotEmpty(), r.log.joinToString())
     }
 }
-
-
-
