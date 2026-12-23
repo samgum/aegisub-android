@@ -157,6 +157,56 @@ class ProjectSessionImplTest {
         s.script.value!!.events.forEach { assertEquals("Default", it.style) }
     }
 
+    @Test fun consecutive_text_edits_on_same_line_are_one_undo_step() = runTest(dispatcher) {
+        val s = session(FakeRepo(assSample))
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "H") }
+        s.editEvent(id) { it.copy(text = "He") }
+        s.editEvent(id) { it.copy(text = "Hel") }
+        assertEquals("Hel", s.script.value!!.events.first().text)
+        s.undo()
+        // 一次撤销回到输入前，而不是只退掉最后一个字符
+        assertEquals("Hello", s.script.value!!.events.first().text)
+        assertFalse(s.canUndo.value)
+    }
+
+    @Test fun text_edit_on_another_line_starts_a_new_undo_step() = runTest(dispatcher) {
+        val s = session(FakeRepo(multiSample))
+        advanceUntilIdle()
+        val ids = s.script.value!!.events.map { it.id }
+        val originalSecond = s.script.value!!.events[1].text
+        s.editEvent(ids[0]) { it.copy(text = "A1") }
+        s.editEvent(ids[1]) { it.copy(text = "B1") }
+        s.editEvent(ids[0]) { it.copy(text = "A2") }
+        s.undo()
+        assertEquals("A1", s.script.value!!.events[0].text)
+        s.undo()
+        assertEquals(originalSecond, s.script.value!!.events[1].text)
+    }
+
+    @Test fun non_text_edits_are_not_merged() = runTest(dispatcher) {
+        val s = session(FakeRepo(assSample))
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(actor = "X") }
+        s.editEvent(id) { it.copy(actor = "Y") }
+        s.undo()
+        assertEquals("X", s.script.value!!.events.first().actor)
+    }
+
+    @Test fun flush_writes_pending_edit_immediately() = runTest(dispatcher) {
+        val repo = FakeRepo(assSample)
+        val s = session(repo)
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "Saved now") }
+        s.flush()
+        advanceUntilIdle()
+        assertEquals(1, repo.saved.size)
+        assertTrue(repo.saved.first().contains("Saved now"))
+    }
+
     @Test fun editStyles_updates_and_single_undo() = runTest(dispatcher) {
         val s = session(FakeRepo(assSample))
         advanceUntilIdle()

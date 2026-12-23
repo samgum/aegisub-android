@@ -711,6 +711,10 @@ private fun FramerateConvertDialog(
         title = { Text("帧率时间轴转换") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "与桌面 Aegisub 的 Transform Framerate 一致：保持帧号不变——按源帧率打在第 N 帧的字幕，换到目标帧率后仍从第 N 帧开始（例如 24 → 25 fps 时 24000ms 变为 23040ms）。行内 \\fad \\fade \\move \\t \\k 的相对时间一并换算。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 OutlinedTextField(value = fromText, onValueChange = { fromText = it }, label = { Text("源帧率 FPS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = toText, onValueChange = { toText = it }, label = { Text("目标帧率 FPS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -722,9 +726,9 @@ private fun FramerateConvertDialog(
         },
         confirmButton = {
             Button(onClick = {
-                val f = fromText.toDoubleOrNull()?.takeIf { it > 0 } ?: 23.976
-                val t = toText.toDoubleOrNull()?.takeIf { it > 0 } ?: 25.0
-                onApply(f, t)
+                val f = fromText.trim().toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
+                val t = toText.trim().toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
+                if (f != null && t != null) onApply(f, t)
             }) { Text("转换") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },

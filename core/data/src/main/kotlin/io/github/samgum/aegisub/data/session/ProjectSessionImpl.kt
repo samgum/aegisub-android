@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 internal class ProjectSessionImpl(
     override val projectId: Long,
     private val repo: ProjectRepository,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : ProjectSession {
 
     /**
@@ -65,6 +66,8 @@ internal class ProjectSessionImpl(
     @Volatile
     private var dirty = false
     private var closed = false
+    /** 最近一次"仅改正文"的编辑（事件 id, 时间），用于合并连续输入。 */
+    private var lastTextEdit: Pair<Long, Long>? = null
 
     init {
         // 防抖回写：script 变化后（跳过加载首版本）回写 Room
@@ -75,7 +78,8 @@ internal class ProjectSessionImpl(
                 .drop(1)
                 .debounce(AUTOSAVE_DEBOUNCE_MS)
                 .collect { script ->
-                    save(script)
+                    // flush() 已经写过盘时不再重复保存
+                    if (dirty) save(script)
                 }
         }
     }
@@ -121,10 +125,29 @@ internal class ProjectSessionImpl(
     override fun editEvent(eventId: Long, transform: (AssEvent) -> AssEvent) {
         val s = stack ?: return
         val current = s.current
+        var textOnly = true
         val newEvents = current.events
-            .map { if (it.id == eventId) transform(it) else it }
+            .map {
+                if (it.id != eventId) it
+                else transform(it).also { n -> if (n.copy(text = it.text) != it) textOnly = false }
+            }
             .toPersistentList()
-        commit(current.withEvents(newEvents))
+        val newScript = current.withEvents(newEvents)
+        // 与桌面 Aegisub 一致：连续输入正文是一个撤销点（桌面在回车/失焦时才提交）。
+        // 同一事件、仅改正文、且距上次输入不超过 [COALESCE_WINDOW_MS] 时合并到上一步。
+        val now = clock()
+        val last = lastTextEdit
+        if (textOnly && last != null && last.first == eventId && now - last.second <= COALESCE_WINDOW_MS) {
+            if (newScript != s.current) {
+                s.amend(newScript)
+                dirty = true
+                _script.value = s.current
+                syncFlags()
+            }
+        } else {
+            commit(newScript)
+        }
+        lastTextEdit = if (textOnly) eventId to now else null
     }
 
     override fun editAllEvents(transform: (AssEvent) -> AssEvent) {
@@ -205,5 +228,6 @@ internal class ProjectSessionImpl(
 
     private companion object {
         const val AUTOSAVE_DEBOUNCE_MS = 800L
+        const val COALESCE_WINDOW_MS = 1_500L
     }
 }

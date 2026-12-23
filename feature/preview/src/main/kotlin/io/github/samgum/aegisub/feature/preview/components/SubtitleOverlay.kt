@@ -92,7 +92,7 @@ fun SubtitleOverlay(
 
         // 3. 先排版所有行并解决碰撞，再统一绘制
         val plans = ArrayList<LinePlan>(ordered.size)
-        val occupied = HashMap<Int, MutableList<Rect>>()
+        val occupied = HashMap<Int, MutableList<Pair<LinePlan, Rect>>>()
         for (info in ordered) {
             val plan = layoutLine(info, frame, measurer, cache, scriptWrapStyle, fontResolver, density, fontScale) ?: continue
             if (plan.collidable) resolveCollision(plan, occupied)
@@ -409,26 +409,35 @@ private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float,
         minx = min(minx, x); maxx = max(maxx, x); miny = min(miny, y); maxy = max(maxy, y)
     }
     var started = false
+    fun isNum(idx: Int) = idx < tokens.size && tokens[idx].let { it[0].isDigit() || it[0] == '-' || it[0] == '+' || it[0] == '.' }
     while (i < tokens.size) {
         val cmd = tokens[i]
-        fun num(): Float { i++; return tokens.getOrNull(i)?.toFloatOrNull() ?: 0f }
+        fun num(): Float { val v = tokens.getOrNull(i)?.toFloatOrNull() ?: 0f; i++; return v }
         when (cmd) {
-            "m" -> { if (started) path.close(); cx = num(); cy = num(); path.moveTo(cx, cy); started = true; track(cx, cy) }
-            "n" -> { cx = num(); cy = num(); path.moveTo(cx, cy); track(cx, cy) }
-            "l" -> { cx = num(); cy = num(); path.lineTo(cx, cy); track(cx, cy) }
+            // ASS 绘图指令后可跟任意多组坐标：`l x y x y x y` 等价于连续多条线段
+            "m" -> { i++; if (started) path.close(); var first = true; while (isNum(i)) { cx = num(); cy = num(); if (first) { path.moveTo(cx, cy); first = false; started = true } else path.lineTo(cx, cy); track(cx, cy) } }
+            "n" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.moveTo(cx, cy); track(cx, cy) } }
+            "l" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.lineTo(cx, cy); track(cx, cy) } }
             "b", "s" -> {
-                val x1 = num(); val y1 = num(); val x2 = num(); val y2 = num()
-                val x3 = num(); val y3 = num()
-                if (cmd == "b") path.cubicTo(x1, y1, x2, y2, x3, y3) else path.quadraticBezierTo(x2, y2, x3, y3)
-                cx = x3; cy = y3; track(cx, cy)
+                i++
+                while (i + 5 < tokens.size && isNum(i)) {
+                    val x1 = num(); val y1 = num(); val x2 = num(); val y2 = num()
+                    val x3 = num(); val y3 = num()
+                    // `b` 为三次贝塞尔；`s` 为 B 样条，这里以 (x2,y2) 为控制点的二次曲线近似
+                    if (cmd == "b") path.cubicTo(x1, y1, x2, y2, x3, y3) else path.quadraticBezierTo(x2, y2, x3, y3)
+                    cx = x3; cy = y3; track(cx, cy)
+                }
             }
             "p" -> {
-                val x = num(); val y = num()
-                path.quadraticBezierTo(cx, cy, x, y); cx = x; cy = y; track(cx, cy)
+                i++
+                while (isNum(i)) {
+                    val x = num(); val y = num()
+                    path.quadraticBezierTo(cx, cy, x, y); cx = x; cy = y; track(cx, cy)
+                }
             }
-            "c" -> path.close()
+            "c" -> { path.close(); i++ }
+            else -> i++ // 游离的数字或未知记号：跳过
         }
-        i++
     }
     if (minx == Float.MAX_VALUE) return
     path.close()
@@ -458,25 +467,26 @@ private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float,
 }
 
 /** 行碰撞避让：同一带（底部 / 中部 / 顶部）内的行互相让位，后出现的行把先出现的行推开。 */
-private fun resolveCollision(plan: LinePlan, occupied: HashMap<Int, MutableList<Rect>>) {
+private fun resolveCollision(plan: LinePlan, occupied: HashMap<Int, MutableList<Pair<LinePlan, Rect>>>) {
     val list = occupied.getOrPut(plan.band) { mutableListOf() }
     var rect = Rect(plan.topLeft, Size(plan.fill.size.width.toFloat(), plan.fill.size.height.toFloat()))
     var guard = 0
     while (guard++ < 64) {
-        val hit = list.firstOrNull { it.overlaps(rect) } ?: break
+        val hit = list.firstOrNull { it.second.overlaps(rect) } ?: break
         when (plan.band) {
             0 -> { // 底部对齐：已占用的行整体上移
-                val delta = rect.bottom - hit.top + 2f
-                for (j in list.indices) list[j] = list[j].shift(0f, -delta)
+                val delta = rect.bottom - hit.second.top + 2f
+                for (j in list.indices) list[j] = list[j].let { p -> p.first to p.second.shift(0f, -delta) }
             }
             2 -> { // 顶部对齐：已占用的行整体下移
-                val delta = hit.bottom - rect.top + 2f
-                for (j in list.indices) list[j] = list[j].shift(0f, delta)
+                val delta = hit.second.bottom - rect.top + 2f
+                for (j in list.indices) list[j] = list[j].let { p -> p.first to p.second.shift(0f, delta) }
             }
-            else -> rect = rect.shift(0f, hit.bottom - rect.top + 2f) // 中部：当前行下移
+            else -> rect = rect.shift(0f, hit.second.bottom - rect.top + 2f) // 中部：当前行下移
         }
     }
-    list += rect
+    for ((p, r) in list) p.topLeft = Offset(r.left, r.top)
+    list += plan to rect
     plan.topLeft = Offset(rect.left, rect.top)
 }
 
@@ -539,5 +549,3 @@ private fun computeTopLeftFromAnchor(alignment: Int, anchor: Offset, layoutWidth
     }
     return Offset(tx, ty)
 }
-
-

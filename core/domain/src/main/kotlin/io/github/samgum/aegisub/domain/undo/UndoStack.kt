@@ -10,6 +10,8 @@ interface UndoStack<T> {
     val canUndo: Boolean
     val canRedo: Boolean
     fun commit(next: T, description: String): Int
+    /** 用 [next] 替换当前版本但不新增撤销点（用于把连续输入合并为一步）。 */
+    fun amend(next: T)
     fun undo(): T?
     fun redo(): T?
 }
@@ -39,6 +41,12 @@ class SnapshotUndoStack<T>(
         future.clear()
         current = next
         return past.size
+    }
+
+    override fun amend(next: T) {
+        if (next == current) return
+        future.clear()
+        current = next
     }
 
     override fun undo(): T? {
