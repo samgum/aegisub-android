@@ -206,10 +206,11 @@ fun AegisubSubtitleGrid(
 
                 val hoverSource = remember { MutableInteractionSource() }
                 val isHovered by hoverSource.collectIsHoveredAsState()
+                val drawingLabel = stringResource(R.string.grid_drawing_placeholder)
 
                 val displayLineText = when (tagDisplayMode) {
                     TagDisplayMode.SHOW_TAGS -> event.text
-                    TagDisplayMode.SIMPLIFY_TAGS -> event.simplifiedText
+                    TagDisplayMode.SIMPLIFY_TAGS -> event.simplifiedText(drawingLabel)
                     TagDisplayMode.HIDE_TAGS -> event.strippedText
                 }.replace("\\N", " ↵ ")
 

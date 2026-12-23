@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
@@ -76,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.samgum.aegisub.domain.model.AssColor
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.feature.editor.components.EditorActions
+import io.github.samgum.aegisub.feature.editor.R
 import kotlinx.coroutines.launch
 
 /**
@@ -97,15 +99,20 @@ fun StyleEditorScreen(
     val scope = rememberCoroutineScope()
     val isWide = LocalConfiguration.current.screenWidthDp >= 720
     var showStorageTabOnCompact by remember { mutableStateOf(false) }
+    // Snackbar 文案在非组合 lambda 中使用，需预先解析
+    val msgExtracted = stringResource(R.string.style_extract_snackbar_found)
+    val msgAllDefined = stringResource(R.string.style_extract_snackbar_none)
+    val msgImported = stringResource(R.string.style_snackbar_imported)
+    val msgSavedToStorage = stringResource(R.string.style_snackbar_saved)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("样式管理器（脚本 ${styles.size} · 样式库 ${storageStyles.size}）") },
+                title = { Text(stringResource(R.string.style_manager_title, styles.size, storageStyles.size)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.editor_back))
                     }
                 },
                 actions = {
@@ -114,12 +121,12 @@ fun StyleEditorScreen(
                             val count = viewModel.extractMissingStylesFromEvents()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    if (count > 0) "已从事件行提取补齐 $count 个缺失样式" else "全部事件引用样式均已定义",
+                                    if (count > 0) msgExtracted.format(count) else msgAllDefined,
                                 )
                             }
                         },
                     ) {
-                        Icon(Icons.Filled.AutoFixHigh, contentDescription = "从字幕提取样式")
+                        Icon(Icons.Filled.AutoFixHigh, contentDescription = stringResource(R.string.style_cd_extract))
                     }
                     EditorActions(
                         canUndo = canUndo,
@@ -128,7 +135,7 @@ fun StyleEditorScreen(
                         onRedo = viewModel::redo,
                     )
                     IconButton(onClick = viewModel::addStyle) {
-                        Icon(Icons.Filled.Add, contentDescription = "新增样式")
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.style_cd_add))
                     }
                 },
             )
@@ -140,7 +147,7 @@ fun StyleEditorScreen(
                     storageStyles = storageStyles,
                     onImportToScript = { s ->
                         viewModel.importFromStorage(s)
-                        scope.launch { snackbarHostState.showSnackbar("已导入「${s.name}」到当前脚本") }
+                        scope.launch { snackbarHostState.showSnackbar(msgImported.format(s.name)) }
                     },
                     onDeleteFromStorage = viewModel::deleteFromStorage,
                     modifier = Modifier.weight(0.36f).fillMaxHeight(),
@@ -152,7 +159,7 @@ fun StyleEditorScreen(
                     onDuplicate = viewModel::duplicateStyle,
                     onSaveToStorage = { s ->
                         viewModel.saveToStorage(s)
-                        scope.launch { snackbarHostState.showSnackbar("已存入全局样式库：「${s.name}」") }
+                        scope.launch { snackbarHostState.showSnackbar(msgSavedToStorage.format(s.name)) }
                     },
                     onDelete = viewModel::deleteStyle,
                     modifier = Modifier.weight(0.64f).fillMaxHeight(),
@@ -167,12 +174,12 @@ fun StyleEditorScreen(
                     FilterChip(
                         selected = !showStorageTabOnCompact,
                         onClick = { showStorageTabOnCompact = false },
-                        label = { Text("当前脚本 (${styles.size})") },
+                        label = { Text(stringResource(R.string.style_tab_script, styles.size)) },
                     )
                     FilterChip(
                         selected = showStorageTabOnCompact,
                         onClick = { showStorageTabOnCompact = true },
-                        label = { Text("全局样式库 (${storageStyles.size})") },
+                        label = { Text(stringResource(R.string.style_tab_storage, storageStyles.size)) },
                     )
                 }
                 if (showStorageTabOnCompact) {
@@ -180,7 +187,7 @@ fun StyleEditorScreen(
                         storageStyles = storageStyles,
                         onImportToScript = { s ->
                             viewModel.importFromStorage(s)
-                            scope.launch { snackbarHostState.showSnackbar("已导入「${s.name}」到当前脚本") }
+                            scope.launch { snackbarHostState.showSnackbar(msgImported.format(s.name)) }
                         },
                         onDeleteFromStorage = viewModel::deleteFromStorage,
                         modifier = Modifier.weight(1f),
@@ -192,7 +199,7 @@ fun StyleEditorScreen(
                         onDuplicate = viewModel::duplicateStyle,
                         onSaveToStorage = { s ->
                             viewModel.saveToStorage(s)
-                            scope.launch { snackbarHostState.showSnackbar("已存入全局样式库：「${s.name}」") }
+                            scope.launch { snackbarHostState.showSnackbar(msgSavedToStorage.format(s.name)) }
                         },
                         onDelete = viewModel::deleteStyle,
                         modifier = Modifier.weight(1f),
@@ -211,16 +218,16 @@ private fun StoragePane(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(12.dp)) {
-        Text("全局样式库 (Storage)", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.style_storage_title), style = MaterialTheme.typography.titleSmall)
         Text(
-            "跨工程共享常用字幕样式，一键导入当前脚本。",
+            stringResource(R.string.style_storage_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp),
         )
         if (storageStyles.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("样式库为空，在脚本样式卡片上点「存入库」即可收藏。", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.style_storage_empty), style = MaterialTheme.typography.bodySmall)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,13 +244,16 @@ private fun StoragePane(
                             )
                             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                                 Text(st.name, style = MaterialTheme.typography.bodyMedium)
-                                Text("${st.font} · ${st.fontSize.toInt()}pt · \\an${st.alignment}", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    stringResource(R.string.style_meta_line, st.font, st.fontSize.toInt(), st.alignment),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                             }
                             IconButton(onClick = { onImportToScript(st) }) {
-                                Icon(Icons.Filled.Download, contentDescription = "导入到脚本")
+                                Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.style_cd_import))
                             }
                             IconButton(onClick = { onDeleteFromStorage(st.name) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "从样式库移除")
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.style_cd_remove_from_storage))
                             }
                         }
                     }
@@ -264,7 +274,7 @@ private fun ScriptStylesPane(
 ) {
     if (styles.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("暂无样式，点右上角 + 新增", style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.style_list_empty), style = MaterialTheme.typography.bodyLarge)
         }
     } else {
         LazyColumn(
@@ -303,20 +313,27 @@ private fun StyleCard(
                         .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                 )
                 Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                    Text(style.name.ifEmpty { "（未命名）" }, style = MaterialTheme.typography.titleMedium)
-                    Text("${style.font} · ${style.fontSize.toInt()}pt · \\an${style.alignment}", style = MaterialTheme.typography.labelSmall)
+                    val unnamed = stringResource(R.string.style_unnamed)
+                    Text(style.name.ifEmpty { unnamed }, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.style_meta_line, style.font, style.fontSize.toInt(), style.alignment),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
                 IconButton(onClick = onSaveToStorage) {
-                    Icon(Icons.Filled.Upload, contentDescription = "存入全局样式库")
+                    Icon(Icons.Filled.Upload, contentDescription = stringResource(R.string.style_cd_save_to_storage))
                 }
                 IconButton(onClick = onDuplicate) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "复制样式")
+                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.style_cd_duplicate))
                 }
                 IconButton(onClick = { expanded = !expanded }) {
-                    Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = "展开")
+                    Icon(
+                        if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.style_cd_expand),
+                    )
                 }
                 IconButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "删除样式")
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.style_cd_delete))
                 }
             }
             // 仿桌面 Aegisub 棋盘格实时样式渲染预览框
@@ -327,12 +344,13 @@ private fun StyleCard(
         }
     }
     if (confirmDelete) {
+        val unnamed = stringResource(R.string.style_unnamed)
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除样式") },
-            text = { Text("删除「${style.name.ifEmpty { "未命名" }}」？此操作可撤销。") },
-            confirmButton = { TextButton(onClick = { onDelete(); confirmDelete = false }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            title = { Text(stringResource(R.string.style_delete_title)) },
+            text = { Text(stringResource(R.string.style_delete_msg, style.name.ifEmpty { unnamed })) },
+            confirmButton = { TextButton(onClick = { onDelete(); confirmDelete = false }) { Text(stringResource(R.string.common_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -340,6 +358,8 @@ private fun StyleCard(
 @Composable
 private fun StyleLivePreviewBanner(style: AssStyle) {
     val measurer = rememberTextMeasurer()
+    // Canvas 的 DrawScope 非组合作用域，需预先解析
+    val sample = stringResource(R.string.style_preview_sample)
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -360,7 +380,6 @@ private fun StyleLivePreviewBanner(style: AssStyle) {
                 )
             }
         }
-        val sample = "字幕样式效果预览 ABC 123"
         val previewSp = (style.fontSize.coerceIn(14.0, 56.0) * 0.42).sp
         val baseTs = TextStyle(
             fontSize = previewSp,
@@ -386,11 +405,11 @@ private fun StyleLivePreviewBanner(style: AssStyle) {
 @Composable
 private fun StyleFields(style: AssStyle, onUpdate: (transform: (AssStyle) -> AssStyle) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel("名称与字体")
+        SectionLabel(stringResource(R.string.style_section_name_font))
         OutlinedTextField(
             value = style.name,
             onValueChange = { v -> onUpdate { it.copy(name = v) } },
-            label = { Text("样式名") },
+            label = { Text(stringResource(R.string.style_field_name)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -398,64 +417,64 @@ private fun StyleFields(style: AssStyle, onUpdate: (transform: (AssStyle) -> Ass
             OutlinedTextField(
                 value = style.font,
                 onValueChange = { v -> onUpdate { it.copy(font = v) } },
-                label = { Text("字体") },
+                label = { Text(stringResource(R.string.style_field_font)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            NumberField("字号", style.fontSize) { v -> onUpdate { it.copy(fontSize = v) } }
+            NumberField(stringResource(R.string.style_field_font_size), style.fontSize) { v -> onUpdate { it.copy(fontSize = v) } }
         }
 
-        SectionLabel("颜色（点击展开调色）")
-        AssColorField("主色 Primary", style.primary) { c -> onUpdate { it.copy(primary = c) } }
-        AssColorField("次色 Secondary (卡拉OK预备色)", style.secondary) { c -> onUpdate { it.copy(secondary = c) } }
-        AssColorField("描边 Outline", style.outline) { c -> onUpdate { it.copy(outline = c) } }
-        AssColorField("阴影 Shadow", style.shadow) { c -> onUpdate { it.copy(shadow = c) } }
+        SectionLabel(stringResource(R.string.style_section_colors))
+        AssColorField(stringResource(R.string.style_color_primary), style.primary) { c -> onUpdate { it.copy(primary = c) } }
+        AssColorField(stringResource(R.string.style_color_secondary), style.secondary) { c -> onUpdate { it.copy(secondary = c) } }
+        AssColorField(stringResource(R.string.style_color_outline), style.outline) { c -> onUpdate { it.copy(outline = c) } }
+        AssColorField(stringResource(R.string.style_color_shadow), style.shadow) { c -> onUpdate { it.copy(shadow = c) } }
 
-        SectionLabel("字形")
+        SectionLabel(stringResource(R.string.style_section_glyph))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToggleChip("粗体", style.bold) { v -> onUpdate { it.copy(bold = v) } }
-            ToggleChip("斜体", style.italic) { v -> onUpdate { it.copy(italic = v) } }
-            ToggleChip("下划线", style.underline) { v -> onUpdate { it.copy(underline = v) } }
-            ToggleChip("删除线", style.strikeout) { v -> onUpdate { it.copy(strikeout = v) } }
+            ToggleChip(stringResource(R.string.style_bold), style.bold) { v -> onUpdate { it.copy(bold = v) } }
+            ToggleChip(stringResource(R.string.style_italic), style.italic) { v -> onUpdate { it.copy(italic = v) } }
+            ToggleChip(stringResource(R.string.style_underline), style.underline) { v -> onUpdate { it.copy(underline = v) } }
+            ToggleChip(stringResource(R.string.style_strikeout), style.strikeout) { v -> onUpdate { it.copy(strikeout = v) } }
         }
 
-        SectionLabel("对齐（\\an 1-9 九宫）")
+        SectionLabel(stringResource(R.string.style_section_align))
         AlignmentGrid(style.alignment) { a -> onUpdate { it.copy(alignment = a) } }
 
-        SectionLabel("边距（L / R / V）")
+        SectionLabel(stringResource(R.string.style_section_margins))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("左", style.margins.left.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(left = v.toInt())) } }
-            NumberField("右", style.margins.right.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(right = v.toInt())) } }
-            NumberField("纵", style.margins.vertical.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(vertical = v.toInt())) } }
+            NumberField(stringResource(R.string.style_margin_left), style.margins.left.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(left = v.toInt())) } }
+            NumberField(stringResource(R.string.style_margin_right), style.margins.right.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(right = v.toInt())) } }
+            NumberField(stringResource(R.string.style_margin_vertical), style.margins.vertical.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(vertical = v.toInt())) } }
         }
 
-        SectionLabel("描边与阴影")
+        SectionLabel(stringResource(R.string.style_section_outline_shadow))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("描边宽", style.outlineWidth) { v -> onUpdate { it.copy(outlineWidth = v) } }
-            NumberField("阴影宽", style.shadowWidth) { v -> onUpdate { it.copy(shadowWidth = v) } }
+            NumberField(stringResource(R.string.style_field_outline_width), style.outlineWidth) { v -> onUpdate { it.copy(outlineWidth = v) } }
+            NumberField(stringResource(R.string.style_field_shadow_width), style.shadowWidth) { v -> onUpdate { it.copy(shadowWidth = v) } }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = style.borderStyle == 1,
                 onClick = { onUpdate { it.copy(borderStyle = 1) } },
-                label = { Text("描边+阴影") },
+                label = { Text(stringResource(R.string.style_border_outline_shadow)) },
             )
             FilterChip(
                 selected = style.borderStyle == 3,
                 onClick = { onUpdate { it.copy(borderStyle = 3) } },
-                label = { Text("不透明底框") },
+                label = { Text(stringResource(R.string.style_border_opaque_box)) },
             )
         }
 
-        SectionLabel("变换（缩放/间距/旋转）")
+        SectionLabel(stringResource(R.string.style_section_transform))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("缩放X%", style.scaleX) { v -> onUpdate { it.copy(scaleX = v) } }
-            NumberField("缩放Y%", style.scaleY) { v -> onUpdate { it.copy(scaleY = v) } }
-            NumberField("间距", style.spacing) { v -> onUpdate { it.copy(spacing = v) } }
-            NumberField("旋转°", style.angle) { v -> onUpdate { it.copy(angle = v) } }
+            NumberField(stringResource(R.string.style_field_scale_x), style.scaleX) { v -> onUpdate { it.copy(scaleX = v) } }
+            NumberField(stringResource(R.string.style_field_scale_y), style.scaleY) { v -> onUpdate { it.copy(scaleY = v) } }
+            NumberField(stringResource(R.string.style_field_spacing), style.spacing) { v -> onUpdate { it.copy(spacing = v) } }
+            NumberField(stringResource(R.string.style_field_rotation), style.angle) { v -> onUpdate { it.copy(angle = v) } }
         }
 
-        SectionLabel("编码")
+        SectionLabel(stringResource(R.string.style_section_encoding))
         NumberField("Encoding", style.encoding.toDouble()) { v -> onUpdate { it.copy(encoding = v.toInt()) } }
     }
 }
@@ -517,7 +536,7 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
                             AssColor.parseAssOrNull(trimmed)?.let(onChange)
                         }
                     },
-                    label = { Text("ASS &HAABBGGRR 或 HTML #RRGGBB") },
+                    label = { Text(stringResource(R.string.style_field_encoding_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

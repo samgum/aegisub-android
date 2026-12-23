@@ -36,6 +36,14 @@ class AiAnalysisService @Inject constructor() {
         POLISH_SUBTITLE,
     }
 
+    /**
+     * 可预期失败的类别。UI 层应按 [AiTaskException.kind] 映射为本地化字符串资源，
+     * 异常自带的 message 仅作日志与非预期异常的兜底显示。
+     */
+    enum class ErrorKind { NO_API_KEY, EMPTY_INPUT, EMPTY_RESPONSE }
+
+    class AiTaskException(val kind: ErrorKind, message: String) : Exception(message)
+
     companion object {
         val PRESETS = listOf(
             ProviderPreset("DeepSeek", "https://api.deepseek.com", "deepseek-chat"),
@@ -65,10 +73,12 @@ class AiAnalysisService @Inject constructor() {
     ): Result<String> = withContext(Dispatchers.IO) {
         val key = (overrideApiKey ?: sessionApiKey).trim()
         if (key.isEmpty()) {
-            return@withContext Result.failure(IllegalStateException("请先在 AI 设置中输入 API Key（仅保存在当前运行内存中）"))
+            return@withContext Result.failure(
+                AiTaskException(ErrorKind.NO_API_KEY, "API Key missing (enter it in AI settings; kept in memory only)"),
+            )
         }
         if (subtitleText.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("当前行字幕内容为空"))
+            return@withContext Result.failure(AiTaskException(ErrorKind.EMPTY_INPUT, "Subtitle line is empty"))
         }
 
         val cacheKey = "${mode.name}|${settings.aiBaseUrl}|${settings.aiModel}|${settings.aiTargetLang}|$subtitleText"
@@ -144,7 +154,7 @@ class AiAnalysisService @Inject constructor() {
                 ?.optString("content")
                 ?.trim()
                 .orEmpty()
-            if (content.isEmpty()) error("AI 返回内容为空")
+            if (content.isEmpty()) throw AiTaskException(ErrorKind.EMPTY_RESPONSE, "AI returned empty content")
 
             if (settings.aiCacheSession) {
                 cache[cacheKey] = content

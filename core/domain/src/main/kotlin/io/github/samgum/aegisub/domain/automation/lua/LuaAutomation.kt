@@ -75,7 +75,13 @@ class LuaAutomation private constructor(
         fun onProgress(percent: Int, task: String?) {}
 
         /** 读取剪贴板文本（不可用时返回空串）。 */
-        fun getClipboard(): String = ""
+    fun getClipboard(): String = ""
+
+    /**
+     * 用真实字体引擎测量纯文本（已剥离标签）。返回 `[宽, 高, 下伸, 上伸]`（像素），不可用时返回 null（退回估算）。
+     * 与 Auto4 一致：`text_extents` 返回 `width, height, descent, ext_lead`。
+     */
+    fun measureText(font: String, fontSize: Double, bold: Boolean, italic: Boolean, spacing: Double, text: String): DoubleArray? = null
 
         /** 写入剪贴板。 */
         fun setClipboard(text: String) {}
@@ -599,6 +605,10 @@ class LuaAutomation private constructor(
                     } * fontSize
                 }
                 val height = fontSize
+                host.measureText(
+                    style.get("fontname").optjstring(""), fontSize, style.get("bold").toboolean(), style.get("italic").toboolean(),
+                    style.get("spacing").optdouble(0.0), plain,
+                )?.let { m -> return LuaValue.varargsOf(arrayOf(LuaValue.valueOf(m[0].toInt()), LuaValue.valueOf(m[1].toInt()), LuaValue.valueOf(m[2].toInt()), LuaValue.valueOf(m[3].toInt()))) }
                 return LuaValue.varargsOf(arrayOf(LuaValue.valueOf(width.toInt()), LuaValue.valueOf(height.toInt()), LuaValue.valueOf((fontSize * 0.2).toInt()), LuaValue.valueOf((fontSize * 0.1).toInt())))
             }
         })
@@ -973,5 +983,4 @@ class LuaAutomation private constructor(
     private fun parseStyleColor(v: LuaValue, fallback: io.github.samgum.aegisub.domain.model.AssColor) =
         if (v.isstring()) io.github.samgum.aegisub.domain.model.AssColor.parseAssOrNull(v.tojstring()) ?: fallback else fallback
 }
-
 

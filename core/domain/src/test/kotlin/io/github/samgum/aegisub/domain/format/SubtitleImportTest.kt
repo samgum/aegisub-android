@@ -35,8 +35,8 @@ class SubtitleImportTest {
     }
 
     @Test fun uses_fallback_name_when_filename_blank() {
-        val r = SubtitleImport.resolve("", "???")
-        assertEquals("导入的字幕", r.name)
+        val r = SubtitleImport.resolve("", "???", fallbackName = "Imported subtitles")
+        assertEquals("Imported subtitles", r.name)
     }
 
     @Test fun name_keeps_inner_dots_before_last_extension() {

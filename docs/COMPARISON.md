@@ -67,7 +67,7 @@ Crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry` + `\org`, scale, rectangle clip,
 
 | Script / API | Status | Notes |
 |---|---|---|
-| User `.lua` scripts (Automation 4) | 🟡 | Runs on LuaJ (Lua 5.2 semantics, pure Java). API: `register_macro`, `dialog.display`, `progress`, `debug.out`, `text_extents` (estimated), `video_size`, `project_properties`, `parse_karaoke_data`, `clipboard`, `set_undo_point`; `subs` supports `insert/append/delete/deleterange`, negative-index assignment, `script_resolution()`. `include` loads bundled upstream libraries (karaskel, utils, cleantags, unicode). Not supported: `ffi`, `re`/lpeg, MoonScript, `io`/`os` file and process access, `dofile`/`loadfile`. The real upstream `kara-templater.lua` passes the unit test. |
+| User `.lua` scripts (Automation 4) | 🟡 | Runs on LuaJ (Lua 5.2 semantics, pure Java). API: `register_macro`, `dialog.display`, `progress`, `debug.out`, `text_extents` (system font metrics, embedded fonts included), `video_size`, `project_properties`, `parse_karaoke_data`, `clipboard`, `set_undo_point`; `subs` supports `insert/append/delete/deleterange`, negative-index assignment, `script_resolution()`. `include` loads bundled upstream libraries (karaskel, utils, cleantags, unicode). Not supported: `ffi`, `re`/lpeg, MoonScript, `io`/`os` file and process access, `dofile`/`loadfile`. The real upstream `kara-templater.lua` passes the unit test. |
 | Built-in Karaoke Templater (Kotlin) | 🟡 | `line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!math!` reimplemented. `code line/syl/once`, `retime`, `relayer`, `maxloop` are **not** supported here; use the Lua runtime with `kara-templater.lua` for those. Unsupported expressions are left verbatim. |
 | Clean Tags, Strip Tags, Edge Blur, Make Fullwidth, Karaoke Auto Lead-In, Select Overlaps | ✅ | |
 | `.moon` scripts | ❌ | No MoonScript compiler |
@@ -86,4 +86,5 @@ Fix Common Errors, Lyric Scroll Generator, Simplified↔Traditional conversion (
 | Avisynth / VapourSynth, DirectShow | ❌ |
 | MKV subtitle-track and attachment extraction | ✅ | (import dialog; no in-player track selection) |
 | Localization | 🟡 Chinese (default) and English string resources for the grid, video stage, edit box, settings, dialogs, menus and workspace; a few ViewModel status messages remain Chinese-only |
+
 

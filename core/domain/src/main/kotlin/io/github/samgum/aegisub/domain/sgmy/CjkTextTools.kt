@@ -447,7 +447,20 @@ object PairedPunctuationChecker {
         val rowNumber: Int,
         val textPreview: String,
         val messages: List<String>,
+        /** 结构化的问题描述，供界面按语言渲染；[messages] 是其中文文本。 */
+        val details: List<Detail> = emptyList(),
     )
+
+    enum class IssueKind { STRAY_CLOSE, UNCLOSED, ASCII_DOUBLE_QUOTE, ASCII_SINGLE_QUOTE }
+
+    data class Detail(val kind: IssueKind, val position: Int = 0, val symbol: String = "")
+
+    private fun Detail.zh(): String = when (kind) {
+        IssueKind.STRAY_CLOSE -> "第 ${position + 1} 字符处多余闭合符号 '$symbol'"
+        IssueKind.UNCLOSED -> "第 ${position + 1} 字符处未闭合符号 '$symbol'"
+        IssueKind.ASCII_DOUBLE_QUOTE -> "未配对的英文双引号 (\")"
+        IssueKind.ASCII_SINGLE_QUOTE -> "未配对的英文单引号 (')"
+    }
 
     data class Report(
         val checkedLines: Int,
@@ -460,7 +473,7 @@ object PairedPunctuationChecker {
         val stack = ArrayDeque<Pair<Int, Int>>() // (pairIdx, charPos)
         var asciiDoubleOpen = false
         var asciiSingleOpen = false
-        val issues = mutableListOf<String>()
+        val details = mutableListOf<Detail>()
 
         for (pos in strippedText.indices) {
             val ch = strippedText[pos]
@@ -485,7 +498,7 @@ object PairedPunctuationChecker {
             val closeIdx = PAIRS.indexOfFirst { it.close == ch }
             if (closeIdx >= 0) {
                 if (stack.isEmpty() || stack.last().first != closeIdx) {
-                    issues += "第 ${pos + 1} 字符处多余闭合符号 '${PAIRS[closeIdx].close}'"
+                    details += Detail(IssueKind.STRAY_CLOSE, pos, PAIRS[closeIdx].close.toString())
                 } else {
                     stack.removeLast()
                 }
@@ -493,12 +506,15 @@ object PairedPunctuationChecker {
         }
 
         for ((pairIdx, pos) in stack) {
-            issues += "第 ${pos + 1} 字符处未闭合符号 '${PAIRS[pairIdx].open}'"
+            details += Detail(IssueKind.UNCLOSED, pos, PAIRS[pairIdx].open.toString())
         }
-        if (asciiDoubleOpen) issues += "未配对的英文双引号 (\")"
-        if (asciiSingleOpen) issues += "未配对的英文单引号 (')"
-        return issues
+        if (asciiDoubleOpen) details += Detail(IssueKind.ASCII_DOUBLE_QUOTE)
+        if (asciiSingleOpen) details += Detail(IssueKind.ASCII_SINGLE_QUOTE)
+        return details.map { it.zh() }.also { _ -> lastDetails = details }
     }
+
+    /** 最近一次 [checkText] 的结构化结果（与返回的文本列表一一对应）。 */
+    private var lastDetails: List<Detail> = emptyList()
 
     fun check(
         events: List<AssEvent>,
@@ -520,6 +536,7 @@ object PairedPunctuationChecker {
                     rowNumber = idx + 1,
                     textPreview = event.strippedText.take(48),
                     messages = problems,
+                    details = lastDetails,
                 )
             }
         }

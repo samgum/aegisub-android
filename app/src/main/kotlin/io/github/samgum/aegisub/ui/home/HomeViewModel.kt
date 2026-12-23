@@ -87,10 +87,13 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** 导入外部字幕或歌词文件并打开。 */
-    fun importSubtitle(fileName: String, content: String, onImported: (Long) -> Unit = {}) {
+    /**
+     * 导入外部字幕或歌词文件并打开。
+     * @param fallbackName 文件名无主名时的回退工程名（持久化进工程库，由 UI 层按当前语言解析后传入）
+     */
+    fun importSubtitle(fileName: String, content: String, fallbackName: String, onImported: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            val resolved = SubtitleImport.resolve(fileName, content)
+            val resolved = SubtitleImport.resolve(fileName, content, fallbackName)
             val id = repo.createProject(name = resolved.name, format = resolved.format, content = content)
             onImported(id)
         }

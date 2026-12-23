@@ -117,7 +117,7 @@ internal class ProjectSessionImpl(
                 stack = SnapshotUndoStack(script)
                 _script.value = script
             } catch (e: Exception) {
-                _errorMessage.value = e.message ?: "加载失败"
+                _errorMessage.value = e.message ?: "Failed to load project"
             }
         }
     }
@@ -243,3 +243,4 @@ internal class ProjectSessionImpl(
         const val COALESCE_WINDOW_MS = 1_500L
     }
 }
+

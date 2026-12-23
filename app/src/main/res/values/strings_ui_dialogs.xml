@@ -122,6 +122,13 @@
     <string name="dlg_ai_start">开始分析</string>
     <string name="dlg_ai_written_back">已将 AI 结果写入当前字幕行（可撤销）</string>
     <string name="dlg_ai_write_back">一键写入当前行</string>
+    <string name="dlg_ai_err_no_api_key">请先在 AI 设置中输入 API Key（仅保存在当前运行内存中）</string>
+    <string name="dlg_ai_err_empty_line">当前行字幕内容为空</string>
+    <string name="dlg_ai_err_empty_response">AI 返回内容为空</string>
+    <string name="dlg_ai_provider_deepseek">DeepSeek</string>
+    <string name="dlg_ai_provider_openrouter">OpenRouter</string>
+    <string name="dlg_ai_provider_gemini">Gemini (OpenAI 兼容)</string>
+    <string name="dlg_ai_provider_bailian">阿里云百炼 (DashScope)</string>
 
     <!-- ===== ScriptPropertiesDialog ===== -->
     <string name="dlg_properties_title">脚本属性 [Script Info]</string>
@@ -411,4 +418,9 @@
     <string name="dlg_spell_issue_repeated">连续重复单词</string>
     <string name="dlg_spell_issue_spaces">多余连续空格</string>
     <string name="dlg_spell_issue_typo">英文拼写/缩写建议 (%1$s)</string>
+    <string name="dlg_cjk_pairs_stray_close">第 %1$d 字符处多余的闭合符号「%2$s」</string>
+    <string name="dlg_cjk_pairs_unclosed">第 %1$d 字符处的「%2$s」未闭合</string>
+    <string name="dlg_cjk_pairs_ascii_double">未配对的英文双引号</string>
+    <string name="dlg_cjk_pairs_ascii_single">未配对的英文单引号</string>
 </resources>
+

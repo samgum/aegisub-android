@@ -122,6 +122,13 @@
     <string name="dlg_ai_start">Start Analysis</string>
     <string name="dlg_ai_written_back">AI result written to the current subtitle line (undoable)</string>
     <string name="dlg_ai_write_back">Write to Current Line</string>
+    <string name="dlg_ai_err_no_api_key">Enter an API Key in AI settings first (kept in memory for this session only)</string>
+    <string name="dlg_ai_err_empty_line">The current subtitle line is empty</string>
+    <string name="dlg_ai_err_empty_response">AI returned empty content</string>
+    <string name="dlg_ai_provider_deepseek">DeepSeek</string>
+    <string name="dlg_ai_provider_openrouter">OpenRouter</string>
+    <string name="dlg_ai_provider_gemini">Gemini (OpenAI-compatible)</string>
+    <string name="dlg_ai_provider_bailian">Alibaba Cloud Bailian (DashScope)</string>
 
     <!-- ===== ScriptPropertiesDialog ===== -->
     <string name="dlg_properties_title">Script Properties [Script Info]</string>
@@ -411,4 +418,9 @@
     <string name="dlg_spell_issue_repeated">Repeated word</string>
     <string name="dlg_spell_issue_spaces">Extra consecutive spaces</string>
     <string name="dlg_spell_issue_typo">English spelling/contraction suggestion (%1$s)</string>
+    <string name="dlg_cjk_pairs_stray_close">Stray closing "%2$s" at character %1$d</string>
+    <string name="dlg_cjk_pairs_unclosed">"%2$s" at character %1$d is never closed</string>
+    <string name="dlg_cjk_pairs_ascii_double">Unpaired ASCII double quote</string>
+    <string name="dlg_cjk_pairs_ascii_single">Unpaired ASCII single quote</string>
 </resources>
+

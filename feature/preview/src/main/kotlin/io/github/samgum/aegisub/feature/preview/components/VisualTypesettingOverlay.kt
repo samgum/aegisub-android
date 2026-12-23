@@ -28,10 +28,12 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.samgum.aegisub.domain.edit.VisualTags
+import io.github.samgum.aegisub.feature.preview.R
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -378,13 +380,19 @@ fun VisualTypesettingOverlay(
                 val c = hoverCoord ?: livePos
                 "(${c.first}, ${c.second})"
             }
-            VisualToolMode.POSITION -> "位置 (${livePos.first}, ${livePos.second})"
-            VisualToolMode.MOVE -> "移动 (${liveA.first}, ${liveA.second}) → (${liveB.first}, ${liveB.second})"
-            VisualToolMode.ROTATE_Z -> "旋转 ${liveFrz}°"
-            VisualToolMode.ROTATE_XY -> "3D (${liveFrx}°, ${liveFry}°) · 原点 (${liveOrg.first}, ${liveOrg.second})"
-            VisualToolMode.SCALE -> "缩放 ${liveScaleX}% × ${liveScaleY}%"
-            VisualToolMode.CLIP_RECT -> "裁剪 (${minOf(liveClipA.first, liveClipB.first)}, ${minOf(liveClipA.second, liveClipB.second)}) – (${maxOf(liveClipA.first, liveClipB.first)}, ${maxOf(liveClipA.second, liveClipB.second)})"
-            VisualToolMode.CLIP_VECTOR -> "多边形裁剪 · ${liveVecPoints.size} 顶点"
+            VisualToolMode.POSITION -> stringResource(R.string.types_hud_position, livePos.first, livePos.second)
+            VisualToolMode.MOVE -> stringResource(R.string.types_hud_move, liveA.first, liveA.second, liveB.first, liveB.second)
+            VisualToolMode.ROTATE_Z -> stringResource(R.string.types_hud_rotate_z, liveFrz)
+            VisualToolMode.ROTATE_XY -> stringResource(
+                R.string.types_hud_rotate_xy, liveFrx, liveFry, liveOrg.first, liveOrg.second,
+            )
+            VisualToolMode.SCALE -> stringResource(R.string.types_hud_scale, liveScaleX, liveScaleY)
+            VisualToolMode.CLIP_RECT -> stringResource(
+                R.string.types_hud_clip_rect,
+                minOf(liveClipA.first, liveClipB.first), minOf(liveClipA.second, liveClipB.second),
+                maxOf(liveClipA.first, liveClipB.first), maxOf(liveClipA.second, liveClipB.second),
+            )
+            VisualToolMode.CLIP_VECTOR -> stringResource(R.string.types_hud_clip_vector, liveVecPoints.size)
         }
         Surface(
             color = Color(0xB8101418),

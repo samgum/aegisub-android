@@ -32,13 +32,19 @@ data class AssEvent(
 
     /** 仿桌面 Aegisub「简化标签」显示模式：把每个 `{...}` 覆盖块替换为 `☼`。 */
     val simplifiedText: String
-        by lazy { DialogueBlock.parse(text).joinToString("") {
-            when (it) {
-                is DialogueBlock.Plain -> it.text
-                is DialogueBlock.Override, is DialogueBlock.Comment -> "☼"
-                is DialogueBlock.Drawing -> "[绘图]"
-            }
-        } }
+        by lazy { simplifiedText(DRAWING_PLACEHOLDER) }
+
+    /**
+     * 同 [simplifiedText]，但绘图块的占位符由调用方传入（UI 层应传本地化后的字符串资源，
+     * domain 层不持有任何界面语言文案）。
+     */
+    fun simplifiedText(drawingLabel: String): String = DialogueBlock.parse(text).joinToString("") {
+        when (it) {
+            is DialogueBlock.Plain -> it.text
+            is DialogueBlock.Override, is DialogueBlock.Comment -> "☼"
+            is DialogueBlock.Drawing -> drawingLabel
+        }
+    }
 
     /** 持续时间（毫秒，最小为 0）。 */
     val durationMs: Long
@@ -84,6 +90,9 @@ data class AssEvent(
     }
 
     companion object {
+        /** 「简化标签」模式下绘图块的语言无关占位符；UI 显示时应改用 [simplifiedText] 传入本地化标签。 */
+        const val DRAWING_PLACEHOLDER = "[drawing]"
+
         /** 字段值中的逗号会破坏 10 列结构，与桌面 Aegisub 一致替换为分号。 */
         fun sanitizeField(value: String): String = value.replace(',', ';')
 

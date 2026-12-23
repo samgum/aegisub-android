@@ -15,9 +15,9 @@ object SubtitleImport {
      *
      * @param fileName 原始文件名（含扩展名）
      * @param content 文件文本内容
-     * @param fallbackName 文件名无主名时的回退工程名
+     * @param fallbackName 文件名无主名时的回退工程名（会持久化进工程库，由 UI 层按当前语言解析字符串资源后传入）
      */
-    fun resolve(fileName: String, content: String, fallbackName: String = "导入的字幕"): Resolved {
+    fun resolve(fileName: String, content: String, fallbackName: String): Resolved {
         val format = (FormatRegistry.detect(content) ?: FormatRegistry.detectByExtension(fileName))?.name ?: "txt"
         val base = fileName.substringBeforeLast('.', fileName).trim().ifBlank { fallbackName }
         return Resolved(name = base, format = format)

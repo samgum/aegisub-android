@@ -28,11 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.samgum.aegisub.domain.model.AssEvent
+import io.github.samgum.aegisub.feature.editor.R
 
 /**
  * 翻译助手（复刻桌面 Aegisub Translation Assistant）：
@@ -67,26 +69,26 @@ fun TranslationAssistantSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("翻译助手", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.tool_translation), style = MaterialTheme.typography.titleLarge)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "第 ${position + 1} / $total 行",
+                        stringResource(R.string.assistant_line_position, position + 1, total),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(end = 4.dp),
                     )
                     IconButton(onClick = onPrev, enabled = position > 0) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "上一行")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.assistant_prev_line))
                     }
                     IconButton(onClick = onNext, enabled = position < total - 1) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "下一行")
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.assistant_next_line))
                     }
                 }
             }
 
             // 原文（只读）
-            Text("原文", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.translation_original), style = MaterialTheme.typography.labelLarge)
             Text(
-                text = original.ifBlank { "（空）" },
+                text = original.ifBlank { stringResource(R.string.translation_empty) },
                 style = MaterialTheme.typography.bodyLarge,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -100,7 +102,7 @@ fun TranslationAssistantSheet(
             OutlinedTextField(
                 value = translation,
                 onValueChange = { translation = it },
-                label = { Text("译文") },
+                label = { Text(stringResource(R.string.translation_field)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -116,13 +118,13 @@ fun TranslationAssistantSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) { Text("关闭") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.translation_close)) }
                 Button(onClick = { onSave(original, translation) }) {
-                    Text("保存并前进")
+                    Text(stringResource(R.string.translation_save_next))
                 }
             }
             Text(
-                "保存会把原文写入 Name 字段、译文写入 Text，然后跳到下一行。可撤销。",
+                stringResource(R.string.translation_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

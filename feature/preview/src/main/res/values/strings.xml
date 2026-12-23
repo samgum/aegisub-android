@@ -32,6 +32,15 @@
     <string name="types_apply">应用</string>
     <string name="types_clear">清除</string>
 
+    <!-- 可视化打字 HUD -->
+    <string name="types_hud_position">位置 (%1$d, %2$d)</string>
+    <string name="types_hud_move">移动 (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="types_hud_rotate_z">旋转 %1$d°</string>
+    <string name="types_hud_rotate_xy">3D (%1$d°, %2$d°) · 原点 (%3$d, %4$d)</string>
+    <string name="types_hud_scale">缩放 %1$d%% × %2$d%%</string>
+    <string name="types_hud_clip_rect">裁剪 (%1$d, %2$d) – (%3$d, %4$d)</string>
+    <string name="types_hud_clip_vector">多边形裁剪 · %1$d 顶点</string>
+
     <!-- 字幕列表 -->
     <string name="subtitle_no_text">（无文本）</string>
 </resources>

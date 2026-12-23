@@ -15,6 +15,7 @@
     <string name="grid_col_style">Style</string>
     <string name="grid_col_actor">Actor</string>
     <string name="grid_col_text">Text</string>
+    <string name="grid_drawing_placeholder">[Drawing]</string>
     <string name="grid_overflow">Overflow</string>
     <string name="grid_row_menu">Row menu</string>
     <string name="grid_more_actions">More actions</string>
@@ -81,6 +82,7 @@
     <!-- Home (HomeScreen) -->
     <string name="home_new_subtitle">New subtitles</string>
     <string name="home_import_file">Import file</string>
+    <string name="home_import_fallback_name">Imported subtitles</string>
     <string name="home_search_placeholder">Search project name…</string>
     <string name="home_recent_projects">Recent projects</string>
     <string name="home_no_projects">No subtitle projects yet</string>

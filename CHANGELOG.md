@@ -31,6 +31,21 @@ All notable changes to this project are documented here. The format follows [Kee
 - Removed ~5 100 lines of unrouted legacy `EditorScreen` / `PreviewScreen` code.
 - README, `docs/COMPARISON.md` and `ROADMAP.md` now state parity levels (ported / approximate / missing) instead of claiming a complete replica; GitHub Actions bumped to checkout@v5 / setup-java@v5 / upload-artifact@v5.
 
+### Fixed (independent review round)
+- **Undo/redo persistence**: undo/redo now mark the project dirty so autosave/flush write them; text coalescing
+  only when the previous step is undoable and reset by every other edit (typing after undo kept the original).
+- **Lua sandbox & robustness**: no `IoLib`/`LuajavaLib`, `io`/`luajava`/`debug`/file/process access unavailable;
+  `dialog.display` returns `(button, results)` per Auto4 and accepts `edit/intedit/floatedit/color…` classes;
+  macros run on a dedicated thread with Cancel + 5-minute watchdog; `text_extents` measures with the system
+  font engine (embedded fonts included); `style.align`, `include()` caching and `video_size` fixed.
+- **MKV import**: commas kept in 9-column (mkvtoolnix) dialogue text, user styles preserved, buffered I/O,
+  double-import guard.
+- **Renderer**: layout cache keys include `\t` values and the font resolver; `\r` resets rotation/blur/pbo;
+  last `\an`/`\a` wins; fully sung `\kf` spans skip the sweep.
+- **Workspace**: Meta/Command as Ctrl; stale extraction cancelled when opening a dummy video; nearest-survivor
+  selection after deleting non-contiguous lines; waveform cancellation not swallowed; embedded-font cache pruned.
+- **Localization**: all remaining ViewModel/status messages, style manager, assistants, typesetting HUD,
+  punctuation checker and AI assistant errors in zh/en; untitled export file names are ASCII.
 ## [1.0.0] — 2026-11-18
 
 - Initial release: adaptive workspace (phone, landscape, tablet/DeX, foldables), ASS/SSA/SRT/WebVTT/TTML/LRC/TTXT/MicroDVD/TranStation/Encore/TXT formats, audio timing deck, visual typesetting tools, Automation macros, SGMY tool suite, export pipeline, snapshots and bookmarks.

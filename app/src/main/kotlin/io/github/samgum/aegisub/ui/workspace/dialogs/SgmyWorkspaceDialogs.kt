@@ -1,5 +1,6 @@
 package io.github.samgum.aegisub.ui.workspace.dialogs
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -500,7 +501,15 @@ fun SgmyCjkToolsDialog(
                                             .padding(vertical = 6.dp),
                                     ) {
                                         Text("#${issue.rowNumber}  ${issue.textPreview}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                        issue.messages.forEach { m ->
+                                        issue.messages.indices.forEach { i ->
+                                            val m = issue.details.getOrNull(i)?.let { d ->
+                                                when (d.kind) {
+                                                    io.github.samgum.aegisub.domain.sgmy.PairedPunctuationChecker.IssueKind.STRAY_CLOSE -> stringResource(R.string.dlg_cjk_pairs_stray_close, d.position + 1, d.symbol)
+                                                    io.github.samgum.aegisub.domain.sgmy.PairedPunctuationChecker.IssueKind.UNCLOSED -> stringResource(R.string.dlg_cjk_pairs_unclosed, d.position + 1, d.symbol)
+                                                    io.github.samgum.aegisub.domain.sgmy.PairedPunctuationChecker.IssueKind.ASCII_DOUBLE_QUOTE -> stringResource(R.string.dlg_cjk_pairs_ascii_double)
+                                                    io.github.samgum.aegisub.domain.sgmy.PairedPunctuationChecker.IssueKind.ASCII_SINGLE_QUOTE -> stringResource(R.string.dlg_cjk_pairs_ascii_single)
+                                                }
+                                            } ?: issue.messages[i]
                                             Text("  • $m", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                         }
                                         HorizontalDivider(Modifier.padding(top = 4.dp))
@@ -741,6 +750,10 @@ fun SgmyAiAnalysisSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val requestFailedText = stringResource(R.string.dlg_ai_request_failed)
+    // AiTaskException.kind → 本地化文案（onFailure 在非组合 lambda 中，需预先解析）
+    val noApiKeyText = stringResource(R.string.dlg_ai_err_no_api_key)
+    val emptyLineText = stringResource(R.string.dlg_ai_err_empty_line)
+    val emptyResponseText = stringResource(R.string.dlg_ai_err_empty_response)
     val writtenBackText = stringResource(R.string.dlg_ai_written_back)
 
     var taskMode by remember { mutableStateOf(AiAnalysisService.TaskMode.GRAMMAR_ANALYSIS) }
@@ -790,13 +803,15 @@ fun SgmyAiAnalysisSheet(
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
                             OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                val pName = AiAnalysisService.PRESETS.getOrNull(providerIdx)?.name ?: stringResource(R.string.dlg_ai_provider_custom)
+                                val pName = AiAnalysisService.PRESETS.getOrNull(providerIdx)?.let {
+                                    stringResource(aiProviderPresetLabelRes(providerIdx))
+                                } ?: stringResource(R.string.dlg_ai_provider_custom)
                                 Text(stringResource(R.string.dlg_ai_provider_preset, pName))
                             }
                             DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
                                 AiAnalysisService.PRESETS.forEachIndexed { idx, preset ->
                                     DropdownMenuItem(
-                                        text = { Text("${preset.name} (${preset.defaultModel})") },
+                                        text = { Text("${stringResource(aiProviderPresetLabelRes(idx))} (${preset.defaultModel})") },
                                         onClick = {
                                             providerIdx = idx
                                             baseUrl = preset.baseUrl
@@ -888,8 +903,15 @@ fun SgmyAiAnalysisSheet(
                                 overrideApiKey = apiKey,
                             )
                             loading = false
-                            res.onSuccess { outputText = it }
-                                .onFailure { errorText = it.message ?: requestFailedText }
+                                    res.onSuccess { outputText = it }
+                                        .onFailure { t ->
+                                            errorText = when ((t as? AiAnalysisService.AiTaskException)?.kind) {
+                                                AiAnalysisService.ErrorKind.NO_API_KEY -> noApiKeyText
+                                                AiAnalysisService.ErrorKind.EMPTY_INPUT -> emptyLineText
+                                                AiAnalysisService.ErrorKind.EMPTY_RESPONSE -> emptyResponseText
+                                                null -> t.message ?: requestFailedText
+                                            }
+                                        }
                         }
                     },
                 ) {
@@ -961,6 +983,16 @@ private fun StyleFilterDropdown(
             }
         }
     }
+}
+
+/** AI 服务商预设的本地化显示名（替代 core/data 中 ProviderPreset.name 的中文硬编码）。 */
+@StringRes
+private fun aiProviderPresetLabelRes(index: Int): Int = when (index) {
+    0 -> R.string.dlg_ai_provider_deepseek
+    1 -> R.string.dlg_ai_provider_openrouter
+    2 -> R.string.dlg_ai_provider_gemini
+    3 -> R.string.dlg_ai_provider_bailian
+    else -> R.string.dlg_ai_provider_custom
 }
 
 /** 分辨率预设的本地化显示名（替代 domain 枚举中的 labelZh）。 */

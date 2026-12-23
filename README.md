@@ -44,7 +44,7 @@ A subtitle editor for Android that follows the workflow of desktop [Aegisub](htt
 Eight tools: crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry` + `\org`, `\fscx/\fscy`, rectangular `\clip/\iclip`, vector `\clip/\iclip`; live coordinate HUD, pinch / `Ctrl+wheel` zoom (50 %–300 %), safe-area guides, right-click video menu.
 
 ### Automation
-- **Lua scripts (Automation 4)**: load any `.lua` script; macros registered with `aegisub.register_macro` are listed and can be run; `aegisub.dialog.display` is rendered as a native form. Ships the upstream `include` libraries (`karaskel`, `utils`, `cleantags`, `unicode`), so scripts like `kara-templater.lua` work. Errors are reported, never crash the app. Limitations: no `ffi`, no `re` (lpeg), no MoonScript, no file system access, `text_extents` is an estimate.
+- **Lua scripts (Automation 4)**: load any `.lua` script; macros registered with `aegisub.register_macro` are listed and can be run; `aegisub.dialog.display` is rendered as a native form. Ships the upstream `include` libraries (`karaskel`, `utils`, `cleantags`, `unicode`), so scripts like `kara-templater.lua` work. Scripts run in a sandbox (no file or process access, no Java interop) with a Cancel button and a 5-minute watchdog; errors are reported, never crash the app. `text_extents` measures with the system font engine (embedded fonts included). Limitations: no `ffi`, no `re` (lpeg), no MoonScript.
 - Built-in Automation macros (Kotlin): Karaoke Templater (`line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!expressions!`), Clean Tags, Strip Tags, Add Edge Blur, Make Fullwidth, Karaoke Auto Lead-In, Select Overlaps.
 
 ### SGMY tools (ported from `samgum/Aegisub`)
@@ -112,7 +112,7 @@ Single-key bindings only fire when the edit box is not focused; inside the edit 
 | ASS/SSA/SRT/VTT parsing and writing | ✅ matches Aegisub | Attachments, `[Script Info]` comments, dialogue whitespace, comma sanitising; covered by unit tests (`UpstreamParityRegressionTest`, Matroska and Lua tests, ~450 tests). |
 | Line operations, timing processor, paste-over, sort, resampler, framerate transform, recombine | ✅ ported from upstream logic | Behaviour compared against `TypesettingTools/Aegisub` sources. |
 | Karaoke Templater (built-in) | 🟡 subset | Bundled behaviour only; for `code line/syl/once`, `retime`, `relayer` use the Lua runtime with the real `kara-templater.lua`. |
-| Lua / Automation 4 | 🟡 subset of the API | `register_macro`, `dialog.display`, `progress`, `debug`, `text_extents` (estimate), `video_size`, `parse_karaoke_data`, `include` of bundled libraries. No `ffi`, `re`, MoonScript, file IO. |
+| Lua / Automation 4 | 🟡 subset of the API | `register_macro`, `dialog.display`, `progress`, `debug`, `text_extents` (system font metrics), `video_size`, `parse_karaoke_data`, `include` of bundled libraries. No `ffi`, `re`, MoonScript, file IO. |
 | Preview rendering | 🟡 approximation | Renders `\an`, margins, `\pos/\move`, `\fad/\fade`, `\t`, `\frz`, `\fscx/y`, `\fsp`, per-span `\fs \bord \shad` colours, `\clip/\iclip`, `\k/\ko/\kf` (glyph-width sweep), `\p` drawings, collision avoidance, `\q2`. `\blur/\be`, `\frx/\fry`, `\q0/\q3`, B-splines are approximations. |
 | Fonts | 🟡 | Embedded `[Fonts]` (and MKV fonts) are unpacked and used for preview; system fonts are matched by family only. |
 | Video | 🟡 | Media3 decoding; no Avisynth/VapourSynth; Dolby Vision profile 5 is not tone-mapped. |
@@ -159,11 +159,11 @@ GitHub Actions runs the same command on every push and uploads the release APK a
 
 1. **libass JNI backend** for pixel-exact preview (highest priority).
 2. Renderer polish: `\blur/\be`, `\q0/\q3`, real B-splines, fontconfig-style matching.
-3. Lua: `re` (lpeg), more of the Auto4 API, `text_extents` with real font metrics.
+3. Lua: `re` (lpeg), more of the Auto4 API.
 4. Full-resolution spectrum cache like desktop Aegisub.
-5. Some ViewModel status messages are still Chinese-only.
 
 ## License and provenance
 
 BSD 3-Clause — see [LICENCE](LICENCE). Independently implemented, ported and adapted from [samgum/Aegisub](https://github.com/samgum/Aegisub) and upstream [Aegisub](http://www.aegisub.org) (BSD); bundles Aegisub's `automation/include` Lua libraries (BSD) and [LuaJ](https://github.com/luaj/luaj) 3.0.1 (MIT). Maintained by **伤感咩吖 (`samgum`)**.
+
 

@@ -44,7 +44,7 @@
 八种工具：十字定位、`\pos`、`\move`、`\frz`、`\frx/\fry` + `\org`、`\fscx/\fscy`、矩形 `\clip/\iclip`、矢量 `\clip/\iclip`；实时坐标 HUD、双指 / `Ctrl+滚轮` 缩放（50%–300%）、安全区参考线、视频右键菜单。
 
 ### 自动化
-- **Lua 脚本（Automation 4）**：加载任意 `.lua` 脚本，列出 `aegisub.register_macro` 注册的宏并运行；`aegisub.dialog.display` 以原生表单呈现。随包附带上游 `include` 库（`karaskel`、`utils`、`cleantags`、`unicode`），`kara-templater.lua` 等脚本可直接运行。脚本出错只提示，不会崩溃。限制：无 `ffi`、无 `re`（lpeg）、无 MoonScript、无文件系统访问、`text_extents` 为估算值。
+- **Lua 脚本（Automation 4）**：加载任意 `.lua` 脚本，列出 `aegisub.register_macro` 注册的宏并运行；`aegisub.dialog.display` 以原生表单呈现。随包附带上游 `include` 库（`karaskel`、`utils`、`cleantags`、`unicode`），`kara-templater.lua` 等脚本可直接运行。脚本在沙箱中运行（无文件/进程访问、无 Java 互操作），提供取消按钮与 5 分钟看门狗；出错只提示，不会崩溃。`text_extents` 使用系统字体引擎测量（含内嵌字体）。限制：无 `ffi`、无 `re`（lpeg）、无 MoonScript。
 - 内置 Automation 宏（Kotlin 实现）：Karaoke Templater（`line / pre-line / syl / char`、`all`、`noblank`、`notext`、`keeptags`、`fx`、`repeat N`、`$变量`、`!表达式!`）、Clean Tags、Strip Tags、Add Edge Blur、Make Fullwidth、Karaoke Auto Lead-In、Select Overlaps。
 
 ### SGMY 工具（移植自 `samgum/Aegisub`）
@@ -112,7 +112,7 @@
 | ASS/SSA/SRT/VTT 解析与写出 | ✅ 与 Aegisub 一致 | 附件、`[Script Info]` 注释、正文空白、逗号处理均可往返；有单元测试（`UpstreamParityRegressionTest`、Matroska、Lua 测试，共约 450 个）。 |
 | 行操作、时间后处理、粘贴覆盖、排序、重采样、帧率变换、重组 | ✅ 按上游逻辑移植 | 行为对照 `TypesettingTools/Aegisub` 源码实现。 |
 | Karaoke Templater（内置） | 🟡 子集 | 仅内置行为；需要 `code line/syl/once`、`retime`、`relayer` 时请用 Lua 运行时加载原版 `kara-templater.lua`。 |
-| Lua / Automation 4 | 🟡 API 子集 | `register_macro`、`dialog.display`、`progress`、`debug`、`text_extents`（估算）、`video_size`、`parse_karaoke_data`、随包 `include` 库。无 `ffi`、`re`、MoonScript、文件读写。 |
+| Lua / Automation 4 | 🟡 API 子集 | `register_macro`、`dialog.display`、`progress`、`debug`、`text_extents`（系统字体度量）、`video_size`、`parse_karaoke_data`、随包 `include` 库。无 `ffi`、`re`、MoonScript、文件读写。 |
 | 预览渲染 | 🟡 近似 | 渲染 `\an`、边距、`\pos/\move`、`\fad/\fade`、`\t`、`\frz`、`\fscx/y`、`\fsp`、逐段 `\fs \bord \shad` 颜色、`\clip/\iclip`、`\k/\ko/\kf`（按字形宽度扫词）、`\p` 绘图、行碰撞、`\q2`。`\blur/\be`、`\frx/\fry`、`\q0/\q3`、B 样条为近似。 |
 | 字体 | 🟡 | 内嵌 `[Fonts]`（及 MKV 字体）会解包并用于预览；系统字体仅按名称族匹配。 |
 | 视频 | 🟡 | Media3 解码；无 Avisynth/VapourSynth；Dolby Vision Profile 5 不做色调映射。 |
@@ -159,11 +159,11 @@ GitHub Actions 在每次推送时执行同一命令，并上传 Release APK 产�
 
 1. **libass JNI 后端**，像素级预览（最高优先级）。
 2. 渲染细节：`\blur/\be`、`\q0/\q3`、真正的 B 样条、字体样式匹配。
-3. Lua：`re`（lpeg）、更多 Auto4 API、基于真实字体度量的 `text_extents`。
+3. Lua：`re`（lpeg）、更多 Auto4 API。
 4. 桌面 Aegisub 那样的全分辨率频谱缓存。
-5. 部分 ViewModel 状态消息仍只有中文。
 
 ## 许可证与来源
 
 BSD 3-Clause，见 [LICENCE](LICENCE)。独立实现，移植并改编自 [samgum/Aegisub](https://github.com/samgum/Aegisub) 与上游 [Aegisub](http://www.aegisub.org)（BSD）；随包附带 Aegisub 的 `automation/include` Lua 库（BSD）与 [LuaJ](https://github.com/luaj/luaj) 3.0.1（MIT）。由 **伤感咩吖（`samgum`）** 维护。
+
 

@@ -24,9 +24,9 @@ In the app:
 
 1. **libass JNI backend** — optional pixel-exact rendering next to the Compose renderer (NDK build of libass + FreeType/HarfBuzz/FriBidi, font provider for embedded fonts, blend onto the video surface).
 2. **Renderer polish** — exact `\blur/\be` (currently a layered approximation), `\q0/\q3` wrapping, real B-splines, font-config style matching.
-3. **Lua runtime** — `re` (needs an lpeg port), remaining Auto4 API (`code line/syl/once` helpers, `retime`, `relayer`), `text_extents` with real font metrics, MoonScript.
+3. **Lua runtime** — `re` (needs an lpeg port), remaining Auto4 API (`code line/syl/once` helpers, `retime`, `relayer`), MoonScript.
 4. **Full-resolution spectrum cache** and scroll-synced waveform like desktop Aegisub.
-5. **Localization** — the last Chinese-only status messages; Japanese / French resources.
+5. **Localization** — Japanese / French resources.
 6. **Pixel-accurate dummy video** — optional checkerboard/solid canvas is available; a real frame-from-video preview for HDR sources follows the browser/hardware decoder.
 
 ## Done
@@ -36,4 +36,5 @@ In the app:
 - Milestone 3 — Adaptive workspace UI, keyboard/mouse, dialogs, bilingual README.
 - v1.0.0 — Release build configuration and CI.
 - v1.0.1 — Upstream-parity pass (ASS/SSA/SRT/VTT parsing, Karaoke Templater semantics, framerate/resampler, Recombine Lines), renderer fidelity (`\p`, `\kf`, per-span tags, embedded fonts, letterbox-aware mapping), hardware hotkeys fixed, input and data-safety fixes, MKV import, Lua (Automation 4) runtime, Chinese/English string resources, removal of the unrouted legacy screens.
+
 

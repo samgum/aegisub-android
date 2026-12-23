@@ -210,9 +210,10 @@ class WorkspaceViewModel @Inject constructor(
     private val projectNameFlow = projectRepo.observeProject(projectId)
         .map { project ->
             project?.name?.let { ProjectName(it) }
-                ?: ProjectName("字幕工程 #$projectId", UiText.Resource(R.string.vm_project_fallback_name, listOf(projectId)))
+                // 文件名用 ASCII：导出文件名不应随界面语言出现无法保存的字符；显示标题走资源
+            ?: ProjectName("Subtitles #$projectId", UiText.Resource(R.string.vm_project_fallback_name, listOf(projectId)))
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ProjectName("字幕工程", UiText.Resource(R.string.vm_project_default_name, emptyList())))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ProjectName("Subtitles", UiText.Resource(R.string.vm_project_default_name, emptyList())))
 
     private val settingsFlow = settingsRepo.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
@@ -241,6 +242,8 @@ class WorkspaceViewModel @Inject constructor(
     private val _embeddedFonts = MutableStateFlow<Map<String, FontFamily>>(emptyMap())
     val embeddedFonts: StateFlow<Map<String, FontFamily>> = _embeddedFonts.asStateFlow()
     private var embeddedFontsKey: String? = null
+    /** 内嵌字体解包后的文件（按小写字体族名），供 Lua `text_extents` 用系统字体引擎测量。 */
+    private var embeddedFontFiles: Map<String, java.io.File> = emptyMap()
 
     /** 音频提取任务：重新挂载/关闭媒体时取消，避免旧结果覆盖新结果。 */
     private var extractionJobs: List<Job> = emptyList()
@@ -329,7 +332,7 @@ class WorkspaceViewModel @Inject constructor(
 
     private fun loadEmbeddedFonts(script: AssScript?) {
         val fonts = script?.attachments.orEmpty().filter { it.group == AttachmentGroup.FONT }
-        val key = fonts.joinToString("|") { "${it.fileName}:${it.encodedData.length}" }
+        val key = fonts.joinToString("|") { "${it.fileName}:${attHash(it)}" }
         if (key == embeddedFontsKey) return
         embeddedFontsKey = key
         if (fonts.isEmpty()) {
@@ -339,20 +342,29 @@ class WorkspaceViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val dir = File(appContext.cacheDir, "embedded-fonts").apply { mkdirs() }
             val map = HashMap<String, FontFamily>()
+            val files = HashMap<String, File>()
+            val keep = HashSet<String>()
             for (att in fonts) {
                 runCatching {
-                    val file = File(dir, "${att.fileName.hashCode()}-${att.displayFileName}")
+                    val file = File(dir, "${attHash(att)}-${att.displayFileName}")
+                    keep += file.name
                     if (!file.exists() || file.length() == 0L) file.writeBytes(att.decodeBytes())
                     // 先用系统字体引擎校验文件确实是可解析的字体，再交给 Compose
                     android.graphics.Typeface.createFromFile(file)
                     val family = att.displayFileName.substringBeforeLast('.')
                     map[family.lowercase()] = FontFamily(Font(file))
+                    files[family.lowercase()] = file
                 }
             }
+            // 清理不再属于当前脚本的旧字体文件，避免缓存目录无限增长
+            dir.listFiles()?.forEach { if (it.name !in keep) runCatching { it.delete() } }
             // 同一脚本在解包期间被替换时丢弃本次结果
-            if (key == embeddedFontsKey) _embeddedFonts.value = map
+            if (key == embeddedFontsKey) { _embeddedFonts.value = map; embeddedFontFiles = files }
         }
     }
+
+    private fun attHash(att: io.github.samgum.aegisub.domain.model.AssAttachment): Int =
+        att.fileName.hashCode() * 31 + att.encodedData.hashCode()
 
     fun clearBanner() {
         _statusBanner.value = null
@@ -1479,9 +1491,25 @@ class WorkspaceViewModel @Inject constructor(
 
         override fun isCancelled(): Boolean = luaCancelRequested.get()
 
-        override fun onProgress(percent: Int, task: String?) {
-            _lua.value = _lua.value.copy(progressPercent = percent, progressTask = task ?: _lua.value.progressTask)
-        }
+        /** 用系统字体引擎测量（内嵌字体优先），供 `aegisub.text_extents` 使用；返回 [宽, 高, 下伸, 上伸]（像素）。 */
+        @android.annotation.SuppressLint("WrongConstant") // style 为 BOLD/ITALIC 位组合，Typeface.create 接受
+        override fun measureText(font: String, fontSize: Double, bold: Boolean, italic: Boolean, spacing: Double, text: String): DoubleArray? = runCatching {
+            val style = (if (bold) android.graphics.Typeface.BOLD else 0) or (if (italic) android.graphics.Typeface.ITALIC else 0)
+            val file = embeddedFontFiles[font.lowercase()]
+            val tf: android.graphics.Typeface = if (file != null) {
+                val fromFile = android.graphics.Typeface.createFromFile(file)
+                if (fromFile.style != style) android.graphics.Typeface.create(fromFile, style) else fromFile
+            } else {
+                android.graphics.Typeface.create(font, style)
+            }
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = tf
+                textSize = fontSize.toFloat()
+                if (fontSize > 0) letterSpacing = (spacing / fontSize).toFloat()
+            }
+            val metrics = paint.fontMetrics
+            doubleArrayOf(paint.measureText(text).toDouble(), (-metrics.top + metrics.bottom).toDouble(), metrics.bottom.toDouble(), (-metrics.ascent - metrics.descent + metrics.bottom).toDouble())
+        }.getOrNull()
 
         override fun getClipboard(): String = runCatching {
             val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1510,7 +1538,7 @@ class WorkspaceViewModel @Inject constructor(
                 _lua.value = LuaState(scriptName = name, macros = result.macros, error = result.error, log = result.log)
                 if (result.ok) postBanner(R.string.vm_lua_loaded, result.macros.size)
             } ?: run {
-                _lua.value = LuaState(scriptName = name, error = source.exceptionOrNull()?.message ?: "无法读取脚本")
+                _lua.value = LuaState(scriptName = name, error = source.exceptionOrNull()?.message ?: "Cannot read script")
             }
         }
     }

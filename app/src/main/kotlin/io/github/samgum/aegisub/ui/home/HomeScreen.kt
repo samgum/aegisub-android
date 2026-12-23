@@ -100,6 +100,7 @@ fun HomeScreen(
     // 持久化到工程记录里的名称由 UI 层按当前语言解析后传入 ViewModel
     val untitledNameFormat = stringResource(R.string.home_untitled_format)
     val copySuffix = stringResource(R.string.home_copy_suffix)
+    val importFallbackName = stringResource(R.string.home_import_fallback_name)
 
     var searchQuery by remember { mutableStateOf("") }
     var renamingProject by remember { mutableStateOf<Project?>(null) }
@@ -109,7 +110,7 @@ fun HomeScreen(
         onExternalUriConsumed()
         val (name, content) = readSubtitleFile(context, uri)
         if (content.isNotBlank()) {
-            viewModel.importSubtitle(name, content) { id -> onOpenProject(id) }
+            viewModel.importSubtitle(name, content, importFallbackName) { id -> onOpenProject(id) }
         }
     }
 
@@ -117,7 +118,7 @@ fun HomeScreen(
         if (uri != null) {
             scope.launch {
                 val (name, content) = readSubtitleFile(context, uri)
-                viewModel.importSubtitle(name, content) { id -> onOpenProject(id) }
+                viewModel.importSubtitle(name, content, importFallbackName) { id -> onOpenProject(id) }
             }
         }
     }

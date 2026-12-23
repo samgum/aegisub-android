@@ -29,11 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssStyle
+import io.github.samgum.aegisub.feature.editor.R
 
 /**
  * 样式助手（复刻桌面 Aegisub Styling Assistant）：
@@ -69,35 +71,35 @@ fun StylingAssistantSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("样式助手", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.tool_styling), style = MaterialTheme.typography.titleLarge)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "第 ${position + 1} / $total 行",
+                        stringResource(R.string.assistant_line_position, position + 1, total),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(end = 4.dp),
                     )
                     IconButton(onClick = onPrev, enabled = position > 0) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "上一行")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.assistant_prev_line))
                     }
                     IconButton(onClick = onNext, enabled = position < total - 1) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "下一行")
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.assistant_next_line))
                     }
                 }
             }
             Text(
-                text = event.strippedText.ifBlank { "（空行）" },
+                text = event.strippedText.ifBlank { stringResource(R.string.styling_empty_line) },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             Text(
-                "当前样式：${event.style}",
+                stringResource(R.string.styling_current_style, event.style),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text("点选样式以应用到当前行（并自动前进）", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.styling_hint), style = MaterialTheme.typography.labelMedium)
 
             // 样式列表
             LazyColumn(
@@ -146,7 +148,7 @@ private fun StyleChoiceRow(style: AssStyle, selected: Boolean, onClick: () -> Un
                 else MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                "${style.font} ${style.fontSize.toInt()}px · 对齐 ${style.alignment}",
+                stringResource(R.string.styling_style_meta, style.font, style.fontSize.toInt(), style.alignment),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
