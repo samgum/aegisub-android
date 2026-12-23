@@ -176,4 +176,5 @@
     <string name="ws_nav_styles">Styles</string>
     <string name="ws_nav_export">Export</string>
     <string name="menu_set_line_font">Set font for selected lines…</string>
+    <string name="menu_exact_preview">Exact preview (libass)</string>
 </resources>

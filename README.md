@@ -22,7 +22,7 @@ Captured from the v1.0.1 build on an Android 15 tablet-size screen (1600×1000, 
 | ![Font picker dialog](docs/screenshots/font-picker.png) | ![Home screen](docs/screenshots/home.png) |
 
 
-> **What this is and is not.** This is an independent re-implementation, not a port of Aegisub's C++ code. The preview renderer is written in Compose Canvas and *approximates* libass — fine for timing, translation, styling and simple typesetting, but not pixel-identical to a player. Lua runs on a pure-Java interpreter with an Auto4-compatible API subset. There is no libass, Avisynth/VapourSynth or MKV video decoding. See [Fidelity](#fidelity-what-matches-and-what-does-not).
+> **What this is and is not.** This is an independent re-implementation, not a port of Aegisub's C++ code. The video preview renders subtitles with **libass** (the same library mpV/VLC use), so what you see is what a player shows; a Compose-Canvas approximation remains as a fallback and powers the drag handles of the visual typesetting tools. Lua runs on a pure-Java interpreter with an Auto4-compatible API subset, `lpeg`/`re` and MoonScript. There is no Avisynth/VapourSynth or MKV video decoding. See [Fidelity](#fidelity-what-matches-and-what-does-not).
 
 ## Table of contents
 
@@ -55,7 +55,7 @@ Captured from the v1.0.1 build on an Android 15 tablet-size screen (1600×1000, 
 Eight tools: crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry` + `\org`, `\fscx/\fscy`, rectangular `\clip/\iclip`, vector `\clip/\iclip`; live coordinate HUD, pinch / `Ctrl+wheel` zoom (50 %–300 %), safe-area guides, right-click video menu.
 
 ### Automation
-- **Lua scripts (Automation 4)**: load any `.lua` script; macros registered with `aegisub.register_macro` are listed and can be run; `aegisub.dialog.display` is rendered as a native form. Ships the upstream `include` libraries (`karaskel`, `utils`, `cleantags`, `unicode`), so scripts like `kara-templater.lua` work. Scripts run in a sandbox (no file or process access, no Java interop) with a Cancel button and a 5-minute watchdog; errors are reported, never crash the app. `text_extents` measures with the system font engine (embedded fonts included). Limitations: no `ffi`, no `re` (lpeg), no MoonScript.
+- **Lua scripts (Automation 4)**: load any `.lua` script; macros registered with `aegisub.register_macro` are listed and can be run; `aegisub.dialog.display` is rendered as a native form. Ships the upstream `include` libraries (`karaskel`, `utils`, `cleantags`, `unicode`), so scripts like `kara-templater.lua` work. `require "lpeg"` / `"re"` are served by a bundled pure-Lua LPeg, `.moon` scripts are compiled by a bundled MoonScript, `text_extents` measures with the system font engine (embedded fonts included). Scripts run in a sandbox (no file or process access, no Java interop) with a Cancel button and a 5-minute watchdog; errors are reported, never crash the app. Limitation: no `ffi`.
 - Built-in Automation macros (Kotlin): Karaoke Templater (`line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!expressions!`), Clean Tags, Strip Tags, Add Edge Blur, Make Fullwidth, Karaoke Auto Lead-In, Select Overlaps.
 
 ### SGMY tools (ported from `samgum/Aegisub`)
@@ -123,11 +123,11 @@ Single-key bindings only fire when the edit box is not focused; inside the edit 
 | ASS/SSA/SRT/VTT parsing and writing | ✅ matches Aegisub | Attachments, `[Script Info]` comments, dialogue whitespace, comma sanitising; covered by unit tests (`UpstreamParityRegressionTest`, Matroska and Lua tests, ~450 tests). |
 | Line operations, timing processor, paste-over, sort, resampler, framerate transform, recombine | ✅ ported from upstream logic | Behaviour compared against `TypesettingTools/Aegisub` sources. |
 | Karaoke Templater (built-in) | 🟡 subset | Bundled behaviour only; for `code line/syl/once`, `retime`, `relayer` use the Lua runtime with the real `kara-templater.lua`. |
-| Lua / Automation 4 | 🟡 subset of the API | `register_macro`, `dialog.display`, `progress`, `debug`, `text_extents` (system font metrics), `video_size`, `parse_karaoke_data`, `include` of bundled libraries. No `ffi`, `re`, MoonScript, file IO. |
-| Preview rendering | 🟡 approximation | Renders `\an`, margins, `\pos/\move`, `\fad/\fade`, `\t`, `\frz`, `\fscx/y`, `\fsp`, per-span `\fs \bord \shad` colours, `\clip/\iclip`, `\k/\ko/\kf` (glyph-width sweep), `\p` drawings, collision avoidance, `\q2`. `\blur/\be`, `\frx/\fry`, `\q0/\q3`, B-splines are approximations. |
+| Lua / Automation 4 | 🟡 subset of the API | `register_macro`, `dialog.display`, `progress`, `debug`, `text_extents` (system font metrics), `video_size`, `parse_karaoke_data`, `include` of bundled libraries, `lpeg`/`re` (pure-Lua LPeg), MoonScript (`.moon`). No `ffi` or file IO. |
+| Preview rendering | ✅ libass (View → Exact preview) with a 🟡 Compose fallback | libass renders the real thing (blur, 3D rotation, wrapping, splines, fonts). The fallback and the typesetting handles use the built-in approximation: `\an`, margins, `\pos/\move`, `\fad/\fade`, `\t`, `\frz`, `\fscx/y`, `\fsp`, per-span `\fs \bord \shad` colours, `\clip/\iclip`, `\k/\ko/\kf` (glyph-width sweep), `\p` drawings, collision avoidance, `\q2`. `\blur/\be`, `\frx/\fry`, `\q0/\q3`, B-splines are approximations. |
 | Fonts | 🟡 | Embedded `[Fonts]` (and MKV fonts) are unpacked and used for preview; system fonts are matched by family only. |
 | Video | 🟡 | Media3 decoding; no Avisynth/VapourSynth; Dolby Vision profile 5 is not tone-mapped. |
-| Pixel-identical libass output | ❌ | Requires a libass JNI backend (see roadmap). |
+| Pixel-identical libass output | ✅ | libass 0.17.4 via JNI (`io.github.peerless2012:ass-kt`); toggle *View → Exact preview (libass)*. |
 
 The per-feature matrix lives in [docs/COMPARISON.md](docs/COMPARISON.md); the roadmap in [ROADMAP.md](ROADMAP.md); release history in [CHANGELOG.md](CHANGELOG.md).
 
@@ -168,12 +168,13 @@ GitHub Actions runs the same command on every push and uploads the release APK a
 
 ## Known limitations and roadmap
 
-1. **libass JNI backend** for pixel-exact preview (highest priority).
-2. Renderer polish: `\blur/\be`, `\q0/\q3`, real B-splines, fontconfig-style matching.
-3. Lua: `re` (lpeg), more of the Auto4 API.
-4. Full-resolution spectrum cache like desktop Aegisub.
+1. Renderer polish of the Compose fallback (used for typesetting handles): `\blur/\be`, `\q0/\q3`, real B-splines.
+2. Lua: remaining Auto4 API (`retime`, `relayer`, `code line/syl/once` helpers).
+3. Full-resolution spectrum cache like desktop Aegisub.
 
 ## License and provenance
+
+Bundled third-party components (libass, LuaJ, LuLPeg, MoonScript, Aegisub include libraries) and their licences are listed in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
 
 BSD 3-Clause — see [LICENCE](LICENCE). Independently implemented, ported and adapted from [samgum/Aegisub](https://github.com/samgum/Aegisub) and upstream [Aegisub](http://www.aegisub.org) (BSD); bundles Aegisub's `automation/include` Lua libraries (BSD) and [LuaJ](https://github.com/luaj/luaj) 3.0.1 (MIT). Maintained by **伤感咩吖 (`samgum`)**.
 

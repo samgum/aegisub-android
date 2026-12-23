@@ -17,17 +17,17 @@ What is in place and tested (domain layer, 400+ unit tests):
 In the app:
 
 - Adaptive workspace for phones, tablets/DeX and foldables; keyboard + mouse support (hotkeys were re-based on Android key codes in 1.0.1); visual typesetting tools; waveform/spectrogram timing deck; dummy video.
-- Compose-based preview renderer with embedded-font support, `\p` drawings, glyph-width `\kf` sweep and collision avoidance (approximate).
+- libass (JNI) exact preview, togglable; Compose-based fallback renderer with embedded-font support, `\p` drawings, glyph-width `\kf` sweep and collision avoidance (approximate) used for typesetting handles.
+- Lua: `lpeg`/`re` (pure-Lua LuLPeg) and MoonScript (`.moon`) bundled.
 - MKV import and a Lua script runner with a generic `aegisub.dialog.display` form.
 
 ## Known gaps (in priority order)
 
-1. **libass JNI backend** — optional pixel-exact rendering next to the Compose renderer (NDK build of libass + FreeType/HarfBuzz/FriBidi, font provider for embedded fonts, blend onto the video surface).
-2. **Renderer polish** — exact `\blur/\be` (currently a layered approximation), `\q0/\q3` wrapping, real B-splines, font-config style matching.
-3. **Lua runtime** — `re` (needs an lpeg port), remaining Auto4 API (`code line/syl/once` helpers, `retime`, `relayer`), MoonScript.
-4. **Full-resolution spectrum cache** and scroll-synced waveform like desktop Aegisub.
-5. **Localization** — Japanese / French resources.
-6. **Pixel-accurate dummy video** — optional checkerboard/solid canvas is available; a real frame-from-video preview for HDR sources follows the browser/hardware decoder.
+1. **Renderer polish (Compose fallback)** — `\blur/\be`, `\q0/\q3` wrapping, real B-splines, font-config style matching; wire the typesetting handles to libass output.
+2. **Lua runtime** — remaining Auto4 API (`code line/syl/once` helpers, `retime`, `relayer`); `ffi` is out of scope on a Java VM.
+3. **Full-resolution spectrum cache** and scroll-synced waveform like desktop Aegisub.
+4. **Localization** — Japanese / French resources.
+5. **Pixel-accurate dummy video** — optional checkerboard/solid canvas is available; a real frame-from-video preview for HDR sources follows the browser/hardware decoder.
 
 ## Done
 

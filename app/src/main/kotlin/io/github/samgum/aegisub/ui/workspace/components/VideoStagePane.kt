@@ -309,7 +309,18 @@ fun VideoStagePane(
                         )
                     }
 
-                    SubtitleOverlay(
+                    val libassSession = io.github.samgum.aegisub.feature.preview.components.rememberLibassSession()
+                    val libassOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled && libassSession.available
+                    // 精确预览（libass）与可视化排版工具不能同时工作：拖动时切回内置近似渲染器，它知道当前行
+                    val typesettingActive = visualOverlayEnabled && activeEvent != null
+                    if (libassOn && !typesettingActive) {
+                        io.github.samgum.aegisub.feature.preview.components.LibassSubtitleOverlay(
+                            session = libassSession,
+                            script = script,
+                            timeMs = playback.positionMs,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else SubtitleOverlay(
                         renderInfos = renderInfos,
                         modifier = Modifier.fillMaxSize(),
                         // 外层 Box 已按视频宽高比定尺寸：字幕直接映射到整个容器

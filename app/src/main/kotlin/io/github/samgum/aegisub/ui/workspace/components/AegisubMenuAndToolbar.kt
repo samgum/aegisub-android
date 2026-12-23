@@ -323,6 +323,15 @@ fun DesktopMenuAndToolbar(
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.SUBS_ONLY)
                     }
                     HorizontalDivider()
+                    if (io.github.samgum.aegisub.feature.preview.components.LibassAvailability.available) {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        val exactOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled
+                        val exactLabel = stringResource(R.string.menu_exact_preview)
+                        ShortcutMenuItem(if (exactOn) "✓ $exactLabel" else exactLabel) {
+                            dismiss()
+                            io.github.samgum.aegisub.feature.preview.components.LibassPrefs.setEnabled(ctx.applicationContext, !exactOn)
+                        }
+                    }
                     ShortcutMenuItem(stringResource(R.string.menu_cycle_tag_mode), "Ctrl+Shift+T") { dismiss(); onCycleTagMode() }
                     ShortcutMenuItem(stringResource(R.string.menu_settings)) { dismiss(); onOpenSettings() }
                     ShortcutMenuItem(stringResource(R.string.menu_about)) { dismiss(); onOpenAbout() }

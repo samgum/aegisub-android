@@ -31,6 +31,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - Removed ~5 100 lines of unrouted legacy `EditorScreen` / `PreviewScreen` code.
 - README, `docs/COMPARISON.md` and `ROADMAP.md` now state parity levels (ported / approximate / missing) instead of claiming a complete replica; GitHub Actions bumped to checkout@v5 / setup-java@v5 / upload-artifact@v5.
 
+### Added (second pass)
+- **libass exact preview**: subtitles in the video pane are rendered by libass 0.17.4 through JNI
+  (`io.github.peerless2012:ass-kt`), pixel-identical to players; *View → Exact preview (libass)* toggles back to the
+  built-in Compose renderer, which keeps powering the visual-typesetting drag handles.
+- **`lpeg` / `re`** for Lua scripts via the bundled pure-Lua LuLPeg (one LuaJ compatibility patch), and **MoonScript**:
+  `.moon` scripts are compiled on load by the bundled MoonScript 0.8.0 (pure-Lua generated parser).
+- `require` inside scripts is now restricted to `package.loaded` / `preload` and the bundled `automation/` resources.
+- **Font picker** (system fonts with live previews, embedded `[Fonts]`, or type a name) for `\fn…` and style fonts.
+- **Input fields reworked**: commit-on-Done/focus-loss parsing with inline validation (details above).
+
 ### Fixed (independent review round)
 - **Undo/redo persistence**: undo/redo now mark the project dirty so autosave/flush write them; text coalescing
   only when the previous step is undoable and reset by every other edit (typing after undo kept the original).

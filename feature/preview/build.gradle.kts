@@ -33,7 +33,9 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
-    implementation(project(":core:data"))
+implementation(project(":core:data"))
+// libass (ISC) with a Kotlin/JNI wrapper (MIT): pixel-exact subtitle preview
+implementation("io.github.peerless2012:ass-kt:0.5.1")
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.core:core-ktx:1.15.0")

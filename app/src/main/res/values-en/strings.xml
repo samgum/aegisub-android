@@ -26,7 +26,7 @@
     <!-- About -->
     <string name="about_title">About</string>
     <string name="about_app_name">Aegisub SGMY Android</string>
-    <string name="about_tagline">An Android subtitle editor following the desktop Aegisub workflow with the samgum/Aegisub (SGMY) tools and Automation 4 Lua scripts, for phones, tablets and foldables. Preview is an approximation; no libass.</string>
+    <string name="about_tagline">An Android subtitle editor following the desktop Aegisub workflow with the samgum/Aegisub (SGMY) tools and Automation 4 Lua scripts, for phones, tablets and foldables. Pixel-exact libass preview; lpeg/re and MoonScript supported.</string>
     <string name="about_author_label">Author / Maintainer</string>
     <string name="about_author_value">伤感咩吖</string>
     <string name="about_license_label">License</string>

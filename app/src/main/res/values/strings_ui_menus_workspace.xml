@@ -176,4 +176,5 @@
     <string name="ws_nav_styles">样式</string>
     <string name="ws_nav_export">导出</string>
     <string name="menu_set_line_font">为选中行设置字体…</string>
+    <string name="menu_exact_preview">精确预览（libass）</string>
 </resources>

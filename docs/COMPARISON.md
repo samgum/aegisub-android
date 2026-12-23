@@ -48,7 +48,7 @@ Status legend:
 | `\frx` / `\fry` | 🟡 | Approximated with `cos` compression |
 | `\q0` / `\q3` wrapping styles | 🟡 | Treated like `\q1` (word wrap); `\q2` disables wrapping |
 | Embedded fonts | 🟡 | `[Fonts]` are unpacked and used; system fonts are matched by family name only |
-| Pixel-identical libass output | ❌ | Requires a libass JNI backend (see ROADMAP) |
+| Pixel-identical libass output | ✅ | libass 0.17.4 through JNI (`io.github.peerless2012:ass-kt`, MIT wrapper; ISC libass). *View → Exact preview (libass)*; the Compose approximation remains as fallback and for typesetting handles |
 
 ## 4. Visual typesetting tools
 
@@ -67,10 +67,10 @@ Crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry` + `\org`, scale, rectangle clip,
 
 | Script / API | Status | Notes |
 |---|---|---|
-| User `.lua` scripts (Automation 4) | 🟡 | Runs on LuaJ (Lua 5.2 semantics, pure Java). API: `register_macro`, `dialog.display`, `progress`, `debug.out`, `text_extents` (system font metrics, embedded fonts included), `video_size`, `project_properties`, `parse_karaoke_data`, `clipboard`, `set_undo_point`; `subs` supports `insert/append/delete/deleterange`, negative-index assignment, `script_resolution()`. `include` loads bundled upstream libraries (karaskel, utils, cleantags, unicode). Not supported: `ffi`, `re`/lpeg, MoonScript, `io`/`os` file and process access, `dofile`/`loadfile`. The real upstream `kara-templater.lua` passes the unit test. |
+| User `.lua` scripts (Automation 4) | 🟡 | Runs on LuaJ (Lua 5.2 semantics, pure Java). API: `register_macro`, `dialog.display`, `progress`, `debug.out`, `text_extents` (system font metrics, embedded fonts included), `video_size`, `project_properties`, `parse_karaoke_data`, `clipboard`, `set_undo_point`; `subs` supports `insert/append/delete/deleterange`, negative-index assignment, `script_resolution()`. `include` loads bundled upstream libraries (karaskel, utils, cleantags, unicode). `require "lpeg"` / `"re"` are served by the bundled pure-Lua LuLPeg (LPeg 0.12 semantics), `.moon` scripts by the bundled MoonScript 0.8 compiler. Not supported: `ffi`, `io`/`os` file and process access, `dofile`/`loadfile`. The real upstream `kara-templater.lua` passes the unit test. |
 | Built-in Karaoke Templater (Kotlin) | 🟡 | `line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!math!` reimplemented. `code line/syl/once`, `retime`, `relayer`, `maxloop` are **not** supported here; use the Lua runtime with `kara-templater.lua` for those. Unsupported expressions are left verbatim. |
 | Clean Tags, Strip Tags, Edge Blur, Make Fullwidth, Karaoke Auto Lead-In, Select Overlaps | ✅ | |
-| `.moon` scripts | ❌ | No MoonScript compiler |
+| `.moon` scripts | ✅ | Bundled MoonScript 0.8.0 (MIT) compiles `.moon` on load; syntax errors carry line/column |
 
 ## 6. SGMY tools
 
