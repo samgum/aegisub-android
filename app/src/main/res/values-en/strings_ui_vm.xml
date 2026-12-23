@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Project-name fallbacks (persisted or shown in the top bar by WorkspaceViewModel / HomeViewModel) -->
+    <string name="vm_project_default_name">Subtitle project</string>
+    <string name="vm_project_fallback_name">Subtitle project #%1$d</string>
+    <string name="home_untitled_format">Untitled subtitles %1$s</string>
+    <string name="home_copy_suffix">" copy"</string>
+
+    <!-- Grid tag display mode -->
+    <string name="vm_tag_mode_show">Grid tag mode: show full tags {...}</string>
+    <string name="vm_tag_mode_simplify">Grid tag mode: simplify tags to ☼</string>
+    <string name="vm_tag_mode_hide">Grid tag mode: hide all override tags</string>
+
+    <!-- Media / keyframes / timecodes -->
+    <string name="vm_dummy_video_enabled">Enabled %1$d×%2$d (%3$sfps) dummy video canvas</string>
+    <string name="vm_timecodes_loaded">Loaded %1$d frame timecodes</string>
+    <string name="vm_keyframes_loaded">Loaded %1$d keyframes</string>
+    <string name="vm_no_keyframes">No keyframes loaded</string>
+    <string name="vm_snapped_scene">Snapped to the nearest scene keyframe</string>
+
+    <!-- Selection / line operations -->
+    <string name="vm_select_lines_matched">Matched and selected %1$d lines</string>
+    <string name="vm_times_continuous">Made adjacent subtitle times continuous</string>
+    <string name="vm_sorted_selected">Sorted %1$d selected lines in place</string>
+    <string name="vm_shift_to_video_done">Shifted to align with the current video time</string>
+    <string name="vm_paste_over_done">Pasted over the selected fields</string>
+    <string name="vm_text_import_parsed">Parsed %1$d lines by speaker delimiter</string>
+    <string name="vm_find_no_match">No match found</string>
+    <string name="vm_replace_all_done">Replaced all</string>
+
+    <!-- Automation macros -->
+    <string name="vm_kara_templater_none">No karaoke template lines (Comment: template ...) found</string>
+    <string name="vm_kara_templater_done">Karaoke templates expanded: %1$d templates → %2$d fx lines generated</string>
+    <string name="vm_clean_tags_done">Cleaned up tags: %1$d lines optimized</string>
+    <string name="vm_strip_tags_done">Stripped override tags from %1$d lines</string>
+    <string name="vm_add_edge_blur_done">Added {\\be1} edge blur to %1$d lines</string>
+    <string name="vm_make_fullwidth_done">Half-width to full-width: %1$d lines converted</string>
+    <string name="vm_kara_auto_leadin_done">Auto karaoke lead-in: bridged %1$d gaps between lines</string>
+    <string name="vm_no_overlaps">No overlapping lines found</string>
+    <string name="vm_overlaps_selected">Auto-selected %1$d overlapping lines</string>
+    <string name="vm_kara_template_inserted">Inserted a template syl karaoke template line</string>
+    <string name="vm_attachment_embedded">Embedded attachment: %1$s</string>
+    <string name="vm_attachment_removed">Attachment removed</string>
+
+    <!-- SGMY tools -->
+    <string name="vm_fix_common_errors_done">SGMY fixes complete: %1$d issues handled</string>
+    <string name="vm_fix_common_errors_none">No common errors found to fix</string>
+    <string name="vm_stitch_done">Timing stitch complete: %1$d gaps stitched</string>
+    <string name="vm_stitch_none">No matching subtitle gaps</string>
+    <string name="vm_text_cleanup_done">Text cleanup: %1$d lines checked, %2$d lines changed</string>
+    <string name="vm_chinese_convert_done">Simplified/traditional conversion: %1$d lines checked, %2$d lines converted</string>
+    <string name="vm_furigana_done">Furigana: annotated %1$d lines</string>
+    <string name="vm_lyric_scroll_done">Scrolling lyrics generated: %1$d lyric lines → %2$d animated subtitle lines</string>
+    <string name="vm_lyric_scroll_none">No valid lines available for scrolling lyrics</string>
+    <string name="vm_kanji_timer_done">Kanji timer: copied karaoke timing to %1$d lines</string>
+
+    <!-- Timing -->
+    <string name="vm_timing_postprocess_done">Timing post-processing applied</string>
+    <string name="vm_full_timing_done">Timing post-processor finished</string>
+    <string name="vm_framerate_done">Frame-rate timeline conversion complete</string>
+    <string name="vm_resample_done">Resolution resampled: %1$d×%2$d → %3$d×%4$d</string>
+
+    <!-- Snapshots -->
+    <string name="vm_snapshot_saved">Snapshot saved: %1$s</string>
+    <string name="vm_snapshot_restored">Restored to the selected snapshot (undoable)</string>
+
+    <!-- MKV import -->
+    <string name="vm_mkv_info">MKV: %1$d subtitle tracks, %2$d attachments</string>
+    <string name="vm_mkv_track_failed">MKV subtitle track could not be converted: %1$s</string>
+    <string name="vm_mkv_track_imported">Imported MKV subtitle track \"%1$s\": %2$d lines</string>
+    <string name="vm_mkv_track_imported_styles">Imported MKV subtitle track \"%1$s\": %2$d lines, added styles %3$s</string>
+    <string name="vm_mkv_track_read_failed">Failed to read MKV subtitle track: %1$s</string>
+    <string name="vm_mkv_attachments_embedded">Embedded MKV attachments: %1$d fonts, %2$d images</string>
+
+    <!-- Lua automation -->
+    <string name="vm_lua_loaded">Lua script loaded: %1$d macros</string>
+    <string name="vm_lua_macro_done">Lua macro finished: %1$s</string>
+    <string name="vm_lua_macro_cancelled">Lua macro cancelled</string>
+    <string name="vm_lua_error">Lua script error: %1$s</string>
+</resources>

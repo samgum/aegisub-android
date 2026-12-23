@@ -2,7 +2,9 @@ package io.github.samgum.aegisub.ui.workspace
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import io.github.samgum.aegisub.domain.automation.lua.LuaAutomation
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.domain.format.mkv.MatroskaDemuxer
 import io.github.samgum.aegisub.domain.format.mkv.MkvSubtitleImport
 import kotlinx.collections.immutable.toPersistentList
@@ -120,6 +122,8 @@ sealed interface WorkspaceUiState {
     data class Error(val message: String) : WorkspaceUiState
     data class Ready(
         val projectName: String,
+        /** 顶栏显示用工程名（未命名/缺失工程时为资源回退），需在 Composable 中解析为字符串。 */
+        val projectTitle: UiText,
         val script: AssScript,
         val hasMedia: Boolean,
         val playback: PlaybackState,
@@ -129,6 +133,12 @@ sealed interface WorkspaceUiState {
         val settings: UserSettings,
         val overflowMap: Map<Long, SubtitleOverflowDetector.OverflowResult>,
     ) : WorkspaceUiState
+}
+
+/** ViewModel 中面向用户的文案：资源字符串（带格式参数）或纯程序化字符串（文件名、数字等）。 */
+sealed interface UiText {
+    data class Resource(@androidx.annotation.StringRes val res: Int, val args: List<Any>) : UiText
+    data class Raw(val value: String) : UiText
 }
 
 /**
@@ -189,12 +199,20 @@ class WorkspaceViewModel @Inject constructor(
     private val _displayPreset = MutableStateFlow(WorkspaceDisplayPreset.FULL)
     val displayPreset: StateFlow<WorkspaceDisplayPreset> = _displayPreset.asStateFlow()
 
-    private val _statusBanner = MutableStateFlow<String?>(null)
-    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+    private val _statusBanner = MutableStateFlow<UiText?>(null)
+    val statusBanner: StateFlow<UiText?> = _statusBanner.asStateFlow()
+
+    /** 工程名：[title] 用于顶栏显示，[fileName] 用于导出文件名（保持原有中文回退不变）。 */
+    private data class ProjectName(val fileName: String, val title: UiText) {
+        constructor(name: String) : this(name, UiText.Raw(name))
+    }
 
     private val projectNameFlow = projectRepo.observeProject(projectId)
-        .map { it?.name ?: "字幕工程 #$projectId" }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "字幕工程")
+        .map { project ->
+            project?.name?.let { ProjectName(it) }
+                ?: ProjectName("字幕工程 #$projectId", UiText.Resource(R.string.vm_project_fallback_name, listOf(projectId)))
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ProjectName("字幕工程", UiText.Resource(R.string.vm_project_default_name, emptyList())))
 
     private val settingsFlow = settingsRepo.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
@@ -236,6 +254,7 @@ class WorkspaceViewModel @Inject constructor(
 
     private data class CoreScriptBundle(
         val name: String,
+        val title: UiText,
         val script: AssScript?,
         val error: String?,
         val hasMedia: Boolean,
@@ -249,7 +268,7 @@ class WorkspaceViewModel @Inject constructor(
         _hasMedia,
         settingsFlow,
     ) { name, script, error, hasMedia, settings ->
-        CoreScriptBundle(name, script, error, hasMedia, settings)
+        CoreScriptBundle(name.fileName, name.title, script, error, hasMedia, settings)
     }
 
     val uiState: StateFlow<WorkspaceUiState> = combine(
@@ -276,6 +295,7 @@ class WorkspaceViewModel @Inject constructor(
                     ?: events.firstOrNull()?.id
                 WorkspaceUiState.Ready(
                     projectName = bundle.name,
+                    projectTitle = bundle.title,
                     script = bundle.script,
                     hasMedia = bundle.hasMedia,
                     playback = pb,
@@ -339,7 +359,11 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     fun postBanner(msg: String) {
-        _statusBanner.value = msg
+        _statusBanner.value = UiText.Raw(msg)
+    }
+
+    fun postBanner(@StringRes res: Int, vararg args: Any) {
+        _statusBanner.value = UiText.Resource(res, args.toList())
     }
 
     fun setVisualToolMode(mode: VisualToolMode) {
@@ -360,11 +384,11 @@ class WorkspaceViewModel @Inject constructor(
             }
             settingsRepo.setTagDisplayMode(next)
             val label = when (next) {
-                TagDisplayMode.SHOW_TAGS -> "完整显示标签 {...}"
-                TagDisplayMode.SIMPLIFY_TAGS -> "简化标签为 ☼"
-                TagDisplayMode.HIDE_TAGS -> "隐藏全部覆盖标签"
+                TagDisplayMode.SHOW_TAGS -> R.string.vm_tag_mode_show
+                TagDisplayMode.SIMPLIFY_TAGS -> R.string.vm_tag_mode_simplify
+                TagDisplayMode.HIDE_TAGS -> R.string.vm_tag_mode_hide
             }
-            postBanner("网格标签模式：$label")
+            postBanner(label)
         }
     }
 
@@ -414,14 +438,14 @@ class WorkspaceViewModel @Inject constructor(
         _keyframesMs.value = emptyList()
         _timecodesMs.value = emptyList()
         player.openDummyVideo(width, height, fps, durationMs, colorArgb, checkerboard)
-        postBanner("已启用 ${width}×$height (${fps}fps) 虚拟视频画布")
+        postBanner(R.string.vm_dummy_video_enabled, width, height, fps.toString())
     }
 
     fun importTimecodesText(content: String) {
         val parsed = TimecodesIo.parseTimecodesMs(content)
         if (parsed.isNotEmpty()) {
             _timecodesMs.value = parsed
-            postBanner("已载入 ${parsed.size} 帧时间码")
+            postBanner(R.string.vm_timecodes_loaded, parsed.size)
         }
     }
 
@@ -461,7 +485,7 @@ class WorkspaceViewModel @Inject constructor(
         val fps = player.state.value.fps.let { if (it > 0f) it.toDouble() else 23.976 }
         val parsed = KeyframesIo.parseKeyframesMs(content, fps)
         _keyframesMs.value = parsed
-        postBanner("已载入 ${parsed.size} 个关键帧")
+        postBanner(R.string.vm_keyframes_loaded, parsed.size)
     }
 
     fun exportKeyframesText(): String {
@@ -601,7 +625,7 @@ class WorkspaceViewModel @Inject constructor(
         val res = SelectLines.evaluate(events, _selectedIds.value, criteria)
         _selectedIds.value = res
         res.firstOrNull()?.let { _activeEventId.value = it }
-        postBanner("已匹配选中 ${res.size} 行")
+        postBanner(R.string.vm_select_lines_matched, res.size)
         return res.size
     }
 
@@ -837,7 +861,7 @@ class WorkspaceViewModel @Inject constructor(
     fun makeTimesContinuous(changeEnd: Boolean) {
         val scopeIds = _selectedIds.value
         session.editEvents { LineOps.makeTimesContinuous(it, scopeIds, changeEnd) }
-        postBanner("已使相邻字幕时间连续")
+        postBanner(R.string.vm_times_continuous)
     }
 
     fun copySelectedLinesAsAss(): String {
@@ -873,7 +897,7 @@ class WorkspaceViewModel @Inject constructor(
         val sel = _selectedIds.value
         if (selectedOnly && sel.size >= 2) {
             session.editEvents { SortSelectedLines.apply(it, sel, key, order) }
-            postBanner("已对选中的 ${sel.size} 行原位排序")
+            postBanner(R.string.vm_sorted_selected, sel.size)
         } else {
             session.editEvents { SortLines.apply(it, key, order) }
         }
@@ -885,7 +909,7 @@ class WorkspaceViewModel @Inject constructor(
         val delta = player.state.value.positionMs - act.start.millis
         val hasSel = _selectedIds.value.isNotEmpty()
         shiftTimes(delta, ShiftTarget.BOTH, onlyAfterActive = false, selectedOnly = hasSel)
-        postBanner("已按当前视频时间平移对齐")
+        postBanner(R.string.vm_shift_to_video_done)
     }
 
     /** 仿桌面 `Timing -> Snap to Scene`：将当前行起止吸附到最近关键帧。 */
@@ -893,13 +917,13 @@ class WorkspaceViewModel @Inject constructor(
         val ev = activeEvent() ?: return
         val kfs = _keyframesMs.value
         if (kfs.isEmpty()) {
-            postBanner("当前未载入关键帧")
+            postBanner(R.string.vm_no_keyframes)
             return
         }
         val s = KeyframesIo.snapToNearest(ev.start.millis, kfs, 400L)
         val e = KeyframesIo.snapToNearest(ev.end.millis, kfs, 400L).coerceAtLeast(s + 40L)
         updateEventTimes(ev.id, s, e)
-        postBanner("已吸附到最近场景关键帧")
+        postBanner(R.string.vm_snapped_scene)
     }
 
     // ---------------- Automation 4 自动化与 ASS 内嵌附件 ----------------
@@ -911,42 +935,43 @@ class WorkspaceViewModel @Inject constructor(
             AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER -> {
                 val res = AutomationEngine.applyKaraokeTemplater(s)
                 if (res.templateCount == 0) {
-                    postBanner("未找到 Comment: template ... 卡拉OK模板行")
+                    postBanner(R.string.vm_kara_templater_none)
                 } else {
                     session.editScript { res.script }
-                    postBanner("卡拉OK模板已展开：${res.templateCount} 条模板 → 生成 ${res.generatedLines} 条 fx 特效行")
+                    postBanner(R.string.vm_kara_templater_done, res.templateCount, res.generatedLines)
                 }
             }
             AutomationEngine.BuiltinMacro.CLEAN_TAGS -> {
                 val (updated, count) = AutomationEngine.cleanTags(s.events, sel)
                 if (count > 0) session.editEvents { updated }
-                postBanner("清理整理标签：共优化 $count 行")
+                postBanner(R.string.vm_clean_tags_done, count)
             }
             AutomationEngine.BuiltinMacro.STRIP_TAGS -> {
                 val (updated, count) = AutomationEngine.stripTags(s.events, sel)
                 if (count > 0) session.editEvents { updated }
-                postBanner("已剥离 $count 行的覆盖标签")
+                postBanner(R.string.vm_strip_tags_done, count)
             }
             AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR -> {
                 val (updated, count) = AutomationEngine.addEdgeBlur(s.events, sel)
                 if (count > 0) session.editEvents { updated }
-                postBanner("已为 $count 行添加 {\\be1} 边缘柔化")
+                postBanner(R.string.vm_add_edge_blur_done, count)
             }
             AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH -> {
                 val (updated, count) = AutomationEngine.makeFullwidth(s.events, sel)
                 if (count > 0) session.editEvents { updated }
-                postBanner("半角转全角：已转换 $count 行")
+                postBanner(R.string.vm_make_fullwidth_done, count)
             }
             AutomationEngine.BuiltinMacro.KARAOKE_AUTO_LEADIN -> {
                 val (updated, count) = AutomationEngine.autoKaraokeLeadIn(s.events, sel)
                 if (count > 0) session.editEvents { updated }
-                postBanner("卡拉OK自动前导：已衔接 $count 处行间间隙")
+                postBanner(R.string.vm_kara_auto_leadin_done, count)
             }
             AutomationEngine.BuiltinMacro.SELECT_OVERLAPS -> {
                 val overlaps = AutomationEngine.selectOverlaps(s.events, sel)
                 _selectedIds.value = overlaps
                 overlaps.firstOrNull()?.let { selectEvent(it, seekMedia = false) }
-                postBanner(if (overlaps.isEmpty()) "未发现时间重叠行" else "已自动选中 ${overlaps.size} 条时间重叠行")
+                if (overlaps.isEmpty()) postBanner(R.string.vm_no_overlaps)
+                else postBanner(R.string.vm_overlaps_selected, overlaps.size)
             }
         }
     }
@@ -966,7 +991,7 @@ class WorkspaceViewModel @Inject constructor(
             val idx = list.indexOfFirst { it.id == _activeEventId.value }.coerceAtLeast(0)
             list.toMutableList().apply { add(idx.coerceAtMost(size), tpl) }
         }
-        postBanner("已插入 template syl 卡拉OK模板行")
+        postBanner(R.string.vm_kara_template_inserted)
     }
 
     fun addAttachment(fileName: String, group: AttachmentGroup, bytes: ByteArray) {
@@ -978,7 +1003,7 @@ class WorkspaceViewModel @Inject constructor(
                 val filtered = cur.attachments.filterNot { it.fileName.equals(att.fileName, ignoreCase = true) }
                 cur.withAttachments(filtered + att)
             }
-            postBanner("已内嵌附件：${att.displayFileName}")
+            postBanner(R.string.vm_attachment_embedded, att.displayFileName)
         }
     }
 
@@ -986,7 +1011,7 @@ class WorkspaceViewModel @Inject constructor(
         session.editScript { cur ->
             cur.withAttachments(cur.attachments.filterNot { it.fileName == fileName })
         }
-        postBanner("已移除附件")
+        postBanner(R.string.vm_attachment_removed)
     }
 
     // ---------------- SGMY 特色工具全接入 ----------------
@@ -1008,7 +1033,8 @@ class WorkspaceViewModel @Inject constructor(
                 _activeEventId.value = result.finalEvents.firstOrNull()?.id
             }
         }
-        postBanner(if (result.totalFixed > 0) "SGMY 修复完成：共处理 ${result.totalFixed} 处问题" else "未发现需要修复的常见错误")
+        if (result.totalFixed > 0) postBanner(R.string.vm_fix_common_errors_done, result.totalFixed)
+        else postBanner(R.string.vm_fix_common_errors_none)
         return result
     }
 
@@ -1017,7 +1043,8 @@ class WorkspaceViewModel @Inject constructor(
         val fps = player.state.value.fps.toDouble()
         val res = StitchTimings.apply(current, config.copy(fps = fps))
         if (res.changedCount > 0) session.editEvents { res.events }
-        postBanner(if (res.changedCount > 0) "时间缝合完成：共缝合 ${res.changedCount} 处间隙" else "没有符合条件的字幕间隙")
+        if (res.changedCount > 0) postBanner(R.string.vm_stitch_done, res.changedCount)
+        else postBanner(R.string.vm_stitch_none)
         return res.changedCount
     }
 
@@ -1028,7 +1055,7 @@ class WorkspaceViewModel @Inject constructor(
         val current = session.script.value?.events.orEmpty()
         val res = SubtitleTextCleaner.apply(current, config)
         if (res.stats.changedLines > 0) session.editEvents { res.events }
-        postBanner("文本清理：检查 ${res.stats.checkedLines} 行，修改 ${res.stats.changedLines} 行")
+        postBanner(R.string.vm_text_cleanup_done, res.stats.checkedLines, res.stats.changedLines)
         return res.stats
     }
 
@@ -1036,7 +1063,7 @@ class WorkspaceViewModel @Inject constructor(
         val current = session.script.value?.events.orEmpty()
         val res = ChineseConverter.apply(current, config, PlatformChineseTransliterator::convert)
         if (res.changedLines > 0) session.editEvents { res.events }
-        postBanner("简繁转换：检查 ${res.checkedLines} 行，转换 ${res.changedLines} 行")
+        postBanner(R.string.vm_chinese_convert_done, res.checkedLines, res.changedLines)
         return res
     }
 
@@ -1049,7 +1076,7 @@ class WorkspaceViewModel @Inject constructor(
         val s = session.script.value ?: return FuriganaAnnotator.Result(emptyList(), 0, 0, 0, 0)
         val res = FuriganaAnnotator.apply(s, readingsText, config)
         if (res.changedLines > 0) session.editEvents { res.events }
-        postBanner("假名注音：已标注 ${res.annotatedLines} 行")
+        postBanner(R.string.vm_furigana_done, res.annotatedLines)
         return res
     }
 
@@ -1058,9 +1085,9 @@ class WorkspaceViewModel @Inject constructor(
         val res = LyricScrollGenerator.generate(s, settings, _selectedIds.value)
         if (res.generatedCount > 0) {
             session.editScript { res.script }
-            postBanner("滚动歌词生成完成：由 ${res.sourceRowCount} 句歌词生成 ${res.generatedCount} 条动态字幕")
+            postBanner(R.string.vm_lyric_scroll_done, res.sourceRowCount, res.generatedCount)
         } else {
-            postBanner("没有可用于生成滚动歌词的有效行")
+            postBanner(R.string.vm_lyric_scroll_none)
         }
         return res
     }
@@ -1079,7 +1106,7 @@ class WorkspaceViewModel @Inject constructor(
             selectEvent(hitId)
             true
         } else {
-            postBanner("未找到匹配项")
+            postBanner(R.string.vm_find_no_match)
             false
         }
     }
@@ -1112,7 +1139,7 @@ class WorkspaceViewModel @Inject constructor(
             if (selectedOnly && sel.isNotEmpty() && e.id !in sel) e
             else FindReplaceStepper.replaceInEvent(e, query, replacement, field, useRegex, ignoreCase)
         }
-        postBanner("已完成全部替换")
+        postBanner(R.string.vm_replace_all_done)
     }
 
     fun shiftTimes(deltaMs: Long, target: ShiftTarget, onlyAfterActive: Boolean, selectedOnly: Boolean) {
@@ -1132,7 +1159,7 @@ class WorkspaceViewModel @Inject constructor(
         session.editEvents { list ->
             TimePostProcess.apply(list, leadInMs, leadOutMs, minGapMs)
         }
-        postBanner("时间后处理已应用")
+        postBanner(R.string.vm_timing_postprocess_done)
     }
 
     fun applyFullTimingProcessor(config: FullTimingProcessor.Config) {
@@ -1140,7 +1167,7 @@ class WorkspaceViewModel @Inject constructor(
         session.editEvents { list ->
             FullTimingProcessor.process(list, config.copy(keyframesMs = kfs))
         }
-        postBanner("时间后处理器已执行完成")
+        postBanner(R.string.vm_full_timing_done)
     }
 
     fun resampleResolution(toW: Int, toH: Int, scalePos: Boolean, scaleBorders: Boolean) {
@@ -1157,12 +1184,12 @@ class WorkspaceViewModel @Inject constructor(
                 ResolutionResampler.Options(scalePositions = scalePos, scaleBorders = scaleBorders),
             )
         }
-        postBanner("分辨率重采样：$fromW×$fromH → $toW×$toH")
+        postBanner(R.string.vm_resample_done, fromW, fromH, toW, toH)
     }
 
     fun convertFramerate(fromFps: Double, toFps: Double) {
         session.editEvents { FramerateConverter.rescale(it, fromFps, toFps) }
-        postBanner("帧率时间轴转换完成")
+        postBanner(R.string.vm_framerate_done)
     }
 
     fun applyScriptInfo(changes: Map<String, String>) {
@@ -1183,7 +1210,7 @@ class WorkspaceViewModel @Inject constructor(
         val current = session.script.value?.events.orEmpty()
         val (updated, count) = KanjiTimer.applyByStyles(current, sourceStyle, targetStyle)
         if (count > 0) session.editEvents { updated }
-        postBanner("汉字计时器：已复制应用 $count 行卡拉OK时间")
+        postBanner(R.string.vm_kanji_timer_done, count)
         return count
     }
 
@@ -1214,7 +1241,7 @@ class WorkspaceViewModel @Inject constructor(
         } else {
             session.editEvents { PasteOverFields.apply(it, ids, lines, selectedFields) }
         }
-        postBanner("已完成选择字段粘贴覆盖")
+        postBanner(R.string.vm_paste_over_done)
     }
 
     fun applyTextImportActorParse(options: TextImportProcessor.Options) {
@@ -1225,7 +1252,7 @@ class WorkspaceViewModel @Inject constructor(
         val reparsed = TextImportProcessor.parsePlainScript(raw, options)
         if (reparsed.isNotEmpty()) {
             session.editEvents { reparsed }
-            postBanner("已按说话人分隔符解析 ${reparsed.size} 行台词")
+            postBanner(R.string.vm_text_import_parsed, reparsed.size)
         }
     }
 
@@ -1240,7 +1267,7 @@ class WorkspaceViewModel @Inject constructor(
         viewModelScope.launch {
             val content = AssFormat.write(s, WriteOptions(timePrecision = settingsFlow.value.exportPrecision))
             snapshotRepo.saveSnapshot(projectId, content, label, System.currentTimeMillis())
-            postBanner("已保存历史快照：$label")
+            postBanner(R.string.vm_snapshot_saved, label)
         }
     }
 
@@ -1250,7 +1277,7 @@ class WorkspaceViewModel @Inject constructor(
             session.restoreFromContent(content)
             // 恢复后行 id 按位置重排，旧的多选集合不再对应原来的行
             _selectedIds.value = emptySet()
-            postBanner("已恢复到选定历史快照（可撤销）")
+            postBanner(R.string.vm_snapshot_restored)
         }
     }
 
@@ -1348,7 +1375,7 @@ class WorkspaceViewModel @Inject constructor(
                 error = result.exceptionOrNull()?.let { it.message ?: it.toString() },
             )
             result.getOrNull()?.let { info ->
-                postBanner("MKV：${info.subtitleTracks.size} 条字幕轨，${info.attachments.size} 个附件")
+                postBanner(R.string.vm_mkv_info, info.subtitleTracks.size, info.attachments.size)
             }
         }
     }
@@ -1372,7 +1399,8 @@ class WorkspaceViewModel @Inject constructor(
             }
             _mkvImport.update { it.copy(loading = false) }
             result.getOrNull()?.let { r ->
-                if (r.warning != null) { postBanner("MKV 字幕轨无法转换：${r.warning}"); return@launch }
+                val warning = r.warning
+                if (warning != null) { postBanner(R.string.vm_mkv_track_failed, warning); return@launch }
                 session.editScript { cur ->
                     // MKV 不携带样式定义：保留用户现有的全部样式（包括自定义过的 Default），只补齐缺少的
                     cur.copy(
@@ -1382,8 +1410,13 @@ class WorkspaceViewModel @Inject constructor(
                 }
                 _selectedIds.value = emptySet()
                 _activeEventId.value = r.script.events.firstOrNull()?.id
-                postBanner("已导入 MKV 字幕轨「${track.name.ifBlank { track.language }}」：${r.importedLines} 行" + if (r.addedStyles.isNotEmpty()) "，补齐样式 ${r.addedStyles.joinToString()}" else "")
-            } ?: postBanner("MKV 字幕轨读取失败：${result.exceptionOrNull()?.message}")
+                val trackLabel = track.name.ifBlank { track.language }
+                if (r.addedStyles.isNotEmpty()) {
+                    postBanner(R.string.vm_mkv_track_imported_styles, trackLabel, r.importedLines, r.addedStyles.joinToString())
+                } else {
+                    postBanner(R.string.vm_mkv_track_imported, trackLabel, r.importedLines)
+                }
+            } ?: postBanner(R.string.vm_mkv_track_read_failed, result.exceptionOrNull()?.message ?: "null")
         }
     }
 
@@ -1405,7 +1438,7 @@ class WorkspaceViewModel @Inject constructor(
                 }
                 if (isFont) fonts++ else images++
             }
-            postBanner("已内嵌 MKV 附件：$fonts 个字体，$images 张图片")
+            postBanner(R.string.vm_mkv_attachments_embedded, fonts, images)
             _mkvImport.update { it.copy(loading = false) }
         }
     }
@@ -1475,7 +1508,7 @@ class WorkspaceViewModel @Inject constructor(
                 val result = withContext(Dispatchers.Default) { LuaAutomation.load(src, name) }
                 luaLoaded = result
                 _lua.value = LuaState(scriptName = name, macros = result.macros, error = result.error, log = result.log)
-                if (result.ok) postBanner("Lua 脚本已载入：${result.macros.size} 个宏")
+                if (result.ok) postBanner(R.string.vm_lua_loaded, result.macros.size)
             } ?: run {
                 _lua.value = LuaState(scriptName = name, error = source.exceptionOrNull()?.message ?: "无法读取脚本")
             }
@@ -1502,9 +1535,10 @@ class WorkspaceViewModel @Inject constructor(
                 // 行 id 按位置重新编号：清掉旧选择，活动行落到首行
                 _selectedIds.value = emptySet()
                 _activeEventId.value = result.script.events.firstOrNull()?.id
-                postBanner("Lua 宏完成：${loaded.macros.firstOrNull { it.index == index }?.name ?: ""}")
+                postBanner(R.string.vm_lua_macro_done, loaded.macros.firstOrNull { it.index == index }?.name ?: "")
             } else {
-                postBanner(if (result.cancelled) "Lua 宏已取消" else "Lua 脚本出错：${result.error}")
+                if (result.cancelled) postBanner(R.string.vm_lua_macro_cancelled)
+                else postBanner(R.string.vm_lua_error, result.error ?: "")
             }
             _lua.value = _lua.value.copy(running = false, error = result.error, log = result.log, progressPercent = -1, progressTask = null)
         }

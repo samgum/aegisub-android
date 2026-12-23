@@ -2,11 +2,7 @@
     <string name="app_name">Aegisub SGMY</string>
 
     <!-- 主屏 -->
-    <string name="home_title">Aegisub SGMY</string>
-    <string name="home_import">导入字幕/歌词</string>
     <string name="home_settings">偏好与热键</string>
-    <string name="home_new">新建</string>
-    <string name="home_empty">暂无字幕工程\n点击上方「新建空白 ASS」「导入字幕/歌词」或「创建演示工程」立即开始</string>
     <string name="home_subtitle_fallback">字幕</string>
 
     <!-- 设置 -->
@@ -20,10 +16,6 @@
     <string name="settings_precision_auto">自动（ASS 厘秒 / SRT 毫秒）</string>
     <string name="settings_precision_two">厘秒（H:MM:SS.cc，2 位）</string>
     <string name="settings_precision_three">毫秒（H:MM:SS.mmm，3 位）</string>
-    <string name="settings_section_layout">自适应布局姿态</string>
-    <string name="settings_layout_auto">智能跟随设备与折叠姿态</string>
-    <string name="settings_layout_compact">紧凑单手（手机竖屏）</string>
-    <string name="settings_layout_expanded">双栏分屏</string>
     <string name="settings_section_language">界面语言</string>
     <string name="settings_lang_system">跟随系统</string>
     <string name="settings_lang_zh">简体中文</string>
@@ -45,4 +37,3 @@
     <string name="about_github_url">https://github.com/samgum/aegisub-android</string>
     <string name="about_open_browser">打开</string>
 </resources>
-

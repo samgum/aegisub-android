@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 工程名回退（WorkspaceViewModel / HomeViewModel 生成的持久化或顶栏文案） -->
+    <string name="vm_project_default_name">字幕工程</string>
+    <string name="vm_project_fallback_name">字幕工程 #%1$d</string>
+    <string name="home_untitled_format">未命名字幕 %1$s</string>
+    <string name="home_copy_suffix">" 副本"</string>
+
+    <!-- 网格标签模式 -->
+    <string name="vm_tag_mode_show">网格标签模式：完整显示标签 {...}</string>
+    <string name="vm_tag_mode_simplify">网格标签模式：简化标签为 ☼</string>
+    <string name="vm_tag_mode_hide">网格标签模式：隐藏全部覆盖标签</string>
+
+    <!-- 媒体 / 关键帧 / 时间码 -->
+    <string name="vm_dummy_video_enabled">已启用 %1$d×%2$d (%3$sfps) 虚拟视频画布</string>
+    <string name="vm_timecodes_loaded">已载入 %1$d 帧时间码</string>
+    <string name="vm_keyframes_loaded">已载入 %1$d 个关键帧</string>
+    <string name="vm_no_keyframes">当前未载入关键帧</string>
+    <string name="vm_snapped_scene">已吸附到最近场景关键帧</string>
+
+    <!-- 选择 / 行操作 -->
+    <string name="vm_select_lines_matched">已匹配选中 %1$d 行</string>
+    <string name="vm_times_continuous">已使相邻字幕时间连续</string>
+    <string name="vm_sorted_selected">已对选中的 %1$d 行原位排序</string>
+    <string name="vm_shift_to_video_done">已按当前视频时间平移对齐</string>
+    <string name="vm_paste_over_done">已完成选择字段粘贴覆盖</string>
+    <string name="vm_text_import_parsed">已按说话人分隔符解析 %1$d 行台词</string>
+    <string name="vm_find_no_match">未找到匹配项</string>
+    <string name="vm_replace_all_done">已完成全部替换</string>
+
+    <!-- Automation 宏 -->
+    <string name="vm_kara_templater_none">未找到 Comment: template ... 卡拉OK模板行</string>
+    <string name="vm_kara_templater_done">卡拉OK模板已展开：%1$d 条模板 → 生成 %2$d 条 fx 特效行</string>
+    <string name="vm_clean_tags_done">清理整理标签：共优化 %1$d 行</string>
+    <string name="vm_strip_tags_done">已剥离 %1$d 行的覆盖标签</string>
+    <string name="vm_add_edge_blur_done">已为 %1$d 行添加 {\\be1} 边缘柔化</string>
+    <string name="vm_make_fullwidth_done">半角转全角：已转换 %1$d 行</string>
+    <string name="vm_kara_auto_leadin_done">卡拉OK自动前导：已衔接 %1$d 处行间间隙</string>
+    <string name="vm_no_overlaps">未发现时间重叠行</string>
+    <string name="vm_overlaps_selected">已自动选中 %1$d 条时间重叠行</string>
+    <string name="vm_kara_template_inserted">已插入 template syl 卡拉OK模板行</string>
+    <string name="vm_attachment_embedded">已内嵌附件：%1$s</string>
+    <string name="vm_attachment_removed">已移除附件</string>
+
+    <!-- SGMY 工具 -->
+    <string name="vm_fix_common_errors_done">SGMY 修复完成：共处理 %1$d 处问题</string>
+    <string name="vm_fix_common_errors_none">未发现需要修复的常见错误</string>
+    <string name="vm_stitch_done">时间缝合完成：共缝合 %1$d 处间隙</string>
+    <string name="vm_stitch_none">没有符合条件的字幕间隙</string>
+    <string name="vm_text_cleanup_done">文本清理：检查 %1$d 行，修改 %2$d 行</string>
+    <string name="vm_chinese_convert_done">简繁转换：检查 %1$d 行，转换 %2$d 行</string>
+    <string name="vm_furigana_done">假名注音：已标注 %1$d 行</string>
+    <string name="vm_lyric_scroll_done">滚动歌词生成完成：由 %1$d 句歌词生成 %2$d 条动态字幕</string>
+    <string name="vm_lyric_scroll_none">没有可用于生成滚动歌词的有效行</string>
+    <string name="vm_kanji_timer_done">汉字计时器：已复制应用 %1$d 行卡拉OK时间</string>
+
+    <!-- 时间处理 -->
+    <string name="vm_timing_postprocess_done">时间后处理已应用</string>
+    <string name="vm_full_timing_done">时间后处理器已执行完成</string>
+    <string name="vm_framerate_done">帧率时间轴转换完成</string>
+    <string name="vm_resample_done">分辨率重采样：%1$d×%2$d → %3$d×%4$d</string>
+
+    <!-- 快照 -->
+    <string name="vm_snapshot_saved">已保存历史快照：%1$s</string>
+    <string name="vm_snapshot_restored">已恢复到选定历史快照（可撤销）</string>
+
+    <!-- MKV 导入 -->
+    <string name="vm_mkv_info">MKV：%1$d 条字幕轨，%2$d 个附件</string>
+    <string name="vm_mkv_track_failed">MKV 字幕轨无法转换：%1$s</string>
+    <string name="vm_mkv_track_imported">已导入 MKV 字幕轨「%1$s」：%2$d 行</string>
+    <string name="vm_mkv_track_imported_styles">已导入 MKV 字幕轨「%1$s」：%2$d 行，补齐样式 %3$s</string>
+    <string name="vm_mkv_track_read_failed">MKV 字幕轨读取失败：%1$s</string>
+    <string name="vm_mkv_attachments_embedded">已内嵌 MKV 附件：%1$d 个字体，%2$d 张图片</string>
+
+    <!-- Lua 自动化 -->
+    <string name="vm_lua_loaded">Lua 脚本已载入：%1$d 个宏</string>
+    <string name="vm_lua_macro_done">Lua 宏完成：%1$s</string>
+    <string name="vm_lua_macro_cancelled">Lua 宏已取消</string>
+    <string name="vm_lua_error">Lua 脚本出错：%1$s</string>
+</resources>

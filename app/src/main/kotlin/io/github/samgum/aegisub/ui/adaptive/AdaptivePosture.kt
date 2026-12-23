@@ -47,16 +47,7 @@ data class AdaptiveWindowState(
     /** 物理铰链/折痕避让宽度或高度。 */
     val hingeThicknessDp: Dp = 0.dp,
     val isFoldSeparating: Boolean = false,
-) {
-    val postureBadge: String
-        get() = when (posture) {
-            WorkspacePosture.PHONE_COMPACT -> "手机竖屏"
-            WorkspacePosture.LANDSCAPE_SPLIT -> "横屏双栏"
-            WorkspacePosture.TABLETOP -> "折叠悬停 (Tabletop)"
-            WorkspacePosture.BOOK_DUAL_PANE -> "折叠双页 (Book)"
-            WorkspacePosture.DESKTOP_THREE_ZONE -> "平板/桌面专业版"
-        }
-}
+)
 
 /** 纯函数：给定窗口宽高、用户布局模式及可选折叠信息，决策最终姿态（便于纯 JVM 单测全覆盖）。 */
 fun resolveWorkspacePosture(

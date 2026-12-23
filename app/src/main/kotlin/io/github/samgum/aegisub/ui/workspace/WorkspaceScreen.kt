@@ -98,6 +98,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 在 Composable 作用域内把 ViewModel 的 [UiText] 解析为最终字符串。 */
+@Composable
+fun UiText.asString(): String = when (this) {
+    is UiText.Raw -> value
+    is UiText.Resource -> stringResource(res, *args.toTypedArray())
+}
+
 /**
  * 统一自适应字幕工程工作台：全面支持手机单手触控、平板/DeX 键鼠协同与折叠屏悬停/双页姿态。
  *
@@ -126,6 +133,8 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     val snapshots by viewModel.snapshots.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    // 必须在组合阶段解析资源字符串，再把结果交给 snackbar
+    val statusBannerMessage = statusBanner?.asString()
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -148,7 +157,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     var isTextInputFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(statusBanner) {
-        val msg = statusBanner ?: return@LaunchedEffect
+        val msg = statusBannerMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearBanner()
     }
@@ -375,7 +384,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
             ) { innerPadding ->
                 val renderTopDesktopBar: @Composable () -> Unit = {
                     DesktopMenuAndToolbar(
-                        projectName = state.projectName,
+                        projectName = state.projectTitle.asString(),
                         adaptiveState = adaptive,
                         canUndo = canUndo,
                         canRedo = canRedo,
@@ -422,7 +431,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
 
                 val renderCompactTopBar: @Composable () -> Unit = {
                     CompactStudioTopBar(
-                        projectName = state.projectName,
+                        projectName = state.projectTitle.asString(),
                         canUndo = canUndo,
                         canRedo = canRedo,
                         tagDisplayMode = state.settings.tagDisplayMode,

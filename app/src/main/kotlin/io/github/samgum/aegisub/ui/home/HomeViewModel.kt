@@ -39,11 +39,18 @@ class HomeViewModel @Inject constructor(
     val projects: StateFlow<List<Project>> = repo.observeProjects()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 新建干净的 1920×1080 空白 ASS 工程并直接进入编辑。 */
-    fun createBlankAssProject(customTitle: String = "", onCreated: (Long) -> Unit = {}) {
+    /**
+     * 新建干净的 1920×1080 空白 ASS 工程并直接进入编辑。
+     * [untitledNameFormat] 为未命名工程的显示名格式串（含 `%1$s` 时间戳占位），由调用方按当前语言解析。
+     */
+    fun createBlankAssProject(
+        untitledNameFormat: String,
+        customTitle: String = "",
+        onCreated: (Long) -> Unit = {},
+    ) {
         viewModelScope.launch {
             val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
-            val title = customTitle.trim().ifEmpty { "未命名字幕 $stamp" }
+            val title = customTitle.trim().ifEmpty { untitledNameFormat.format(stamp) }
             var info = ScriptInfoOps.set(AssScript.default().info, "Title", title)
             info = ScriptInfoOps.set(info, "PlayResX", "1920")
             info = ScriptInfoOps.set(info, "PlayResY", "1080")
@@ -95,10 +102,11 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun duplicateProject(project: Project) {
+    /** [copySuffix] 为副本名后缀（如 " 副本"），由调用方按当前语言解析。 */
+    fun duplicateProject(project: Project, copySuffix: String) {
         viewModelScope.launch {
             val content = repo.getContent(project.id)
-            repo.createProject(name = "${project.name} 副本", format = project.format, content = content)
+            repo.createProject(name = "${project.name}$copySuffix", format = project.format, content = content)
         }
     }
 
@@ -110,4 +118,3 @@ class HomeViewModel @Inject constructor(
         }
     }
 }
-

@@ -2,11 +2,7 @@
     <string name="app_name">Aegisub SGMY</string>
 
     <!-- Home -->
-    <string name="home_title">Aegisub SGMY</string>
-    <string name="home_import">Import</string>
     <string name="home_settings">Preferences</string>
-    <string name="home_new">New</string>
-    <string name="home_empty">No subtitle projects yet.\nCreate a blank ASS project, import a subtitle/lyric file, or open the demo project above.</string>
     <string name="home_subtitle_fallback">subtitle</string>
 
     <!-- Settings -->
@@ -20,10 +16,6 @@
     <string name="settings_precision_auto">Auto (ASS centiseconds / SRT milliseconds)</string>
     <string name="settings_precision_two">Centiseconds (H:MM:SS.cc, 2 digits)</string>
     <string name="settings_precision_three">Milliseconds (H:MM:SS.mmm, 3 digits)</string>
-    <string name="settings_section_layout">Adaptive Workspace Posture</string>
-    <string name="settings_layout_auto">Auto (Phone / Tablet / Foldable Posture)</string>
-    <string name="settings_layout_compact">Compact Phone Portrait</string>
-    <string name="settings_layout_expanded">Two-Pane Split</string>
     <string name="settings_section_language">Language</string>
     <string name="settings_lang_system">Follow system</string>
     <string name="settings_lang_zh">简体中文</string>
@@ -45,4 +37,3 @@
     <string name="about_github_url">https://github.com/samgum/aegisub-android</string>
     <string name="about_open_browser">Open</string>
 </resources>
-

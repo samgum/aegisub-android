@@ -97,6 +97,9 @@ fun HomeScreen(
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 持久化到工程记录里的名称由 UI 层按当前语言解析后传入 ViewModel
+    val untitledNameFormat = stringResource(R.string.home_untitled_format)
+    val copySuffix = stringResource(R.string.home_copy_suffix)
 
     var searchQuery by remember { mutableStateOf("") }
     var renamingProject by remember { mutableStateOf<Project?>(null) }
@@ -154,7 +157,9 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Button(
-                    onClick = { viewModel.createBlankAssProject { id -> onOpenProject(id) } },
+                    onClick = {
+                        viewModel.createBlankAssProject(untitledNameFormat = untitledNameFormat) { id -> onOpenProject(id) }
+                    },
                     modifier = Modifier.weight(1f).height(48.dp).pointerHoverIcon(PointerIcon.Hand),
                     shape = MaterialTheme.shapes.medium,
                 ) {
@@ -233,7 +238,7 @@ fun HomeScreen(
                             project = project,
                             onClick = { onOpenProject(project.id) },
                             onRename = { renamingProject = project },
-                            onDuplicate = { viewModel.duplicateProject(project) },
+                            onDuplicate = { viewModel.duplicateProject(project, copySuffix) },
                             onDelete = { viewModel.deleteProject(project.id) },
                         )
                     }
