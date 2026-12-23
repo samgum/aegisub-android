@@ -25,11 +25,12 @@
     <string name="auto_lua_run">Run</string>
     <string name="auto_lua_running">Running…</string>
     <string name="auto_lua_log">Output</string>
-    <string name="auto_lua_limits">Supported: karaskel / utils / cleantags include libraries, aegisub.dialog, progress and text_extents (estimated widths). Not supported: ffi, re (lpeg), MoonScript and file system access.</string>
+    <string name="auto_lua_limits">Supported: karaskel / utils / cleantags include libraries, aegisub.dialog, progress and text_extents (system font metrics). Scripts run sandboxed; cancel any time, auto-stopped after 5 min. Not supported: ffi, re (lpeg), MoonScript.</string>
     <string name="auto_lua_dialog_title">Script dialog · %1$s</string>
 
     <string name="auto_lua_cancel">Cancel run</string>
     <string name="auto_close">Close</string>
     <string name="auto_cancel">Cancel</string>
 </resources>
+
 
