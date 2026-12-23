@@ -346,6 +346,20 @@ private fun DrawScope.drawLine(plan: LinePlan, frame: Rect) {
                 if (bordPx <= 0.05f) continue
                 drawText(textLayoutResult = layout, topLeft = plan.topLeft, drawStyle = Stroke(width = bordPx * 2f * scaleY))
             }
+            // \blur / \be 近似：用逐级加宽、逐级减淡的描边模拟柔和的边缘
+            if (plan.blur > 0.05 && plan.outlineGroups.isNotEmpty()) {
+                val blurPx = (plan.blur * scaleY).toFloat()
+                for ((bordPx, layout) in plan.outlineGroups) {
+                    for (k in 1..3) {
+                        drawText(
+                            textLayoutResult = layout,
+                            topLeft = plan.topLeft,
+                            drawStyle = Stroke(width = bordPx * 2f * scaleY + blurPx * 2f * k),
+                            alpha = 0.22f / k,
+                        )
+                    }
+                }
+            }
             // 填充（卡拉OK 段先画次色）
             drawText(textLayoutResult = plan.fill, topLeft = plan.topLeft)
             // 卡拉OK扫词：按字形宽度裁剪后重画主色

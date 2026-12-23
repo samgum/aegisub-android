@@ -196,7 +196,7 @@ fun AegisubSubtitleGrid(
         }
 
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(events, key = { _, e -> e.id }) { index, event ->
+    itemsIndexed(events, key = { _, e -> e.id }, contentType = { _, _ -> "SubtitleRow" }) { index, event ->
                 val isActive = event.id == activeEventId
                 val isVisibleInVideo = event.id == currentVisibleEventId
                 val isMultiSelected = event.id in selectedIds

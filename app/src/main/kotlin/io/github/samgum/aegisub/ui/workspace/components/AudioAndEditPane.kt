@@ -73,6 +73,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -565,11 +567,30 @@ fun AegisubSubsEditBox(
 
             // 台词输入框：支持键盘 Enter 提交下一句、Shift+Enter 插入 \N、Ctrl+B/I/U 快捷加粗斜体
             val darkTheme = isSystemInDarkTheme()
+            var selection by remember(event.id) { mutableStateOf(TextRange(event.text.length)) }
+            fun insertAtSelection(insert: String) {
+                val s = selection.min.coerceIn(0, event.text.length)
+                val e = selection.max.coerceIn(0, event.text.length)
+                onTextChange(event.text.substring(0, s) + insert + event.text.substring(e))
+                selection = TextRange(s + insert.length)
+            }
+            fun toggleInlineFlag(flag: String) {
+                val s = selection.min.coerceIn(0, event.text.length)
+                val e = selection.max.coerceIn(0, event.text.length)
+                if (e > s) {
+                    // 与桌面 Aegisub 一致：有选区时用 {\x1}…{\x0} 包住选中文本
+                    onTextChange(event.text.substring(0, s) + "{\\${flag}1}" + event.text.substring(s, e) + "{\\${flag}0}" + event.text.substring(e))
+                    selection = TextRange(s, e + 10)
+                } else {
+                    onTextChange(VisualTags.setInlineToggle(event.text, flag, !event.text.contains("\\${flag}1")))
+                }
+            }
             OutlinedTextField(
-                value = event.text,
-                onValueChange = { raw ->
+                value = TextFieldValue(event.text, selection),
+                onValueChange = { tfv ->
                     // 软键盘的回车会插入真实换行；ASS 正文必须是单行，转换为 \N（与桌面 Shift+Enter 一致）
-                    onTextChange(AssEvent.serializeText(raw))
+                    selection = tfv.selection
+                    onTextChange(AssEvent.serializeText(tfv.text))
                 },
                 visualTransformation = remember(darkTheme) { AssSyntaxVisualTransformation(darkTheme) },
                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -588,19 +609,19 @@ fun AegisubSubsEditBox(
                                 true
                             }
                             (ke.key == Key.Enter || ke.key == Key.NumPadEnter) && ke.isShiftPressed -> {
-                                onTextChange(event.text + "\\N")
+                                insertAtSelection("\\N")
                                 true
                             }
                             ke.isCtrlPressed && ke.key == Key.B -> {
-                                onTextChange(VisualTags.setInlineToggle(event.text, "b", !event.text.contains("\\b1")))
+                                toggleInlineFlag("b")
                                 true
                             }
                             ke.isCtrlPressed && ke.key == Key.I -> {
-                                onTextChange(VisualTags.setInlineToggle(event.text, "i", !event.text.contains("\\i1")))
+                                toggleInlineFlag("i")
                                 true
                             }
                             ke.isCtrlPressed && ke.key == Key.U -> {
-                                onTextChange(VisualTags.setInlineToggle(event.text, "u", !event.text.contains("\\u1")))
+                                toggleInlineFlag("u")
                                 true
                             }
                             else -> false
@@ -976,5 +997,4 @@ private fun hsvToRgb(h: Float, s: Float, v: Float): Triple<Int, Int, Int> {
 
 /** 完整的时间戳输入（H:MM:SS.cc 或 .mmm），满足后才提交到脚本，避免每敲一个字符就被重新格式化。 */
 private val TIME_INPUT = Regex("""^\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}$""")
-
 

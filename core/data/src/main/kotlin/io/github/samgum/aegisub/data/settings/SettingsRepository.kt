@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.samgum.aegisub.domain.format.TimePrecision
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 /**
@@ -94,7 +95,7 @@ class DataStoreSettingsRepository(
                 ?.filter { it.startsWith("Style:", ignoreCase = true) }
                 ?: emptyList(),
         )
-    }
+    }.catch { emit(UserSettings()) } // 偏好文件损坏时回退默认值，而不是让异常冒泡到 ViewModel 作用域
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         store.edit { it[KEY_THEME] = mode.name }
@@ -198,3 +199,4 @@ class DataStoreSettingsRepository(
         val KEY_STYLE_STORAGE = stringPreferencesKey("style_storage_lines")
     }
 }
+

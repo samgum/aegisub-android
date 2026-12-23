@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * 键位组合（修饰键 + 键码）。键码用 Compose [Key.keyCode]（= Android KeyEvent 键码，稳定）。
+ * 键位组合（修饰键 + 键码）。键码统一使用 Android `KeyEvent.KEYCODE_*`：Compose 1.7 的 `Key.X.keyCode` 常量与真实按键事件的编码并不相同，
+ * 用它做默认值会导致硬件键盘热键永远匹配不上。
  *
  * @author 伤感咩吖
  */
@@ -52,74 +53,77 @@ data class KeyCombo(val ctrl: Boolean, val shift: Boolean, val alt: Boolean, val
 }
 
 /** 键码 → 可读名。 */
-fun keyName(keyCode: Long): String = when (keyCode) {
-    in 29L..54L -> ('A' + (keyCode - 29).toInt()).toString()
-    in 7L..16L -> ('0' + ((keyCode - 7) % 10).toInt()).toString()
-    Key.Spacebar.keyCode -> "Space"
-    Key.DirectionLeft.keyCode -> "←"
-    Key.DirectionRight.keyCode -> "→"
-    Key.DirectionUp.keyCode -> "↑"
-    Key.DirectionDown.keyCode -> "↓"
-    Key.Delete.keyCode -> "Del"
-    Key.Backspace.keyCode -> "⌫"
-    Key.Enter.keyCode -> "↵"
-    Key.Tab.keyCode -> "Tab"
-    Key.Equals.keyCode -> "="
-    Key.Minus.keyCode -> "-"
-    Key.LeftBracket.keyCode -> "["
-    Key.RightBracket.keyCode -> "]"
+fun keyName(keyCode: Long): String {
+    val code = keyCode.toInt()
+    return when (code) {
+    in 29..54 -> ('A' + (code - 29)).toString()
+    in 7..16 -> ('0' + ((code - 7) % 10)).toString()
+    android.view.KeyEvent.KEYCODE_SPACE -> "Space"
+    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "←"
+    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "→"
+    android.view.KeyEvent.KEYCODE_DPAD_UP -> "↑"
+    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> "↓"
+    android.view.KeyEvent.KEYCODE_DEL -> "Del"
+    android.view.KeyEvent.KEYCODE_BACK -> "⌫"
+    android.view.KeyEvent.KEYCODE_ENTER -> "↵"
+    android.view.KeyEvent.KEYCODE_TAB -> "Tab"
+    android.view.KeyEvent.KEYCODE_EQUALS -> "="
+    android.view.KeyEvent.KEYCODE_MINUS -> "-"
+    android.view.KeyEvent.KEYCODE_LEFT_BRACKET -> "["
+    android.view.KeyEvent.KEYCODE_RIGHT_BRACKET -> "]"
     else -> "#$keyCode"
+    }
 }
 
 /**
  * 默认热键表（对齐桌面 samgum/Aegisub SGMY 默认热键约定，含外接键盘 / 平板键盘套 / DeX 支持）。
  */
 val DEFAULT_HOTKEYS: Map<HotkeyAction, KeyCombo> = mapOf(
-    HotkeyAction.UNDO to KeyCombo(true, false, false, Key.Z.keyCode),
-    HotkeyAction.REDO to KeyCombo(true, false, false, Key.Y.keyCode),
-    HotkeyAction.SAVE to KeyCombo(true, false, false, Key.S.keyCode),
-    HotkeyAction.EXPORT to KeyCombo(true, false, false, Key.E.keyCode),
-    HotkeyAction.FIND_REPLACE to KeyCombo(true, false, false, Key.F.keyCode),
-    HotkeyAction.DUPLICATE_LINE to KeyCombo(true, false, false, Key.D.keyCode),
-    HotkeyAction.DELETE_LINE to KeyCombo(true, false, false, Key.Delete.keyCode),
-    HotkeyAction.SPLIT_LINE to KeyCombo(true, true, false, Key.K.keyCode),
-    HotkeyAction.JOIN_KEEP_FIRST to KeyCombo(true, false, false, Key.J.keyCode),
-    HotkeyAction.JOIN_CONCAT to KeyCombo(true, true, false, Key.J.keyCode),
-    HotkeyAction.JOIN_KARAOKE to KeyCombo(false, true, true, Key.J.keyCode),
-    HotkeyAction.MOVE_LINE_UP to KeyCombo(false, false, true, Key.DirectionUp.keyCode),
-    HotkeyAction.MOVE_LINE_DOWN to KeyCombo(false, false, true, Key.DirectionDown.keyCode),
+    HotkeyAction.UNDO to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_Z.toLong()),
+    HotkeyAction.REDO to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_Y.toLong()),
+    HotkeyAction.SAVE to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_S.toLong()),
+    HotkeyAction.EXPORT to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_E.toLong()),
+    HotkeyAction.FIND_REPLACE to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_F.toLong()),
+    HotkeyAction.DUPLICATE_LINE to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_D.toLong()),
+    HotkeyAction.DELETE_LINE to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_DEL.toLong()),
+    HotkeyAction.SPLIT_LINE to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_K.toLong()),
+    HotkeyAction.JOIN_KEEP_FIRST to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_J.toLong()),
+    HotkeyAction.JOIN_CONCAT to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_J.toLong()),
+    HotkeyAction.JOIN_KARAOKE to KeyCombo(false, true, true, android.view.KeyEvent.KEYCODE_J.toLong()),
+    HotkeyAction.MOVE_LINE_UP to KeyCombo(false, false, true, android.view.KeyEvent.KEYCODE_DPAD_UP.toLong()),
+    HotkeyAction.MOVE_LINE_DOWN to KeyCombo(false, false, true, android.view.KeyEvent.KEYCODE_DPAD_DOWN.toLong()),
     // Ctrl+I 留给正文编辑框的斜体快捷键（与桌面 Aegisub 一致），"在之前插入行" 改用 Ctrl+Alt+I
-    HotkeyAction.INSERT_BEFORE to KeyCombo(true, false, true, Key.I.keyCode),
-    HotkeyAction.INSERT_AFTER to KeyCombo(true, true, false, Key.I.keyCode),
-    HotkeyAction.COPY_LINES to KeyCombo(true, true, false, Key.C.keyCode),
-    HotkeyAction.PASTE_LINES to KeyCombo(true, true, false, Key.V.keyCode),
-    HotkeyAction.SELECT_ALL to KeyCombo(true, true, false, Key.A.keyCode),
-    HotkeyAction.SELECT_PREV to KeyCombo(false, false, false, Key.W.keyCode),
-    HotkeyAction.SELECT_NEXT to KeyCombo(false, false, false, Key.D.keyCode),
-    HotkeyAction.COMMIT_AND_NEXT to KeyCombo(false, false, false, Key.G.keyCode),
-    HotkeyAction.PLAY_PAUSE to KeyCombo(false, false, false, Key.Spacebar.keyCode),
-    HotkeyAction.PLAY_LINE to KeyCombo(false, false, false, Key.R.keyCode),
-    HotkeyAction.SEEK_BACK to KeyCombo(false, false, false, Key.DirectionLeft.keyCode),
-    HotkeyAction.SEEK_FORWARD to KeyCombo(false, false, false, Key.DirectionRight.keyCode),
-    HotkeyAction.FRAME_BACK to KeyCombo(true, false, false, Key.DirectionLeft.keyCode),
-    HotkeyAction.FRAME_FORWARD to KeyCombo(true, false, false, Key.DirectionRight.keyCode),
-    HotkeyAction.SPEED_DOWN to KeyCombo(true, false, false, Key.LeftBracket.keyCode),
-    HotkeyAction.SPEED_UP to KeyCombo(true, false, false, Key.RightBracket.keyCode),
-    HotkeyAction.SPEED_RESET to KeyCombo(true, false, false, Key.Zero.keyCode),
-    HotkeyAction.SET_START_TO_POS to KeyCombo(false, false, false, Key.A.keyCode),
-    HotkeyAction.SET_END_TO_POS to KeyCombo(false, false, false, Key.S.keyCode),
-    HotkeyAction.ADD_LEAD_IN to KeyCombo(false, false, false, Key.C.keyCode),
-    HotkeyAction.ADD_LEAD_OUT to KeyCombo(false, false, false, Key.V.keyCode),
-    HotkeyAction.FIX_COMMON_ERRORS to KeyCombo(true, true, false, Key.F.keyCode),
-    HotkeyAction.LYRIC_SCROLL to KeyCombo(true, true, false, Key.L.keyCode),
-    HotkeyAction.CYCLE_TAG_HIDING to KeyCombo(true, true, false, Key.T.keyCode),
+    HotkeyAction.INSERT_BEFORE to KeyCombo(true, false, true, android.view.KeyEvent.KEYCODE_I.toLong()),
+    HotkeyAction.INSERT_AFTER to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_I.toLong()),
+    HotkeyAction.COPY_LINES to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_C.toLong()),
+    HotkeyAction.PASTE_LINES to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_V.toLong()),
+    HotkeyAction.SELECT_ALL to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_A.toLong()),
+    HotkeyAction.SELECT_PREV to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_W.toLong()),
+    HotkeyAction.SELECT_NEXT to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_D.toLong()),
+    HotkeyAction.COMMIT_AND_NEXT to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_G.toLong()),
+    HotkeyAction.PLAY_PAUSE to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_SPACE.toLong()),
+    HotkeyAction.PLAY_LINE to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_R.toLong()),
+    HotkeyAction.SEEK_BACK to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_DPAD_LEFT.toLong()),
+    HotkeyAction.SEEK_FORWARD to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_DPAD_RIGHT.toLong()),
+    HotkeyAction.FRAME_BACK to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_DPAD_LEFT.toLong()),
+    HotkeyAction.FRAME_FORWARD to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_DPAD_RIGHT.toLong()),
+    HotkeyAction.SPEED_DOWN to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_LEFT_BRACKET.toLong()),
+    HotkeyAction.SPEED_UP to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_RIGHT_BRACKET.toLong()),
+    HotkeyAction.SPEED_RESET to KeyCombo(true, false, false, android.view.KeyEvent.KEYCODE_0.toLong()),
+    HotkeyAction.SET_START_TO_POS to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_A.toLong()),
+    HotkeyAction.SET_END_TO_POS to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_S.toLong()),
+    HotkeyAction.ADD_LEAD_IN to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_C.toLong()),
+    HotkeyAction.ADD_LEAD_OUT to KeyCombo(false, false, false, android.view.KeyEvent.KEYCODE_V.toLong()),
+    HotkeyAction.FIX_COMMON_ERRORS to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_F.toLong()),
+    HotkeyAction.LYRIC_SCROLL to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_L.toLong()),
+    HotkeyAction.CYCLE_TAG_HIDING to KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_T.toLong()),
 )
 
 /** 热键控制器：持有当前绑定表，匹配按键事件 → 动作。 */
 class HotkeyController(val map: Map<HotkeyAction, KeyCombo>) {
     fun match(event: KeyEvent): HotkeyAction? {
         if (event.type != KeyEventType.KeyDown) return null
-        val combo = KeyCombo(event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.key.keyCode)
+        val combo = KeyCombo(event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.nativeKeyEvent.keyCode.toLong())
         return map.entries.firstOrNull { it.value == combo }?.key
     }
 }
@@ -158,3 +162,4 @@ fun rememberHotkeyController(): HotkeyController {
 
 @Composable
 fun rememberHotkeyEditor(): HotkeyViewModel = hiltViewModel()
+

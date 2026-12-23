@@ -21,24 +21,24 @@ data class AssEvent(
     val effect: String = "",
     val text: String = "",
 ) {
-    /** 去除所有覆盖标签后的纯文本（绘图块视作空）。 */
+    /** 去除所有覆盖标签后的纯文本（绘图块视作空）。首次访问后缓存：网格每一帧都会读取，避免重复解析。 */
     val strippedText: String
-        get() = DialogueBlock.parse(text).joinToString("") {
+        by lazy { DialogueBlock.parse(text).joinToString("") {
             when (it) {
                 is DialogueBlock.Plain -> it.text
                 else -> ""
             }
-        }
+        } }
 
     /** 仿桌面 Aegisub「简化标签」显示模式：把每个 `{...}` 覆盖块替换为 `☼`。 */
     val simplifiedText: String
-        get() = DialogueBlock.parse(text).joinToString("") {
+        by lazy { DialogueBlock.parse(text).joinToString("") {
             when (it) {
                 is DialogueBlock.Plain -> it.text
                 is DialogueBlock.Override, is DialogueBlock.Comment -> "☼"
                 is DialogueBlock.Drawing -> "[绘图]"
             }
-        }
+        } }
 
     /** 持续时间（毫秒，最小为 0）。 */
     val durationMs: Long
@@ -46,7 +46,7 @@ data class AssEvent(
 
     /** 可见有效字符数（仿桌面 Aegisub CPS 统计：忽略标签、换行 `\N`/`\n`、硬空格 `\h`、空白与标点）。 */
     val visibleCharCount: Int
-        get() {
+        by lazy {
             val clean = strippedText
                 .replace("\\N", "")
                 .replace("\\n", "")
@@ -57,15 +57,14 @@ data class AssEvent(
                     count++
                 }
             }
-            return count
+            count
         }
 
     /** 每秒字符数（CPS，Characters Per Second），对齐桌面 Aegisub 网格 CPS 列。 */
     val cps: Int
-        get() {
+        by lazy {
             val dur = durationMs
-            if (dur <= 0L) return 0
-            return ((visibleCharCount * 1000.0) / dur).roundToInt()
+            if (dur <= 0L) 0 else ((visibleCharCount * 1000.0) / dur).roundToInt()
         }
 
     /**

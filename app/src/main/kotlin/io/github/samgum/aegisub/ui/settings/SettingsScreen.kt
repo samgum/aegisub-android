@@ -248,7 +248,7 @@ fun SettingsScreen(
                         if (e.type == KeyEventType.KeyDown) {
                             hotkeyVM.setBinding(
                                 action,
-                                KeyCombo(e.isCtrlPressed, e.isShiftPressed, e.isAltPressed, e.key.keyCode),
+                                KeyCombo(e.isCtrlPressed, e.isShiftPressed, e.isAltPressed, e.nativeKeyEvent.keyCode.toLong()),
                             )
                             capturingAction = null
                             true
