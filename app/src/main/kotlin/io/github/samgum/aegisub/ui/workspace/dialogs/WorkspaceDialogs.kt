@@ -211,7 +211,7 @@ fun WorkspaceDialogHost(
         )
 
         WorkspaceDialogType.FONT_PICKER -> io.github.samgum.aegisub.feature.editor.styles.FontPickerDialog(
-            current = "",
+            current = viewModel.activeEventFont(),
             embeddedFonts = viewModel.embeddedFontsForPicker,
             onCancel = dismiss,
             onPick = { viewModel.setLineFont(it); dismiss() },
@@ -860,3 +860,4 @@ private fun KaraokeGeneratorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
+

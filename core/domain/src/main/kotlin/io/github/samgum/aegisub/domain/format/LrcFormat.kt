@@ -181,7 +181,7 @@ object LrcFormat : SubtitleFormat {
                     text = lyric,
                 )
             }
-            return AssScript(info = info.toPersistentList(), events = events.toPersistentList())
+            return AssScript.default().copy(info = (AssScript.default().info + info).distinctBy { it.key }.toPersistentList()).withEvents(events.toPersistentList())
         }
 
         fun adjust(ms: Long): Long = (ms - offsetMs).coerceIn(0L, 35_999_990L)
@@ -237,7 +237,7 @@ object LrcFormat : SubtitleFormat {
             )
         }
 
-        return AssScript(info = info.toPersistentList(), events = events.toPersistentList())
+        return AssScript.default().copy(info = (AssScript.default().info + info).distinctBy { it.key }.toPersistentList()).withEvents(events.toPersistentList())
     }
 
     override fun write(script: AssScript, options: WriteOptions): String {
@@ -270,7 +270,7 @@ object LrcFormat : SubtitleFormat {
                         if (syl.text.isNotEmpty()) {
                             val wordTag = SubTime.ofMillis(cursorMs).toLrcString(fmt)
                                 .removePrefix("[").removeSuffix("]")
-                            append("<").append(wordTag).append(">").append(syl.text)
+                            append("<").append(wordTag).append(">").append(syl.strippedText)
                         }
                         cursorMs += syl.centiseconds * 10L
                     }

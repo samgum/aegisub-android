@@ -98,6 +98,14 @@ internal class ProjectSessionImpl(
         scope.launch { save(snapshot) }
     }
 
+    /** 立即写盘再关闭：flush() 是异步的，紧接着 close() 会取消那次保存，所以这里同步等待 Room 写完。 */
+    override fun closeAndFlush() {
+        if (closed) return
+        val snapshot = stack?.current
+        if (dirty && snapshot != null) kotlinx.coroutines.runBlocking { save(snapshot) }
+        close()
+    }
+
     /** 关闭会话：取消自动保存并释放撤销栈。 */
     override fun close() {
         if (closed) return

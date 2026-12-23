@@ -30,7 +30,12 @@ object TimeShift {
             if (fromStart != null && e.start < fromStart) return@map e
             val newStart = if (target != ShiftTarget.END) SubTime.ofMicros(e.start.micros + deltaMicros) else e.start
             val newEnd = if (target != ShiftTarget.START) SubTime.ofMicros(e.end.micros + deltaMicros) else e.end
-            e.copy(start = newStart, end = newEnd)
+            // 只平移起点 / 终点时不能把行翻转：另一侧至少留出 1 ms（后续 Split / 排序才不会出错）
+            if (newEnd.millis <= newStart.millis) {
+                // 被移动的一侧保留新值，另一侧跟着让出 1 ms
+                if (target == ShiftTarget.START) e.copy(start = newStart, end = SubTime.ofMicros(newStart.micros + 1_000))
+                else e.copy(start = SubTime.ofMicros((newEnd.micros - 1_000L).coerceAtLeast(0)), end = newEnd)
+            } else e.copy(start = newStart, end = newEnd)
         }
     }
 }

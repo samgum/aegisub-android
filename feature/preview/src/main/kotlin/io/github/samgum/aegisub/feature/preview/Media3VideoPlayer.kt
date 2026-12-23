@@ -43,6 +43,12 @@ class Media3VideoPlayer @Inject constructor(
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
         .setTrackSelector(trackSelector)
+        // 更宽松的媒体兼容：解码失败时回退到其它解码器；可选扩展解码器（若打包了）优先
+        .setRenderersFactory(
+            androidx.media3.exoplayer.DefaultRenderersFactory(context)
+                .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                .setEnableDecoderFallback(true),
+        )
         .build()
 
     private val _state = MutableStateFlow(

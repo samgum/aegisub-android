@@ -59,4 +59,7 @@ interface ProjectSession {
 
     /** 关闭会话：释放撤销栈与自动保存（工程被删除时调用）。 */
     fun close() {}
+
+    /** 同步写盘后关闭会话（离开工作台时调用，释放撤销栈；重新打开工程会得到新会话）。 */
+    fun closeAndFlush() {}
 }

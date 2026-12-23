@@ -323,7 +323,8 @@ fun DesktopMenuAndToolbar(
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.SUBS_ONLY)
                     }
                     HorizontalDivider()
-                    if (io.github.samgum.aegisub.feature.preview.components.LibassAvailability.available) {
+                    io.github.samgum.aegisub.feature.preview.components.LibassAvailability.warmUp()
+                    if (io.github.samgum.aegisub.feature.preview.components.LibassAvailability.ready) {
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         val exactOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled
                         val exactLabel = stringResource(R.string.menu_exact_preview)
@@ -699,3 +700,4 @@ private fun ToolbarDivider() {
             .background(MaterialTheme.colorScheme.outlineVariant),
     )
 }
+

@@ -397,9 +397,9 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onPickVideo = { pickMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
                         onCloseVideo = viewModel::closeMedia,
                         onImportKeyframes = { importKeyframesLauncher.launch(arrayOf("text/*", "*/*")) },
-                        onExportKeyframes = { exportKeyframesLauncher.launch("${state.projectName}.keyframes.txt") },
+                        onExportKeyframes = { exportKeyframesLauncher.launch("${safeFileName(state.projectName)}.keyframes.txt") },
                         onImportTimecodes = { importTimecodesLauncher.launch(arrayOf("text/*", "*/*")) },
-                        onExportTimecodes = { exportTimecodesLauncher.launch("${state.projectName}.timecodes.txt") },
+                        onExportTimecodes = { exportTimecodesLauncher.launch("${safeFileName(state.projectName)}.timecodes.txt") },
                         onOpenStyleManager = { onOpenStyles(viewModel.projectId) },
                         onOpenSettings = onOpenSettings,
                         onOpenAbout = onOpenAbout,
@@ -448,6 +448,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
 
                 val renderVideoStage: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, compact, showStrip ->
                     VideoStagePane(
+                        onExactPreviewActive = viewModel::setExactPreviewActive,
                         script = state.script,
                         activeEvent = activeEvent,
                         renderInfos = activeSubtitles,
@@ -647,13 +648,13 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                     viewModel = viewModel,
                     onSwitchDialog = { activeDialog = it },
                     onImportKeyframes = { importKeyframesLauncher.launch(arrayOf("text/*", "*/*")) },
-                    onExportKeyframes = { exportKeyframesLauncher.launch("${state.projectName}.keyframes.txt") },
+                    onExportKeyframes = { exportKeyframesLauncher.launch("${safeFileName(state.projectName)}.keyframes.txt") },
                     onImportTimecodes = { importTimecodesLauncher.launch(arrayOf("text/*", "*/*")) },
-                    onExportTimecodes = { exportTimecodesLauncher.launch("${state.projectName}.timecodes.txt") },
+                    onExportTimecodes = { exportTimecodesLauncher.launch("${safeFileName(state.projectName)}.timecodes.txt") },
                     onExportConfigured = { cfg ->
                         pendingExportSelection = cfg
                         val ext = (cfg.format.extensions.firstOrNull() ?: ".ass").trimStart('.')
-                        exportSubtitleLauncher.launch("${state.projectName}.$ext")
+                        exportSubtitleLauncher.launch("${safeFileName(state.projectName)}.$ext")
                     },
                 )
                 // aegisub.dialog.display：Lua 脚本在后台线程阻塞等待这里的回应
@@ -1038,3 +1039,7 @@ private fun HorizontalDragSplitter(onDragDeltaPx: (Float) -> Unit) {
         )
     }
 }
+
+/** SAF / 分享用的文件名：去掉路径分隔符与文档提供方拒绝的字符。 */
+internal fun safeFileName(name: String): String =
+    name.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_").trim().trim('.').ifEmpty { "subtitles" }

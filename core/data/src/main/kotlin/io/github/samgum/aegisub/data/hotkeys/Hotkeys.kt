@@ -34,7 +34,11 @@ import javax.inject.Inject
 data class KeyCombo(val ctrl: Boolean, val shift: Boolean, val alt: Boolean, val keyCode: Long) {
     fun encode(): String = "${if (ctrl) 1 else 0}|${if (shift) 1 else 0}|${if (alt) 1 else 0}|$keyCode"
 
+    /** 用户明确解除绑定时持久化的值：不会匹配任何按键。 */
+    val isUnbound: Boolean get() = keyCode == 0L
+
     fun display(): String {
+        if (isUnbound) return "—"
         val parts = mutableListOf<String>()
         if (ctrl) parts += "Ctrl"
         if (shift) parts += "Shift"
@@ -44,9 +48,13 @@ data class KeyCombo(val ctrl: Boolean, val shift: Boolean, val alt: Boolean, val
     }
 
     companion object {
+        const val UNBOUND = "none"
+        val UNBOUND_COMBO = KeyCombo(false, false, false, 0L)
+
         fun decode(s: String): KeyCombo? {
             val p = s.split("|")
             if (p.size != 4) return null
+            if (p.size == 1 && p[0] == UNBOUND) return UNBOUND_COMBO
             return KeyCombo(p[0] == "1", p[1] == "1", p[2] == "1", p[3].toLongOrNull() ?: return null)
         }
     }
@@ -128,7 +136,7 @@ class HotkeyController(val map: Map<HotkeyAction, KeyCombo>) {
         val combo = KeyCombo(meta, event.isShiftPressed, event.isAltPressed, event.nativeKeyEvent.keyCode.toLong())
         // 常见的重做别名：Ctrl+Shift+Z（桌面 Aegisub 默认用 Ctrl+Y，这里两者都接受）
         if (combo == KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_Z.toLong())) return HotkeyAction.REDO
-        return map.entries.firstOrNull { it.value == combo }?.key
+        return map.entries.firstOrNull { !it.value.isUnbound && it.value == combo }?.key
     }
 }
 
@@ -148,8 +156,17 @@ class HotkeyViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, DEFAULT_HOTKEYS)
 
-    fun setBinding(action: HotkeyAction, combo: KeyCombo) {
-        viewModelScope.launch { repo.setBinding(action.name, combo.encode()) }
+    /**
+     * 绑定一个组合；其他动作若已占用同一组合则被解除（显示为 "—"），避免"先声明者静默获胜"。
+     * 返回被解除的动作名，便于界面提示。
+     */
+    fun setBinding(action: HotkeyAction, combo: KeyCombo): List<HotkeyAction> {
+        val conflicts = hotkeys.value.filter { (other, c) -> other != action && !c.isUnbound && c == combo }.keys.toList()
+        viewModelScope.launch {
+            conflicts.forEach { repo.setBinding(it.name, KeyCombo.UNBOUND) }
+            repo.setBinding(action.name, combo.encode())
+        }
+        return conflicts
     }
 
     fun resetAll() {

@@ -327,7 +327,13 @@ internal fun decodeSubtitleBytes(bytes: ByteArray): String {
     }.getOrNull()
     if (strictUtf8 != null) return strictUtf8
     for (charsetName in listOf("GB18030", "Big5", "Shift_JIS")) {
-        val decoded = runCatching { String(bytes, java.nio.charset.Charset.forName(charsetName)) }.getOrNull()
+        // 必须用"报告错误"的解码器：new String(bytes, cs) 永远不抛异常（替换成 U+FFFD），否则总是停在第一个候选
+        val decoded = runCatching {
+            java.nio.charset.Charset.forName(charsetName).newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        }.getOrNull()
         if (decoded != null) return decoded
     }
     return String(bytes, Charsets.UTF_8)

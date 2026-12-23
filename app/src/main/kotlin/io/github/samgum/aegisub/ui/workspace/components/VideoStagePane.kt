@@ -129,8 +129,11 @@ fun VideoStagePane(
     compactControls: Boolean = false,
     /** 按字体名解析 [Fonts] 内嵌字体；返回 null 时回退系统字体。 */
     fontResolver: (String) -> FontFamily? = { null },
+    /** 视频区当前是否由 libass 精确渲染（此时 ViewModel 不必逐帧跑内置解析器）。 */
+    onExactPreviewActive: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val playResX = script.getScriptInfo("PlayResX")?.toIntOrNull()?.takeIf { it > 0 } ?: 1920
     val playResY = script.getScriptInfo("PlayResY")?.toIntOrNull()?.takeIf { it > 0 } ?: 1080
 
@@ -310,13 +313,18 @@ fun VideoStagePane(
                     }
 
                     val libassSession = io.github.samgum.aegisub.feature.preview.components.rememberLibassSession()
-                    val libassOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled && libassSession.available
                     // 精确预览（libass）与可视化排版工具不能同时工作：拖动时切回内置近似渲染器，它知道当前行
                     val typesettingActive = visualOverlayEnabled && activeEvent != null
-                    if (libassOn && !typesettingActive) {
+                    val libassOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled && libassSession != null && !typesettingActive
+                    // 脚本重载有防抖：连续输入时不必每敲一个字符就重新解析整段脚本
+                    androidx.compose.runtime.LaunchedEffect(libassSession, script) {
+                        io.github.samgum.aegisub.feature.preview.components.LibassPrefs.load(context.applicationContext)
+                        if (libassSession != null) { kotlinx.coroutines.delay(200); libassSession.setScript(script) }
+                    }
+                    androidx.compose.runtime.LaunchedEffect(libassOn) { onExactPreviewActive(libassOn) }
+                    if (libassOn && libassSession != null) {
                         io.github.samgum.aegisub.feature.preview.components.LibassSubtitleOverlay(
                             session = libassSession,
-                            script = script,
                             timeMs = playback.positionMs,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -723,3 +731,4 @@ internal object SubTimeFmt {
         return "%d:%02d:%02d.%02d".format(h, m, s, cs)
     }
 }
+

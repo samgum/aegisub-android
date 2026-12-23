@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -34,17 +35,22 @@ object LibassAvailability {
     private var instance: Ass? = null
     private var failed = false
 
-    val available: Boolean
-        get() {
-            if (failed) return false
-            if (instance != null) return true
-            val created = runCatching { Ass() }.getOrNull()
-            if (created == null) { failed = true; return false }
-            instance = created
-            return true
-        }
+    /** 原生库初始化在后台线程完成后置 true；UI 只读这个状态，不在主线程触发 ass_library_init / 字体扫描。 */
+    var ready by mutableStateOf(false)
+        private set
 
-    fun library(): Ass? = if (available) instance else null
+    val available: Boolean get() = ready && instance != null
+
+    /** 在后台线程初始化 libass（幂等）。 */
+    fun warmUp() {
+        if (ready || failed) return
+        Thread({
+            val created = runCatching { Ass() }.getOrNull()
+            if (created == null) failed = true else { instance = created; ready = true }
+        }, "libass-init").start()
+    }
+
+    fun library(): Ass? = instance
 }
 
 /** libass "精确预览"开关（SharedPreferences 持久化，默认开启）。 */
@@ -78,63 +84,130 @@ class LibassSession {
     private val track: AssTrack? = ass?.createTrack()
     private var frameW = -1
     private var frameH = -1
+    private var scriptGeneration = 0
     /** Compose 状态：脚本装载完成后触发重绘（装载在后台线程完成，画布不会自己重画）。 */
     var hasEvents by mutableStateOf(false)
         private set
 
+    // 帧缓存：libass 的 `changed == 0` 表示与上一帧相同，不必重新分配位图
+    private var cachedTime = -1L
+    private var cachedWidth = -1
+    private var cachedHeight = -1
+    private var cachedGeneration = -1
+    private var cachedImages: List<AssTex> = emptyList()
+    /** 上两帧的位图：等 Compose 的显示列表肯定不再引用它们时再 recycle（直接回收会破坏正在显示的帧）。 */
+    private val recycleQueue = ArrayDeque<List<Bitmap>>()
+
     val available: Boolean get() = ass != null && render != null && track != null
 
-    /** 整段脚本写进 libass（在后台线程调用）。 */
-    suspend fun setScript(script: AssScript?) = withContext(Dispatchers.Default) {
-        val t = track ?: return@withContext
-        hasEvents = !script?.events.isNullOrEmpty()
-        t.clearEvent()
-        if (script != null && hasEvents) t.readBuffer(AssFormat.write(script).toByteArray(Charsets.UTF_8))
+    /**
+     * 字体自检：用默认字体渲染一行测试字幕。某些设备的 libass 字体提供方找不到任何字体时，
+     * 画面会一直空白（用户表现为"字幕不显示"）——这种情况下一律退回内置渲染器。
+     */
+    fun selfTest(): Boolean {
+        val r = render ?: return false
+        val t = track ?: return false
+        if (!available) return false
+        return runCatching {
+            r.setFrameSize(320, 200)
+            t.clearEvent()
+            t.readBuffer("[Script Info]\nScriptType: v4.00+\nPlayResX: 320\nPlayResY: 200\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,36,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,Aegisub\n".toByteArray())
+            hasEvents = true
+            frameW = -1
+            r.setTrack(t)
+            val images = r.renderFrame(1000, AssTexType.BITMAP_RGBA)?.images?.filterNotNull().orEmpty()
+            images.any { it.bitmap != null && it.w > 0 && it.h > 0 }.also { ok ->
+                images.forEach { it.bitmap?.recycle() }
+                hasEvents = false
+                cachedGeneration = -1
+            }
+        }.getOrDefault(false)
     }
 
-    /** 渲染一帧；画布尺寸变化时自动更新。 */
+    /** 整段脚本写进 libass（在后台线程调用）。装载期间 [hasEvents] 为 false，避免画出半装载状态。 */
+    suspend fun setScript(script: AssScript?) = withContext(Dispatchers.Default) {
+        val t = track ?: return@withContext
+        scriptGeneration++
+        cachedGeneration = -1
+        val events = !script?.events.isNullOrEmpty()
+        runCatching {
+            hasEvents = false
+            t.clearEvent()
+            if (script != null && events) t.readBuffer(AssFormat.write(script).toByteArray(Charsets.UTF_8))
+            hasEvents = events
+        }.onFailure { hasEvents = false }
+    }
+
+    /** 渲染一帧；时间/尺寸/脚本都没变或 libass 报告无变化时直接返回缓存的位图。 */
     fun render(timeMs: Long, width: Int, height: Int): List<AssTex> {
         val r = render ?: return emptyList()
         val t = track ?: return emptyList()
         if (width <= 0 || height <= 0 || !hasEvents) return emptyList()
+        if (timeMs == cachedTime && width == cachedWidth && height == cachedHeight && scriptGeneration == cachedGeneration) return cachedImages
         if (width != frameW || height != frameH) {
             r.setFrameSize(width, height)
             frameW = width
             frameH = height
+            cachedGeneration = -1
         }
         r.setTrack(t)
-        if (LibassDebug.VERBOSE) android.util.Log.d("LibassPreview", "render t=$timeMs ${width}x$height trackEvents=${t.getEvents()?.size}")
-        return runCatching { r.renderFrame(timeMs, AssTexType.BITMAP_RGBA)?.images?.filterNotNull().orEmpty() }
-            .getOrDefault(emptyList())
+        val frame = runCatching { r.renderFrame(timeMs, AssTexType.BITMAP_RGBA) }.getOrNull() ?: return cachedImages
+        val images = frame.images?.filterNotNull().orEmpty()
+        if (frame.changed == 0 && cachedGeneration == scriptGeneration && cachedImages.isNotEmpty()) {
+            // 位图相同：回收 libass 刚分配的这一批，继续用上一批
+            images.forEach { it.bitmap?.recycle() }
+        } else {
+            recycleQueue.addLast(images.mapNotNull { it.bitmap })
+            while (recycleQueue.size > 2) recycleQueue.removeFirst().forEach { runCatching { it.recycle() } }
+            cachedImages = images
+        }
+        cachedTime = timeMs
+        cachedWidth = width
+        cachedHeight = height
+        cachedGeneration = scriptGeneration
+        return cachedImages
     }
 
     fun dispose() {
+        recycleQueue.flatten().forEach { runCatching { it.recycle() } }
+        cachedImages.forEach { runCatching { it.bitmap?.recycle() } }
+        cachedImages = emptyList()
+        recycleQueue.clear()
         runCatching { track?.release() }
         runCatching { render?.release() }
     }
 }
 
+/**
+ * 会话在后台线程创建（ass_renderer_init 会做一次字体扫描），就绪前返回 null，调用方退回内置渲染器。
+ */
 @Composable
-fun rememberLibassSession(): LibassSession {
+fun rememberLibassSession(): LibassSession? {
     val context = LocalContext.current
     LibassPrefs.load(context.applicationContext)
-    val session = remember { LibassSession() }
-    DisposableEffect(session) { onDispose { session.dispose() } }
-    return session
+    LaunchedEffect(Unit) { LibassAvailability.warmUp() }
+    val ready = LibassAvailability.ready
+    val session = remember { mutableStateOf<LibassSession?>(null) }
+    LaunchedEffect(ready) {
+        if (ready && session.value == null) session.value = withContext(Dispatchers.Default) { runCatching { LibassSession() }.getOrNull() }
+    }
+    val current = session.value
+    DisposableEffect(current) { onDispose { current?.dispose() } }
+    // 创建后先做字体自检；不通过（设备上 libass 找不到字体）则永远退回内置渲染器
+    val verified = remember(current) { current?.selfTest() == true }
+    return current?.takeIf { verified }
 }
 
 /**
- * 用 libass 渲染当前时刻的全部字幕（像素级与播放器一致）。脚本变化时整段重新装载。
- * 不可用时（原生库加载失败）什么都不画，调用方应退回内置渲染器。
+ * 用 libass 渲染当前时刻的全部字幕（像素级与播放器一致）。
+ * 脚本装载由调用方通过 [LibassSession.setScript] 触发（带防抖）。
  */
 @Composable
 fun LibassSubtitleOverlay(
     session: LibassSession,
-    script: AssScript?,
     timeMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(session, script) { session.setScript(script) }
     if (!session.available) return
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     Canvas(modifier) {
@@ -142,7 +215,7 @@ fun LibassSubtitleOverlay(
         drawIntoCanvas { canvas ->
             for (img in images) {
                 val bmp: Bitmap = img.bitmap ?: continue
-                if (img.w <= 0 || img.h <= 0) continue
+                if (img.w <= 0 || img.h <= 0 || bmp.isRecycled) continue
                 canvas.nativeCanvas.drawBitmap(
                     bmp,
                     null,
@@ -152,10 +225,4 @@ fun LibassSubtitleOverlay(
             }
         }
     }
-}
-
-
-/** 调试日志开关（排查渲染问题时打开）。 */
-object LibassDebug {
-    const val VERBOSE = false
 }

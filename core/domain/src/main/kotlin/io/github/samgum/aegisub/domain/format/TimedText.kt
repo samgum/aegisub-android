@@ -157,7 +157,7 @@ object TimedText {
             val actor = if (useCueIdAsActor && cue.id.isNotEmpty() && cue.id.any { !it.isDigit() }) cue.id else ""
             AssEvent(id = idx.toLong(), row = idx, start = cue.start, end = cue.end, actor = actor, text = text)
         }
-        return AssScript(events = events.toPersistentList())
+        return AssScript.default().withEvents(events.toPersistentList())
     }
 }
 

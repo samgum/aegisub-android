@@ -269,10 +269,10 @@ fun AegisubAudioBox(
                     val deltaMs = ((dragAmount.x / size.width) * curSpan).roundToLong()
                     when (val k = dragKind) {
                         is AudioDragKind.StartHandle -> {
-                            liveStartMs = (liveStartMs + deltaMs).coerceIn(0L, liveEndMs - 20L)
+                            liveStartMs = (liveStartMs + deltaMs).coerceIn(0L, (liveEndMs - 20L).coerceAtLeast(0L))
                         }
                         is AudioDragKind.EndHandle -> {
-                            liveEndMs = (liveEndMs + deltaMs).coerceIn(liveStartMs + 20L, curTotal)
+                            liveEndMs = (liveEndMs + deltaMs).coerceIn((liveStartMs + 20L).coerceAtMost(curTotal), curTotal)
                         }
                         is AudioDragKind.MoveEvent -> {
                             val dur = liveEndMs - liveStartMs

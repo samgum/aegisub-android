@@ -22,7 +22,7 @@ Captured from the v1.0.1 build on an Android 15 tablet-size screen (1600×1000, 
 | ![Font picker dialog](docs/screenshots/font-picker.png) | ![Home screen](docs/screenshots/home.png) |
 
 
-> **What this is and is not.** This is an independent re-implementation, not a port of Aegisub's C++ code. The video preview renders subtitles with **libass** (the same library mpV/VLC use), so what you see is what a player shows; a Compose-Canvas approximation remains as a fallback and powers the drag handles of the visual typesetting tools. Lua runs on a pure-Java interpreter with an Auto4-compatible API subset, `lpeg`/`re` and MoonScript. There is no Avisynth/VapourSynth or MKV video decoding. See [Fidelity](#fidelity-what-matches-and-what-does-not).
+> **What this is and is not.** This is an independent re-implementation, not a port of Aegisub's C++ code. The video preview renders subtitles with **libass** (the same library mpV/VLC use), so what you see is what a player shows; a Compose-Canvas approximation remains as a fallback and powers the drag handles of the visual typesetting tools. Lua runs on a pure-Java interpreter with an Auto4-compatible API subset, `lpeg`/`re` and MoonScript. Media3 plays the attached video/audio (decoder fallback enabled); there is no Avisynth/VapourSynth or MKV *video* subtitle-track selection. See [Fidelity](#fidelity-what-matches-and-what-does-not).
 
 ## Table of contents
 

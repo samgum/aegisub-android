@@ -126,4 +126,5 @@
     <string name="edit_invalid_time">时间格式：H:MM:SS.cc、MM:SS.cc 或秒数</string>
     <string name="settings_cps_range_error">请输入 10–60 之间的整数</string>
     <string name="settings_lead_range_error">请输入 0–2000 之间的整数</string>
+    <string name="settings_hotkey_conflict">已解除与此组合冲突的快捷键：%1$s</string>
 </resources>

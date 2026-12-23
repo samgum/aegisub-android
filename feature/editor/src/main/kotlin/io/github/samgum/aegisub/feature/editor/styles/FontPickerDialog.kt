@@ -165,7 +165,7 @@ fun FontPickerDialog(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(f.family, style = MaterialTheme.typography.bodyMedium)
-                                val family = f.file?.let { FontFamily(Font(it, FontWeight.Normal, FontStyle.Normal)) } ?: FontFamily.Default
+                                val family = remember(f.file) { f.file?.let { FontFamily(Font(it, FontWeight.Normal, FontStyle.Normal)) } ?: FontFamily.Default }
                                 Text(
                                     stringResource(R.string.font_picker_sample),
                                     fontFamily = family,
@@ -180,7 +180,8 @@ fun FontPickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(custom.trim()) }) { Text(stringResource(android.R.string.ok)) } },
+        // 直接按 OK：只有确实改了字体名才应用（打开对话框后随手点 OK 不应清空行内字体）
+        confirmButton = { TextButton(onClick = { onPick(custom.trim()) }, enabled = custom.trim() != current.trim()) { Text(stringResource(android.R.string.ok)) } },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) } },
     )
 }

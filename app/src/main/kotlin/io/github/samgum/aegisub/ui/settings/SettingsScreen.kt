@@ -76,6 +76,8 @@ fun SettingsScreen(
     val hotkeyVM = rememberHotkeyEditor()
     val hotkeys by hotkeyVM.hotkeys.collectAsStateWithLifecycle()
     var capturingAction by remember { mutableStateOf<HotkeyAction?>(null) }
+    /** 刚刚因冲突被解除绑定的动作（空表示无冲突）。 */
+    var conflictNotice by remember { mutableStateOf<String?>(null) }
 
     // 数值字段改为“提交式”：键入过程不再因外部值变化被重置/钳制（例如输入 5000 会被立刻改写成 2000），
     // 只在 IME Done / 失焦时解析，超出范围则标红提示
@@ -215,6 +217,14 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle(stringResource(R.string.settings_section_hotkeys))
+            conflictNotice?.let { names ->
+                Text(
+                    stringResource(R.string.settings_hotkey_conflict, names),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                HorizontalDivider()
+            }
             HotkeyAction.entries.forEach { action ->
                 val combo = hotkeys[action]
                 ListItem(
@@ -252,10 +262,17 @@ fun SettingsScreen(
                     .focusable()
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown) {
-                            hotkeyVM.setBinding(
+                            val code = e.nativeKeyEvent.keyCode
+                            // 单独按修饰键、返回键、音量键不作为快捷键；它们是组合键的一部分，等真正的主键按下再记录
+                            val junk = android.view.KeyEvent.isModifierKey(code) || code == android.view.KeyEvent.KEYCODE_BACK ||
+                                code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ||
+                                code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || code == android.view.KeyEvent.KEYCODE_MENU
+                            if (junk) return@onPreviewKeyEvent true
+                            val conflicts = hotkeyVM.setBinding(
                                 action,
-                                KeyCombo(e.isCtrlPressed || e.nativeKeyEvent.metaState.and(android.view.KeyEvent.META_META_ON) != 0, e.isShiftPressed, e.isAltPressed, e.nativeKeyEvent.keyCode.toLong()),
+                                KeyCombo(e.isCtrlPressed || e.nativeKeyEvent.metaState.and(android.view.KeyEvent.META_META_ON) != 0, e.isShiftPressed, e.isAltPressed, code.toLong()),
                             )
+                            if (conflicts.isNotEmpty()) conflictNotice = conflicts.joinToString(", ") { it.name }
                             capturingAction = null
                             true
                         } else false

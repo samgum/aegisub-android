@@ -7,6 +7,12 @@ import kotlin.test.assertTrue
 class SrtFormatTest {
     private val sample = "1\n00:00:01,000 --> 00:00:03,000\nHello world\n\n2\n00:00:04,000 --> 00:00:06,500\nSecond\n"
 
+    @Test fun webvtt_is_not_detected_as_srt() {
+        val vtt = "WEBVTT\n\n00:01.000 --> 00:03.000\nHello\n"
+        assertEquals(false, SrtFormat.canRead(vtt))
+        assertEquals(true, VttFormat.canRead(vtt))
+    }
+
     @Test fun reads_srt_blocks() {
         val s = SrtFormat.read(sample)
         assertEquals(2, s.events.size)

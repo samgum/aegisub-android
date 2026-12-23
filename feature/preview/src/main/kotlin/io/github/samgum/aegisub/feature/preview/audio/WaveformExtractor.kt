@@ -73,7 +73,7 @@ class MediaCodecWaveformExtractor @Inject constructor(
             extractor.selectTrack(videoTrack)
             val keyframes = ArrayList<Long>(512)
             var guard = 0
-            while (guard < 500_000) {
+            while (guard < 3_000_000) {
                 if (guard % 256 == 0 && !coroutineContext.isActive) throw kotlinx.coroutines.CancellationException("keyframe scan cancelled")
                 val flags = extractor.sampleFlags
                 val timeUs = extractor.sampleTime

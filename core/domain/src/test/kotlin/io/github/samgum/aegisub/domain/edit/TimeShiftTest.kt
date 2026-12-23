@@ -25,6 +25,19 @@ class TimeShiftTest {
         assertEquals(3_500L, r.endMs(0))
     }
 
+    @Test fun start_only_never_inverts_the_line() {
+        // 只把起点往后推 5 s，超过终点：终点至少跟着留出 1 ms（否则后续 Split at video time 会因 min>max 崩溃）
+        val r = TimeShift.apply(listOf(ev(0, 0, 2_000)), deltaMs = 5_000, target = ShiftTarget.START)
+        assertEquals(5_000L, r.startMs(0))
+        assertEquals(5_001L, r.endMs(0))
+    }
+
+    @Test fun end_only_never_inverts_the_line() {
+        val r = TimeShift.apply(listOf(ev(0, 3_000, 4_000)), deltaMs = -3_500, target = ShiftTarget.END)
+        assertEquals(500L, r.endMs(0))
+        assertEquals(499L, r.startMs(0))
+    }
+
     @Test fun shift_both_backward_clamped_at_zero() {
         // -1500ms：start 1000 → 钳零；end 3000 → 1500
         val r = TimeShift.apply(listOf(ev(0, 1_000, 3_000)), deltaMs = -1_500)
@@ -62,3 +75,4 @@ class TimeShiftTest {
         assertEquals("t7", r[0].text)
     }
 }
+

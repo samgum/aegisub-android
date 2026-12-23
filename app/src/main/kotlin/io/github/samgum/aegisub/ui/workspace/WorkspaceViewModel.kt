@@ -164,6 +164,7 @@ class WorkspaceViewModel @Inject constructor(
 ) : ViewModel() {
 
     val projectId: Long = savedStateHandle.get<String>("projectId")!!.toLong()
+    private val sessionManager = manager
     private val session = manager.open(projectId)
 
     val videoPlayer: VideoPlayer get() = player
@@ -250,10 +251,14 @@ class WorkspaceViewModel @Inject constructor(
     private var extractionGeneration = 0
 
     /** 实时叠加字幕列表（支持 \move / \fad / \t / \kf 逐帧动态求值）。 */
-    val activeSubtitles: StateFlow<List<SubtitleRenderInfo>> = combine(session.script, player.state) { script, pb ->
-        if (script == null) emptyList()
+    /** 视频区当前是否用 libass 精确预览（由 VideoStagePane 回写）；为 true 时不再逐帧跑内置解析器。 */
+    private val _exactPreviewActive = MutableStateFlow(false)
+    fun setExactPreviewActive(active: Boolean) { _exactPreviewActive.value = active }
+
+    val activeSubtitles: StateFlow<List<SubtitleRenderInfo>> = combine(session.script, player.state, _exactPreviewActive) { script, pb, exact ->
+        if (script == null || exact) emptyList()
         else ActiveSubtitleResolver.renderInfosInDrawOrder(script, pb.positionMs)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private data class CoreScriptBundle(
         val name: String,
@@ -1030,9 +1035,7 @@ class WorkspaceViewModel @Inject constructor(
 
     fun applyFixCommonErrors(config: FixCommonErrors.Config): FixCommonErrors.Result {
         val current = session.script.value?.events.orEmpty()
-        val scopedConfig = if (config.selectedIds.isEmpty() && _selectedIds.value.isNotEmpty()) {
-            config
-        } else config
+        val scopedConfig = config
         val result = FixCommonErrors.apply(current, scopedConfig)
         // 严格复刻桌面 samgum/Aegisub：时间、文本、删空行分别作为独立撤销步提交
         if (result.timingChanged) session.editEvents { result.afterTimingEvents }
@@ -1491,6 +1494,10 @@ class WorkspaceViewModel @Inject constructor(
 
         override fun isCancelled(): Boolean = luaCancelRequested.get()
 
+        override fun fps(): Double = player.state.value.fps.let { if (it > 0f) it.toDouble() else 23.976 }
+
+        override fun currentVideoMs(): Long? = player.state.value.positionMs.takeIf { it >= 0 }
+
         /** 用系统字体引擎测量（内嵌字体优先），供 `aegisub.text_extents` 使用；返回 [宽, 高, 下伸, 上伸]（像素）。 */
         @android.annotation.SuppressLint("WrongConstant") // style 为 BOLD/ITALIC 位组合，Typeface.create 接受
         override fun measureText(font: String, fontSize: Double, bold: Boolean, italic: Boolean, spacing: Double, text: String): DoubleArray? = runCatching {
@@ -1587,11 +1594,21 @@ class WorkspaceViewModel @Inject constructor(
     val embeddedFontsForPicker: List<io.github.samgum.aegisub.feature.editor.styles.PickerFont>
         get() = embeddedFontFiles.map { (name, file) -> io.github.samgum.aegisub.feature.editor.styles.PickerFont(name, file, embedded = true) }
 
-    private val fnTag = Regex("""\{\\fn[^}]*\}""")
+    /** 当前行（无多选时）或首个选中行里的 `\fn` 字体名；没有则为空串。 */
+    fun activeEventFont(): String {
+        val id = _activeEventId.value ?: return ""
+        val event = session.script.value?.events?.firstOrNull { it.id == id } ?: return ""
+        return Regex("""\\fn([^\\}]*)""", RegexOption.IGNORE_CASE).find(event.text)?.groupValues?.get(1)?.trim().orEmpty()
+    }
+
+    /** 行内覆盖块里的 `\fn` 标签（不区分大小写，可能和其它标签同块）。 */
+    private val fnTag = Regex("""\\fn[^\\}]*""", RegexOption.IGNORE_CASE)
+    private val emptyBlock = Regex("""\{\s*\}""")
 
     /**
-     * 为选中的行（无多选时为当前行）加上 `{\fn字体}`；[font] 为空时移除行内已有的 `\fn`。
- * 作为一步撤销写回。
+     * 为选中的行（无多选时为当前行）加上 `{n字体}`；[font] 为空时移除行内已有的 `n`。
+     * 只替换 `n` 标签本身，同一块里的其它标签保留；新标签前置，确保它是最后一个生效的 `n`。
+     * 作为一步撤销写回。
      */
     fun setLineFont(font: String?) {
         val sel = _selectedIds.value.ifEmpty { setOfNotNull(_activeEventId.value) }
@@ -1601,20 +1618,22 @@ class WorkspaceViewModel @Inject constructor(
         session.editEvents { events ->
             events.map { e ->
                 if (e.id !in sel) e else {
-                    val cleaned = e.text.replace(fnTag, "")
-                    count++
-                    if (name.isEmpty()) e.copy(text = cleaned)
-                    else e.copy(text = if (cleaned.startsWith("{")) "{\\fn$name}$cleaned" else "{\\fn$name}$cleaned")
+                    val cleaned = e.text.replace(fnTag, "").replace(emptyBlock, "")
+                    val text = if (name.isEmpty()) cleaned else "{\\fn$name}$cleaned"
+                    if (text != e.text) count++
+                    e.copy(text = text)
                 }
             }
         }
         postBanner(if (name.isEmpty()) R.string.vm_set_font_cleared else R.string.vm_set_font_done, count, name)
     }
+
     fun redo() = session.redo()
 
     override fun onCleared() {
-        // 防抖自动保存可能还差几百毫秒：离开页面前把未保存的改动立刻写盘
-        session.flush()
+        // 防抖自动保存可能还差几百毫秒：离开页面前同步写盘并释放会话（撤销栈不再常驻内存，重开工程会新建会话）
+        runCatching { session.closeAndFlush() }
+        sessionManager.close(projectId)
         extractionJobs.forEach { it.cancel() }
         luaCancelRequested.set(true)
         luaLoaded?.cancel()

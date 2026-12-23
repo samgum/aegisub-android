@@ -41,6 +41,18 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Font picker** (system fonts with live previews, embedded `[Fonts]`, or type a name) for `\fn…` and style fonts.
 - **Input fields reworked**: commit-on-Done/focus-loss parsing with inline validation (details above).
 
+### Fixed (second review round)
+- Audio deck handle drags no longer crash for lines near the media end / zero-length lines; WebVTT is not
+  detected as SRT; Big5 / Shift_JIS detection uses strict decoders; start-/end-only shifts never invert lines.
+- Lua: `package.searchers/loaders/loadlib` removed (sandbox escape), Lua-compatible `require`, 15 s load watchdog,
+  poisoned engines after an unstoppable thread, `sel`/active indices offset by info/style rows fixed,
+  `script_name`/`script_description`, `retime`/`relayer`, host fps for frame conversions, `duration` on lines.
+- libass preview: frame cache + bitmap recycling, async init, font self-test with automatic fallback, 200 ms
+  reload debounce, built-in resolver skipped while active. Font picker: OK is a no-op unless the name changed.
+- Sessions flushed synchronously and released on exit; hotkey editor ignores modifier-only keys and unbinds
+  conflicts; SAF export names sanitised; imported SRT/VTT/LRC carry default script info/styles; LRC/TTML
+  karaoke export strips override blocks; `allowBackup=false`; 32-bit x86 dropped (APK 15 MB).
+
 ### Fixed (independent review round)
 - **Undo/redo persistence**: undo/redo now mark the project dirty so autosave/flush write them; text coalescing
   only when the previous step is undoable and reset by every other edit (typing after undo kept the original).

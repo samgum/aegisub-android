@@ -22,7 +22,7 @@
 | ![字体选择对话框](docs/screenshots/font-picker.png) | ![首页](docs/screenshots/home.png) |
 
 
-> **它是什么、不是什么。** 这是一个独立的重新实现，不是 Aegisub C++ 源码的移植。视频预览使用 **libass**（mpV/VLC 同款库）渲染字幕，所见即播放器所得；另保留一个 Compose Canvas 近似渲染器作为回退，并用于可视化排版工具的拖动手柄。Lua 运行在纯 Java 解释器上，提供 Auto4 兼容的 API 子集、`lpeg`/`re` 与 MoonScript。不含 Avisynth/VapourSynth，不解码 MKV 视频。详见[保真度](#保真度哪些一致哪些是近似)。
+> **它是什么、不是什么。** 这是一个独立的重新实现，不是 Aegisub C++ 源码的移植。视频预览使用 **libass**（mpV/VLC 同款库）渲染字幕，所见即播放器所得；另保留一个 Compose Canvas 近似渲染器作为回退，并用于可视化排版工具的拖动手柄。Lua 运行在纯 Java 解释器上，提供 Auto4 兼容的 API 子集、`lpeg`/`re` 与 MoonScript。由 Media3 播放挂载的视频/音频（启用解码器回退）；不含 Avisynth/VapourSynth，不能在播放器中选择 MKV 的视频字幕轨。详见[保真度](#保真度哪些一致哪些是近似)。
 
 ## 目录
 

@@ -321,7 +321,7 @@ object TtmlFormat : SubtitleFormat {
                     val durMs = syl.centiseconds * 10L
                     val segEnd = (cursorMs + durMs).coerceAtMost(event.end.millis.coerceAtLeast(cursorMs))
                     if (syl.text.isNotEmpty()) {
-                        val encoded = escapeXml(syl.text).replace("\\N", "<br/>").replace("\\n", "<br/>")
+                        val encoded = escapeXml(syl.strippedText).replace("\\N", "<br/>").replace("\\n", "<br/>")
                         append("""<span begin="${formatTtmlClock(cursorMs)}" end="${formatTtmlClock(segEnd)}">$encoded</span>""")
                     }
                     cursorMs += durMs

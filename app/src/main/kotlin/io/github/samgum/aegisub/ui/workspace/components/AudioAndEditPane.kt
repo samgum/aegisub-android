@@ -609,7 +609,7 @@ fun AegisubSubsEditBox(
                 }
             }
             OutlinedTextField(
-                value = TextFieldValue(event.text, selection),
+                value = TextFieldValue(event.text, selection.let { if (it.max <= event.text.length) it else androidx.compose.ui.text.TextRange(event.text.length) }),
                 onValueChange = { tfv ->
                     // 软键盘的回车会插入真实换行；ASS 正文必须是单行，转换为 \N（与桌面 Shift+Enter 一致）
                     selection = tfv.selection

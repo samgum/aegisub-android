@@ -11,6 +11,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
+
+        // libass 原生库：四种 ABI 约 14.5 MB；32 位 x86 没有实际设备（模拟器用 x86_64 / arm64），不打包
+
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         applicationId = "io.github.samgum.aegisub"
         minSdk = 26
         targetSdk = 35
