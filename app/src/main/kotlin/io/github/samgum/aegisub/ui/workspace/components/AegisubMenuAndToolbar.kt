@@ -107,6 +107,8 @@ enum class WorkspaceDialogType {
     KARAOKE_GENERATOR,
     SGMY_FIX_COMMON_ERRORS,
     SGMY_LYRIC_SCROLL,
+    MKV_IMPORT,
+    LUA_AUTOMATION,
     SGMY_CHINESE_CONVERT,
     SGMY_TEXT_CLEANUP,
     SGMY_PAIR_CHECK,
@@ -197,6 +199,7 @@ fun DesktopMenuAndToolbar(
                     HorizontalDivider()
                     ShortcutMenuItem("脚本属性…") { dismiss(); onOpenDialog(WorkspaceDialogType.PROPERTIES) }
                     ShortcutMenuItem("内嵌字体与图片附件…") { dismiss(); onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
+        ShortcutMenuItem("从 MKV 导入字幕轨与附件…") { dismiss(); onOpenDialog(WorkspaceDialogType.MKV_IMPORT) }
                     ShortcutMenuItem("字体使用检查…") { dismiss(); onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
                     HorizontalDivider()
                     ShortcutMenuItem("返回工程列表") { dismiss(); onBack() }
@@ -221,7 +224,7 @@ fun DesktopMenuAndToolbar(
                     ShortcutMenuItem("批量替换样式…") { dismiss(); onOpenDialog(WorkspaceDialogType.STYLE_REPLACE) }
                     ShortcutMenuItem("分辨率重采样…") { dismiss(); onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
                     HorizontalDivider()
-                    ShortcutMenuItem("在上方插入行", "Ctrl+I") { dismiss(); onInsertBefore() }
+        ShortcutMenuItem("在上方插入行", "Ctrl+Alt+I") { dismiss(); onInsertBefore() }
                     ShortcutMenuItem("在下方插入行", "Ctrl+Shift+I") { dismiss(); onInsertAfter() }
                     ShortcutMenuItem("复制行", "Ctrl+D") { dismiss(); onDuplicateLines() }
                     ShortcutMenuItem("分割当前行", "Ctrl+Shift+K") { dismiss(); onSplitLine() }
@@ -274,6 +277,7 @@ fun DesktopMenuAndToolbar(
 
                 MenuDropdownButton("自动化") { dismiss ->
                     ShortcutMenuItem("应用卡拉OK模板") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER) }
+        ShortcutMenuItem("运行 Lua 自动化脚本…") { dismiss(); onOpenDialog(WorkspaceDialogType.LUA_AUTOMATION) }
                     ShortcutMenuItem("清理整理标签") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.CLEAN_TAGS) }
                     ShortcutMenuItem("添加边缘柔化 (\\be1)") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR) }
                     ShortcutMenuItem("半角字符转全角") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH) }

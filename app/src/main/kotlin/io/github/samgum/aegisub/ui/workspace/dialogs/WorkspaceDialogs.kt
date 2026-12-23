@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -196,6 +197,21 @@ fun WorkspaceDialogHost(
             onAddAtCurrentPos = { label -> viewModel.addBookmark(label) },
             onJump = { ms -> viewModel.seekTo(ms); dismiss() },
             onDelete = { id -> viewModel.deleteBookmark(id) },
+            onDismiss = dismiss,
+        )
+
+        WorkspaceDialogType.MKV_IMPORT -> MkvImportDialog(
+            state = viewModel.mkvImport.collectAsStateWithLifecycle().value,
+            onLoadInfo = viewModel::loadMkvInfo,
+            onImportTrack = viewModel::importMkvTrack,
+            onImportAttachments = viewModel::importMkvAttachments,
+            onDismiss = dismiss,
+        )
+
+        WorkspaceDialogType.LUA_AUTOMATION -> LuaAutomationDialog(
+            state = viewModel.lua.collectAsStateWithLifecycle().value,
+            onLoadScript = viewModel::loadLuaScript,
+            onRun = viewModel::runLuaMacro,
             onDismiss = dismiss,
         )
 
@@ -816,3 +832,4 @@ private fun KaraokeGeneratorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_cancel)) } },
     )
 }
+

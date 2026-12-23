@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 从 MKV 导入字幕轨与附件 -->
+    <string name="auto_mkv_title">从 MKV 导入字幕轨与附件</string>
+    <string name="auto_mkv_intro">读取 Matroska / WebM 文件里的文本字幕轨（SRT、ASS/SSA、WebVTT）与内嵌字体、图片。位图字幕（PGS / VobSub）无法转换。不会解码音视频。</string>
+    <string name="auto_mkv_pick">选择 MKV 文件…</string>
+    <string name="auto_mkv_loading">正在读取轨道信息…</string>
+    <string name="auto_mkv_error">读取失败：%1$s</string>
+    <string name="auto_mkv_tracks">字幕轨（%1$d）</string>
+    <string name="auto_mkv_no_tracks">该文件没有字幕轨。</string>
+    <string name="auto_mkv_track_unnamed">轨道 %1$d</string>
+    <string name="auto_mkv_default">默认</string>
+    <string name="auto_mkv_forced">强制</string>
+    <string name="auto_mkv_bitmap">位图字幕，不可转换</string>
+    <string name="auto_mkv_import">导入</string>
+    <string name="auto_mkv_attachments">附件（%1$d）</string>
+    <string name="auto_mkv_embed">内嵌字体与图片</string>
+    <string name="auto_mkv_replaces_events">导入字幕轨会替换当前全部字幕行（可撤销）；脚本属性与已有附件保持不变，缺少的样式按默认样式补齐。</string>
+
+    <!-- Lua 自动化 -->
+    <string name="auto_lua_title">Lua 自动化脚本（Automation 4）</string>
+    <string name="auto_lua_intro">运行 Aegisub Automation 4 的 .lua 脚本。脚本通过 aegisub.register_macro 注册的宏会列在下方，运行结果作为一步撤销写回工程。</string>
+    <string name="auto_lua_pick">选择 .lua 脚本…</string>
+    <string name="auto_lua_macros">宏（%1$d）</string>
+    <string name="auto_lua_run">运行</string>
+    <string name="auto_lua_running">正在运行…</string>
+    <string name="auto_lua_log">输出</string>
+    <string name="auto_lua_limits">支持 karaskel / utils / cleantags 等 include 库与 aegisub.dialog、progress、text_extents（字宽估算）。不支持 ffi、re（lpeg）、MoonScript 与文件系统操作。</string>
+    <string name="auto_lua_dialog_title">脚本对话框 · %1$s</string>
+
+    <string name="auto_close">关闭</string>
+    <string name="auto_cancel">取消</string>
+</resources>

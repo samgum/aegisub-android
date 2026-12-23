@@ -90,6 +90,7 @@ import io.github.samgum.aegisub.ui.workspace.components.DesktopMenuAndToolbar
 import io.github.samgum.aegisub.ui.workspace.components.VideoStagePane
 import io.github.samgum.aegisub.ui.workspace.components.WorkspaceDialogType
 import io.github.samgum.aegisub.ui.workspace.dialogs.ExportDialogSelection
+import io.github.samgum.aegisub.ui.workspace.dialogs.LuaScriptDialogHost
 import io.github.samgum.aegisub.ui.workspace.dialogs.WorkspaceDialogHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -633,6 +634,14 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         pendingExportSelection = cfg
                         val ext = (cfg.format.extensions.firstOrNull() ?: ".ass").trimStart('.')
                         exportSubtitleLauncher.launch("${state.projectName}.$ext")
+                    },
+                )
+                // aegisub.dialog.display：Lua 脚本在后台线程阻塞等待这里的回应
+                LuaScriptDialogHost(
+                    request = viewModel.luaDialogRequest.collectAsStateWithLifecycle().value,
+                    onRespond = { button ->
+                        viewModel.luaDialogRequest.value?.respond(button)
+                        viewModel.clearLuaDialogRequest()
                     },
                 )
             }

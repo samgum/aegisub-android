@@ -1,6 +1,14 @@
 package io.github.samgum.aegisub.ui.workspace
 
 import android.content.Context
+import android.net.Uri
+import io.github.samgum.aegisub.domain.automation.lua.LuaAutomation
+import io.github.samgum.aegisub.domain.format.mkv.MatroskaDemuxer
+import io.github.samgum.aegisub.domain.format.mkv.MkvSubtitleImport
+import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.SavedStateHandle
@@ -1292,6 +1300,189 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     fun undo() = session.undo()
+
+    // ---------------- MKV 字幕轨 / 附件导入 ----------------
+
+    data class MkvImportState(
+        val loading: Boolean = false,
+        val uri: String? = null,
+        val fileName: String? = null,
+        val info: MatroskaDemuxer.Info? = null,
+        val error: String? = null,
+    )
+
+    private val _mkvImport = MutableStateFlow(MkvImportState())
+    val mkvImport: StateFlow<MkvImportState> = _mkvImport.asStateFlow()
+
+    private fun contentResolverFileName(uri: String): String =
+        runCatching {
+            appContext.contentResolver.query(Uri.parse(uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) (c.getString(0) ?: "") else null }
+        }.getOrNull() ?: uri.substringAfterLast('/')
+
+    /** 读取 MKV 的轨道 / 附件信息（不解码音视频）。 */
+    fun loadMkvInfo(uri: String) {
+        viewModelScope.launch {
+            _mkvImport.value = MkvImportState(loading = true, uri = uri, fileName = contentResolverFileName(uri))
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openInputStream(Uri.parse(uri))!!.use { MatroskaDemuxer.readInfo(it) }
+                }
+            }
+            _mkvImport.value = MkvImportState(
+                uri = uri,
+                fileName = _mkvImport.value.fileName,
+                info = result.getOrNull(),
+                error = result.exceptionOrNull()?.let { it.message ?: it.toString() },
+            )
+            result.getOrNull()?.let { info ->
+                postBanner("MKV：${info.subtitleTracks.size} 条字幕轨，${info.attachments.size} 个附件")
+            }
+        }
+    }
+
+    /**
+     * 把 MKV 的某条字幕轨导入当前工程：用该轨的事件替换当前全部字幕行，缺少的样式自动补齐；
+     * `[Script Info]` 与附件保持不变。一次撤销点。
+     */
+    fun importMkvTrack(trackNumber: Int) {
+        val uri = _mkvImport.value.uri ?: return
+        val track = _mkvImport.value.info?.subtitleTracks?.firstOrNull { it.trackNumber == trackNumber } ?: return
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openInputStream(Uri.parse(uri))!!.use { input ->
+                        MkvSubtitleImport.toScript(track, MatroskaDemuxer.extractTrack(input, trackNumber))
+                    }
+                }
+            }
+            result.getOrNull()?.let { r ->
+                if (r.warning != null) { postBanner("MKV 字幕轨无法转换：${r.warning}"); return@launch }
+                session.editScript { cur ->
+                    cur.copy(
+                        styles = (cur.styles.filter { s -> r.script.styles.none { it.name == s.name } } + r.script.styles).toPersistentList(),
+                        events = r.script.events,
+                    )
+                }
+                _selectedIds.value = emptySet()
+                _activeEventId.value = r.script.events.firstOrNull()?.id
+                postBanner("已导入 MKV 字幕轨「${track.name.ifBlank { track.language }}」：${r.importedLines} 行" + if (r.addedStyles.isNotEmpty()) "，补齐样式 ${r.addedStyles.joinToString()}" else "")
+            } ?: postBanner("MKV 字幕轨读取失败：${result.exceptionOrNull()?.message}")
+        }
+    }
+
+    /** 把 MKV 里的字体 / 图片附件内嵌进当前工程。 */
+    fun importMkvAttachments() {
+        val uri = _mkvImport.value.uri ?: return
+        val attachments = _mkvImport.value.info?.attachments ?: return
+        viewModelScope.launch {
+            var fonts = 0; var images = 0
+            for (att in attachments) {
+                val isFont = att.mimeType.contains("font", ignoreCase = true) || att.fileName.endsWith(".ttf", true) || att.fileName.endsWith(".otf", true)
+                val group = if (isFont) AttachmentGroup.FONT else AttachmentGroup.GRAPHIC
+                val encoded = withContext(Dispatchers.Default) { AssAttachment.fromBytes(att.fileName, group, att.data) }
+                session.editScript { cur ->
+                    val filtered = cur.attachments.filterNot { it.fileName.equals(encoded.fileName, ignoreCase = true) }
+                    cur.withAttachments(filtered + encoded)
+                }
+                if (isFont) fonts++ else images++
+            }
+            postBanner("已内嵌 MKV 附件：$fonts 个字体，$images 张图片")
+        }
+    }
+
+    // ---------------- Lua 自动化（Automation 4） ----------------
+
+    data class LuaState(
+        val loading: Boolean = false,
+        val scriptName: String? = null,
+        val macros: List<LuaAutomation.Macro> = emptyList(),
+        val error: String? = null,
+        val log: List<String> = emptyList(),
+        val running: Boolean = false,
+        val progressPercent: Int = -1,
+        val progressTask: String? = null,
+    )
+
+    /** `aegisub.dialog.display` 的待处理请求；UI 显示对话框后调用 [respond] 回传按钮序号（取消为 null）。 */
+    class LuaDialogRequest(val controls: List<LuaAutomation.LuaDialogControl>, val buttons: List<String>) {
+        private val deferred = CompletableDeferred<Int?>()
+        internal suspend fun await(): Int? = withTimeoutOrNull(LUA_DIALOG_TIMEOUT_MS) { deferred.await() }
+        fun respond(button: Int?) { deferred.complete(button) }
+    }
+
+    private val _lua = MutableStateFlow(LuaState())
+    val lua: StateFlow<LuaState> = _lua.asStateFlow()
+    private val _luaDialogRequest = MutableStateFlow<LuaDialogRequest?>(null)
+    val luaDialogRequest: StateFlow<LuaDialogRequest?> = _luaDialogRequest.asStateFlow()
+    private var luaLoaded: LuaAutomation.Result? = null
+
+    private val luaHost = object : LuaAutomation.Host {
+        override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? {
+            val request = LuaDialogRequest(controls, buttons)
+            _luaDialogRequest.value = request
+            // 在 Lua 所在的后台线程阻塞等待用户操作
+            return runBlocking { request.await() }
+        }
+
+        override fun isCancelled(): Boolean = false
+
+        override fun onProgress(percent: Int, task: String?) {
+            _lua.value = _lua.value.copy(progressPercent = percent, progressTask = task ?: _lua.value.progressTask)
+        }
+
+        override fun getClipboard(): String = runCatching {
+            val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.primaryClip?.getItemAt(0)?.coerceToText(appContext)?.toString()
+        }.getOrNull() ?: ""
+
+        override fun setClipboard(text: String) {
+            runCatching {
+                val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("aegisub", text))
+            }
+        }
+    }
+
+    /** 载入用户选择的 .lua 脚本并执行顶层代码，收集 `register_macro` 注册的宏。 */
+    fun loadLuaScript(uri: String) {
+        viewModelScope.launch {
+            val name = contentResolverFileName(uri)
+            _lua.value = LuaState(loading = true, scriptName = name)
+            val source = runCatching {
+                withContext(Dispatchers.IO) { appContext.contentResolver.openInputStream(Uri.parse(uri))!!.bufferedReader().readText().removePrefix("\uFEFF") }
+            }
+            source.getOrNull()?.let { src ->
+                val result = withContext(Dispatchers.Default) { LuaAutomation.load(src, name) }
+                luaLoaded = result
+                _lua.value = LuaState(scriptName = name, macros = result.macros, error = result.error, log = result.log)
+                if (result.ok) postBanner("Lua 脚本已载入：${result.macros.size} 个宏")
+            } ?: run {
+                _lua.value = LuaState(scriptName = name, error = source.exceptionOrNull()?.message ?: "无法读取脚本")
+            }
+        }
+    }
+
+    /** 运行一个已注册的宏；脚本修改作为一次撤销点写回，错误只提示不崩溃。 */
+    fun runLuaMacro(index: Int) {
+        val loaded = luaLoaded ?: return
+        val script = session.script.value ?: return
+        if (_lua.value.running) return
+        viewModelScope.launch {
+            _lua.value = _lua.value.copy(running = true, error = null, log = emptyList(), progressTask = null)
+            val result = withContext(Dispatchers.Default) { loaded.run(index, script, _selectedIds.value, _activeEventId.value, luaHost) }
+            _luaDialogRequest.value = null
+            if (result.error == null) {
+                session.editScript { result.script }
+                postBanner("Lua 宏完成：${loaded.macros.firstOrNull { it.index == index }?.name ?: ""}")
+            } else {
+                postBanner("Lua 脚本出错：${result.error}")
+            }
+            _lua.value = _lua.value.copy(running = false, error = result.error, log = result.log, progressPercent = -1, progressTask = null)
+        }
+    }
+
+    fun clearLuaDialogRequest() { _luaDialogRequest.value?.respond(null); _luaDialogRequest.value = null }
     fun redo() = session.redo()
 
     override fun onCleared() {
@@ -1304,5 +1495,7 @@ class WorkspaceViewModel @Inject constructor(
 
     private companion object {
         const val OVERFLOW_DEBOUNCE_MS = 300L
+        const val LUA_DIALOG_TIMEOUT_MS = 15 * 60 * 1000L
     }
 }
+

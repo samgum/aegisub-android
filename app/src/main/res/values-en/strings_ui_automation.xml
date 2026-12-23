@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Import subtitle tracks and attachments from MKV -->
+    <string name="auto_mkv_title">Import subtitle tracks and attachments from MKV</string>
+    <string name="auto_mkv_intro">Reads text subtitle tracks (SRT, ASS/SSA, WebVTT) and embedded fonts/images from Matroska / WebM files. Bitmap subtitles (PGS / VobSub) cannot be converted. Audio and video are not decoded.</string>
+    <string name="auto_mkv_pick">Choose MKV file…</string>
+    <string name="auto_mkv_loading">Reading track information…</string>
+    <string name="auto_mkv_error">Failed to read: %1$s</string>
+    <string name="auto_mkv_tracks">Subtitle tracks (%1$d)</string>
+    <string name="auto_mkv_no_tracks">This file has no subtitle tracks.</string>
+    <string name="auto_mkv_track_unnamed">Track %1$d</string>
+    <string name="auto_mkv_default">default</string>
+    <string name="auto_mkv_forced">forced</string>
+    <string name="auto_mkv_bitmap">bitmap subtitles, cannot be converted</string>
+    <string name="auto_mkv_import">Import</string>
+    <string name="auto_mkv_attachments">Attachments (%1$d)</string>
+    <string name="auto_mkv_embed">Embed fonts and images</string>
+    <string name="auto_mkv_replaces_events">Importing a track replaces all current subtitle lines (undoable); script properties and existing attachments are kept, missing styles get default values.</string>
+
+    <!-- Lua automation -->
+    <string name="auto_lua_title">Lua automation scripts (Automation 4)</string>
+    <string name="auto_lua_intro">Run Aegisub Automation 4 .lua scripts. Macros registered with aegisub.register_macro are listed below; their result is written back as a single undo step.</string>
+    <string name="auto_lua_pick">Choose .lua script…</string>
+    <string name="auto_lua_macros">Macros (%1$d)</string>
+    <string name="auto_lua_run">Run</string>
+    <string name="auto_lua_running">Running…</string>
+    <string name="auto_lua_log">Output</string>
+    <string name="auto_lua_limits">Supported: karaskel / utils / cleantags include libraries, aegisub.dialog, progress and text_extents (estimated widths). Not supported: ffi, re (lpeg), MoonScript and file system access.</string>
+    <string name="auto_lua_dialog_title">Script dialog · %1$s</string>
+
+    <string name="auto_close">Close</string>
+    <string name="auto_cancel">Cancel</string>
+</resources>
