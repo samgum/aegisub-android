@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面菜单栏 / 工具栏 / 手机工具箱 AegisubMenuAndToolbar -->
+    <string name="menu_back">返回</string>
+    <string name="menu_file">文件</string>
+    <string name="menu_save_snapshot">保存快照</string>
+    <string name="menu_history_manager">历史版本管理…</string>
+    <string name="menu_export_subs_lyrics">导出字幕与歌词…</string>
+    <string name="menu_text_import_options">纯文本台词分角解析…</string>
+    <string name="menu_script_properties">脚本属性…</string>
+    <string name="menu_attachments">内嵌字体与图片附件…</string>
+    <string name="menu_mkv_import">从 MKV 导入字幕轨与附件…</string>
+    <string name="menu_fonts_check">字体使用检查…</string>
+    <string name="menu_back_to_projects">返回工程列表</string>
+
+    <string name="menu_edit">编辑</string>
+    <string name="menu_undo">撤销</string>
+    <string name="menu_redo">重做</string>
+    <string name="menu_cut_lines">剪切选中行</string>
+    <string name="menu_copy_lines">复制选中行</string>
+    <string name="menu_paste_lines">粘贴字幕行</string>
+    <string name="menu_paste_over">选择字段粘贴覆盖…</string>
+    <string name="menu_find_replace">查找与替换…</string>
+
+    <string name="menu_subtitles">字幕</string>
+    <string name="menu_style_manager">样式管理器…</string>
+    <string name="menu_styling_assistant">样式助手…</string>
+    <string name="menu_translation_assistant">翻译助手…</string>
+    <string name="menu_style_replace">批量替换样式…</string>
+    <string name="menu_resample_resolution">分辨率重采样…</string>
+    <string name="menu_insert_before">在上方插入行</string>
+    <string name="menu_insert_after">在下方插入行</string>
+    <string name="menu_duplicate_line">复制行</string>
+    <string name="menu_split_line">分割当前行</string>
+    <string name="menu_split_karaoke">按卡拉OK音节拆分</string>
+    <string name="menu_join_concat">合并行（拼接文本）</string>
+    <string name="menu_join_keep_first">合并行（保留首句）</string>
+    <string name="menu_join_karaoke">合并为卡拉OK</string>
+    <string name="menu_recombine">双行交叉重组</string>
+    <string name="menu_sort_lines">排序字幕行…</string>
+    <string name="menu_select_lines">按条件选择行…</string>
+    <string name="menu_spell_check">拼写与错字检查…</string>
+    <string name="menu_select_all">全选所有行</string>
+    <string name="menu_delete_empty">删除空白行</string>
+
+    <string name="menu_timeline">时间轴</string>
+    <string name="menu_shift_times">平移时间…</string>
+    <string name="menu_shift_selection_to_video">将选中行起点对齐到当前帧</string>
+    <string name="menu_snap_to_scene">吸附当前行到场景关键帧</string>
+    <string name="menu_timing_post_process">时间后处理器…</string>
+    <string name="menu_stitch_timings">时间缝合器…</string>
+    <string name="menu_style_overlap_check">同样式重叠检查…</string>
+    <string name="menu_make_continuous_end">使时间连续（延长前句结束）</string>
+    <string name="menu_make_continuous_start">使时间连续（提前下句开始）</string>
+    <string name="menu_framerate_convert">帧率转换…</string>
+    <string name="menu_karaoke_generator">生成卡拉OK音节…</string>
+    <string name="menu_kanji_timer">汉字卡拉OK计时复制…</string>
+    <string name="menu_bookmarks">时间书签…</string>
+
+    <string name="menu_media">音视频</string>
+    <string name="menu_open_media">打开视频或音频文件…</string>
+    <string name="menu_dummy_video">使用虚拟视频画布…</string>
+    <string name="menu_close_media">关闭当前媒体</string>
+    <string name="menu_jump_to">跳转到时间或帧号…</string>
+    <string name="menu_video_details">视频与时间码详情…</string>
+    <string name="menu_import_keyframes">导入关键帧文件…</string>
+    <string name="menu_export_keyframes">导出关键帧文件…</string>
+    <string name="menu_import_timecodes">导入 VFR 时间码文件…</string>
+    <string name="menu_export_timecodes">导出 VFR 时间码文件…</string>
+
+    <string name="menu_automation">自动化</string>
+    <string name="menu_apply_karaoke_template">应用卡拉OK模板</string>
+    <string name="menu_run_lua">运行 Lua 自动化脚本…</string>
+    <string name="menu_clean_tags">清理整理标签</string>
+    <string name="menu_add_edge_blur">添加边缘柔化 (\\be1)</string>
+    <string name="menu_make_fullwidth">半角字符转全角</string>
+    <string name="menu_strip_tags">剥离全部覆盖标签</string>
+    <string name="menu_karaoke_auto_leadin">卡拉OK自动前导衔接</string>
+    <string name="menu_select_overlaps">选中所有时间重叠行</string>
+    <string name="menu_automation_manager">自动化脚本管理器…</string>
+
+    <string name="menu_tools">工具</string>
+    <string name="menu_fix_common_errors">修复常见错误…</string>
+    <string name="menu_lyric_scroll">滚动歌词生成器…</string>
+    <string name="menu_chinese_convert">简繁中文转换…</string>
+    <string name="menu_text_cleanup">字幕文本清理…</string>
+    <string name="menu_pair_check">配对标点检查…</string>
+    <string name="menu_furigana">日语假名注音…</string>
+    <string name="menu_ai_analysis">AI 字幕分析与翻译…</string>
+
+    <string name="menu_view">视图</string>
+    <string name="menu_view_full">完整工作台</string>
+    <string name="menu_view_video_subs">视频 + 字幕</string>
+    <string name="menu_view_audio_subs">音频 + 字幕</string>
+    <string name="menu_view_subs_only">仅字幕列表</string>
+    <string name="menu_cycle_tag_mode">切换网格标签显示</string>
+    <string name="menu_settings">偏好与热键设置…</string>
+    <string name="menu_about">关于 Aegisub…</string>
+
+    <!-- 工具栏图标提示 / contentDescription -->
+    <string name="menu_tb_open_media">打开音视频</string>
+    <string name="menu_tb_export_file">导出文件</string>
+    <string name="menu_tb_history_snapshots">历史快照</string>
+    <string name="menu_tb_style_manager">样式管理器</string>
+    <string name="menu_tb_script_properties">脚本属性</string>
+    <string name="menu_tb_attachments">内嵌附件</string>
+    <string name="menu_tb_fonts_check">字体检查</string>
+    <string name="menu_tb_resample">分辨率重采样</string>
+    <string name="menu_tb_find_replace">查找替换</string>
+    <string name="menu_tb_shift_times">平移时间</string>
+    <string name="menu_tb_select_lines">按条件选行</string>
+    <string name="menu_tb_paste_over">选择字段粘贴覆盖</string>
+    <string name="menu_tb_translation_assistant">翻译助手</string>
+    <string name="menu_tb_bookmarks">书签</string>
+    <string name="menu_tb_automation">自动化与卡拉OK模板</string>
+    <string name="menu_tb_fix_common_errors">修复常见错误</string>
+    <string name="menu_tb_lyric_scroll">滚动歌词生成器</string>
+    <string name="menu_tb_cjk_tools">中日韩文本工具</string>
+    <string name="menu_tb_ai_assistant">AI 字幕助手</string>
+    <string name="menu_tb_settings">设置</string>
+    <string name="menu_tag_show">显示标签</string>
+    <string name="menu_tag_simplify">☼ 简化标签</string>
+    <string name="menu_tag_hide">隐藏标签</string>
+    <string name="menu_toolbox">工具箱</string>
+
+    <!-- 手机工具箱抽屉 -->
+    <string name="menu_toolbox_title">字幕工具箱</string>
+    <string name="menu_toolbox_settings">设置与热键</string>
+    <string name="menu_grp_automation">自动化与智能生成</string>
+    <string name="menu_grp_proofreading">校对与中日韩文本</string>
+    <string name="menu_grp_timeline">时间轴与批量编辑</string>
+    <string name="menu_grp_export">画幅、视频、附件与导出</string>
+    <string name="menu_toolbox_ai_polish">AI 语法与润色</string>
+    <string name="menu_toolbox_karaoke_gen">生成卡拉OK音节</string>
+    <string name="menu_toolbox_kanji_timer">汉字卡拉OK计时复制</string>
+    <string name="menu_toolbox_chinese_convert">简繁中文转换</string>
+    <string name="menu_toolbox_text_cleanup">字幕文本清理</string>
+    <string name="menu_toolbox_pair_check">配对标点检查</string>
+    <string name="menu_toolbox_furigana">日语假名注音</string>
+    <string name="menu_toolbox_spell_check">拼写与错字检查</string>
+    <string name="menu_toolbox_text_import">纯文本台词分角解析</string>
+    <string name="menu_toolbox_find_replace">查找与替换</string>
+    <string name="menu_toolbox_shift_times">平移时间轴</string>
+    <string name="menu_toolbox_timing_post">时间后处理器</string>
+    <string name="menu_toolbox_stitch_overlap">时间缝合与重叠检查</string>
+    <string name="menu_toolbox_select_lines">按条件批量选行</string>
+    <string name="menu_toolbox_sort_lines">排序字幕行</string>
+    <string name="menu_toolbox_framerate_bookmarks">帧率转换 / 书签</string>
+    <string name="menu_toolbox_style_translation">样式 / 翻译助手</string>
+    <string name="menu_toolbox_dummy_video">虚拟视频画布</string>
+    <string name="menu_toolbox_jump_details">跳帧定位 / 视频详情</string>
+    <string name="menu_toolbox_attachments">内嵌字体与图片附件</string>
+    <string name="menu_toolbox_props_fonts">脚本属性与字体检查</string>
+    <string name="menu_toolbox_tag_show">标签：完整显示</string>
+    <string name="menu_toolbox_tag_simplify">标签：简化为 ☼</string>
+    <string name="menu_toolbox_tag_hide">标签：已隐藏</string>
+    <string name="menu_toolbox_export">导出字幕与滤镜</string>
+    <string name="menu_toolbox_history">历史版本快照</string>
+
+    <!-- 工作台 WorkspaceScreen -->
+    <string name="ws_keyframes_exported">关键帧文件已导出</string>
+    <string name="ws_timecodes_exported">VFR 时间码文件已导出</string>
+    <string name="ws_exported_as">已导出为 %1$s (%2$s)</string>
+    <string name="ws_load_failed">工程加载失败：%1$s</string>
+    <string name="ws_cut_lines">已剪切字幕行</string>
+    <string name="ws_copied_lines">已复制字幕行</string>
+    <string name="ws_copied_text">已复制 %1$s</string>
+    <string name="ws_manual_save">手动保存</string>
+    <string name="ws_tab_timing_edit">打轴与编辑</string>
+    <string name="ws_tab_subs_list">字幕列表</string>
+    <string name="ws_tab_dual_pane">双栏同屏</string>
+    <string name="ws_link_media_hint">点击关联视频或音频文件，开启画面预览与波形打轴</string>
+    <string name="ws_nav_subs">字幕</string>
+    <string name="ws_nav_timing">打轴</string>
+    <string name="ws_nav_typeset">排版</string>
+    <string name="ws_nav_styles">样式</string>
+    <string name="ws_nav_export">导出</string>
+</resources>

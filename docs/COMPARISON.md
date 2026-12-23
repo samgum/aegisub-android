@@ -54,13 +54,23 @@ Status legend:
 
 Crosshair, `\pos`, `\move`, `\frz`, `\frx/\fry` + `\org`, scale, rectangle clip, vector clip: ✅ all eight modes are available with mouse and touch.
 
+## 4b. MKV / Matroska
+
+| Feature | Status | Notes |
+|---|---|---|
+| Subtitle track import (`S_TEXT/UTF8`, `S_TEXT/ASS`, `S_TEXT/SSA`, `S_TEXT/WEBVTT`) | ✅ | Pure-Kotlin EBML demuxer; tracks, `BlockDuration`, all lacing modes, `TimestampScale`; tested on an ffmpeg-generated sample |
+| Embedded font / image attachments | ✅ | `Attachments > AttachedFile`; fonts are re-embedded as ASS `[Fonts]` and used by the preview |
+| Bitmap subtitles (PGS, VobSub, DVB) | ❌ | Reported as unsupported |
+| Playing / decoding MKV video | ✅ via Media3 | No subtitle-track selection in the player; use the import dialog |
+
 ## 5. Automation
 
-| Script | Status | Notes |
+| Script / API | Status | Notes |
 |---|---|---|
-| Karaoke Templater | 🟡 | `line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!math!` are reimplemented. `code line/syl/once`, `retime`, `relayer`, `maxloop`, `fxgroup` UI and arbitrary Lua are **not** supported; unsupported expressions are left verbatim. |
+| User `.lua` scripts (Automation 4) | 🟡 | Runs on LuaJ (Lua 5.2 semantics, pure Java). API: `register_macro`, `dialog.display`, `progress`, `debug.out`, `text_extents` (estimated), `video_size`, `project_properties`, `parse_karaoke_data`, `clipboard`, `set_undo_point`; `subs` supports `insert/append/delete/deleterange`, negative-index assignment, `script_resolution()`. `include` loads bundled upstream libraries (karaskel, utils, cleantags, unicode). Not supported: `ffi`, `re`/lpeg, MoonScript, `io`/`os` file and process access, `dofile`/`loadfile`. The real upstream `kara-templater.lua` passes the unit test. |
+| Built-in Karaoke Templater (Kotlin) | 🟡 | `line / pre-line / syl / char`, `all`, `noblank`, `notext`, `keeptags`, `fx`, `repeat N`, `$vars`, `!math!` reimplemented. `code line/syl/once`, `retime`, `relayer`, `maxloop` are **not** supported here; use the Lua runtime with `kara-templater.lua` for those. Unsupported expressions are left verbatim. |
 | Clean Tags, Strip Tags, Edge Blur, Make Fullwidth, Karaoke Auto Lead-In, Select Overlaps | ✅ | |
-| User `.lua` / `.moon` scripts | ❌ | No interpreter |
+| `.moon` scripts | ❌ | No MoonScript compiler |
 
 ## 6. SGMY tools
 
@@ -75,4 +85,4 @@ Fix Common Errors, Lyric Scroll Generator, Simplified↔Traditional conversion (
 | Media decoding (Media3) | ✅ hardware decoding; HDR10/HLG flagged, Dolby Vision profile 5 not tone-mapped |
 | Avisynth / VapourSynth, DirectShow | ❌ |
 | MKV subtitle-track and attachment extraction | ❌ |
-| Localization | 🟡 UI strings are mostly Simplified Chinese; an English string file exists but covers only a few screens |
+| Localization | 🟡 Chinese (default) and English string resources for the grid, video stage, edit box, settings, dialogs, menus and workspace; a few ViewModel status messages remain Chinese-only |

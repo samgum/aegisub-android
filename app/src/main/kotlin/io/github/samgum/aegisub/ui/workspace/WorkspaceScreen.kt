@@ -72,11 +72,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.data.hotkeys.rememberHotkeyController
 import io.github.samgum.aegisub.domain.edit.HotkeyAction
 import io.github.samgum.aegisub.ui.adaptive.AdaptiveWindowState
@@ -131,6 +133,15 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     val snackbarHostState = remember { SnackbarHostState() }
     val hotkeys = rememberHotkeyController()
 
+    // 非 Composable 回调（文件选择器结果、剪贴板/热键处理）中使用的文案，先在此解析
+    val msgKeyframesExported = stringResource(R.string.ws_keyframes_exported)
+    val msgTimecodesExported = stringResource(R.string.ws_timecodes_exported)
+    val msgExportedAs = stringResource(R.string.ws_exported_as)
+    val msgCutLines = stringResource(R.string.ws_cut_lines)
+    val msgCopiedLines = stringResource(R.string.ws_copied_lines)
+    val msgCopiedText = stringResource(R.string.ws_copied_text)
+    val labelManualSave = stringResource(R.string.ws_manual_save)
+
     var activeDialog by remember { mutableStateOf<WorkspaceDialogType?>(null) }
     var visualOverlayEnabled by remember { mutableStateOf(false) }
     var pendingExportSelection by remember { mutableStateOf<ExportDialogSelection?>(null) }
@@ -168,7 +179,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
             scope.launch(Dispatchers.IO) {
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
             }
-            viewModel.postBanner("关键帧文件已导出")
+            viewModel.postBanner(msgKeyframesExported)
         }
     }
 
@@ -189,7 +200,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
             scope.launch(Dispatchers.IO) {
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
             }
-            viewModel.postBanner("VFR 时间码文件已导出")
+            viewModel.postBanner(msgTimecodesExported)
         }
     }
 
@@ -202,7 +213,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 }
-                viewModel.postBanner("已导出为 ${sel.format.name.uppercase()} (${sel.charset.charsetName})")
+                viewModel.postBanner(msgExportedAs.format(sel.format.name.uppercase(), sel.charset.charsetName))
             }
         }
     }
@@ -216,7 +227,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
 
         is WorkspaceUiState.Error -> {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("工程加载失败：${state.message}", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.ws_load_failed, state.message), color = MaterialTheme.colorScheme.error)
             }
         }
 
@@ -231,7 +242,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                 val txt = viewModel.cutSelectedLinesAsAss()
                 if (txt.isNotEmpty()) {
                     clipboard.setText(AnnotatedString(txt))
-                    viewModel.postBanner("已剪切字幕行")
+                    viewModel.postBanner(msgCutLines)
                 }
             }
 
@@ -239,7 +250,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                 val txt = viewModel.copySelectedLinesAsAss()
                 if (txt.isNotEmpty()) {
                     clipboard.setText(AnnotatedString(txt))
-                    viewModel.postBanner("已复制字幕行")
+                    viewModel.postBanner(msgCopiedLines)
                 }
             }
 
@@ -254,7 +265,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                 when (action) {
                     HotkeyAction.UNDO -> viewModel.undo()
                     HotkeyAction.REDO -> viewModel.redo()
-                    HotkeyAction.SAVE -> viewModel.takeSnapshot("手动保存")
+                    HotkeyAction.SAVE -> viewModel.takeSnapshot(labelManualSave)
                     HotkeyAction.EXPORT -> activeDialog = WorkspaceDialogType.EXPORT
                     HotkeyAction.FIND_REPLACE -> activeDialog = WorkspaceDialogType.FIND_REPLACE
                     HotkeyAction.DUPLICATE_LINE -> viewModel.duplicateTargetLines()
@@ -387,7 +398,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onSetDisplayPreset = viewModel::setDisplayPreset,
                         onOpenDialog = { activeDialog = it },
                         onRunAutomation = viewModel::runAutomationMacro,
-                        onQuickSnapshot = { viewModel.takeSnapshot("手动保存") },
+                        onQuickSnapshot = { viewModel.takeSnapshot(labelManualSave) },
                         onInsertBefore = { viewModel.insertLineBefore(false) },
                         onInsertAfter = { viewModel.insertLineAfter(false) },
                         onDuplicateLines = viewModel::duplicateTargetLines,
@@ -463,7 +474,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onOpenVideoDetailsDialog = { activeDialog = WorkspaceDialogType.VIDEO_DETAILS },
                         onCopyTextToClipboard = { txt ->
                             clipboard.setText(AnnotatedString(txt))
-                            viewModel.postBanner("已复制 $txt")
+                            viewModel.postBanner(msgCopiedText.format(txt))
                         },
                         showTypesettingStrip = showStrip,
                         compactControls = compact,
@@ -799,9 +810,9 @@ private fun FoldableTabletopLayout(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(selected = consoleTab == 0, onClick = { consoleTab = 0 }, label = { Text("打轴与编辑") })
-                FilterChip(selected = consoleTab == 1, onClick = { consoleTab = 1 }, label = { Text("字幕列表") })
-                FilterChip(selected = consoleTab == 2, onClick = { consoleTab = 2 }, label = { Text("双栏同屏") })
+                FilterChip(selected = consoleTab == 0, onClick = { consoleTab = 0 }, label = { Text(stringResource(R.string.ws_tab_timing_edit)) })
+                FilterChip(selected = consoleTab == 1, onClick = { consoleTab = 1 }, label = { Text(stringResource(R.string.ws_tab_subs_list)) })
+                FilterChip(selected = consoleTab == 2, onClick = { consoleTab = 2 }, label = { Text(stringResource(R.string.ws_tab_dual_pane)) })
             }
             when (consoleTab) {
                 0 -> Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -901,7 +912,7 @@ private fun PhoneCompactStudioLayout(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "点击关联视频或音频文件，开启画面预览与波形打轴",
+                                stringResource(R.string.ws_link_media_hint),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -927,31 +938,31 @@ private fun PhoneCompactStudioLayout(
                 selected = phoneTab == 0,
                 onClick = { phoneTab = 0; onSetVisualOverlay(false) },
                 icon = { Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                label = { Text("字幕", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.ws_nav_subs), style = MaterialTheme.typography.labelSmall) },
             )
             NavigationBarItem(
                 selected = phoneTab == 1,
                 onClick = { phoneTab = 1; onSetVisualOverlay(false) },
                 icon = { Icon(Icons.Filled.GraphicEq, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                label = { Text("打轴", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.ws_nav_timing), style = MaterialTheme.typography.labelSmall) },
             )
             NavigationBarItem(
                 selected = phoneTab == 2,
                 onClick = { phoneTab = 2; onSetVisualOverlay(true) },
                 icon = { Icon(Icons.Filled.CropFree, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                label = { Text("排版", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.ws_nav_typeset), style = MaterialTheme.typography.labelSmall) },
             )
             NavigationBarItem(
                 selected = false,
                 onClick = onOpenStyles,
                 icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                label = { Text("样式", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.ws_nav_styles), style = MaterialTheme.typography.labelSmall) },
             )
             NavigationBarItem(
                 selected = false,
                 onClick = onOpenExport,
                 icon = { Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(19.dp)) },
-                label = { Text("导出", style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.ws_nav_export), style = MaterialTheme.typography.labelSmall) },
             )
         }
     }

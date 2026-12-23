@@ -65,10 +65,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.data.settings.TagDisplayMode
 import io.github.samgum.aegisub.domain.automation.AutomationEngine
 import io.github.samgum.aegisub.ui.adaptive.AdaptiveWindowState
@@ -180,7 +182,7 @@ fun DesktopMenuAndToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.menu_back), modifier = Modifier.size(18.dp))
                 }
                 Text(
                     text = projectName,
@@ -191,132 +193,136 @@ fun DesktopMenuAndToolbar(
                 )
                 VerticalDivider(Modifier.height(16.dp).padding(horizontal = 4.dp))
 
-                MenuDropdownButton("文件") { dismiss ->
-                    ShortcutMenuItem("保存快照", "Ctrl+S") { dismiss(); onQuickSnapshot() }
-                    ShortcutMenuItem("历史版本管理…") { dismiss(); onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) }
-                    ShortcutMenuItem("导出字幕与歌词…", "Ctrl+E") { dismiss(); onOpenDialog(WorkspaceDialogType.EXPORT) }
-                    ShortcutMenuItem("纯文本台词分角解析…") { dismiss(); onOpenDialog(WorkspaceDialogType.TEXT_IMPORT_OPTIONS) }
+                MenuDropdownButton(stringResource(R.string.menu_file)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_save_snapshot), "Ctrl+S") { dismiss(); onQuickSnapshot() }
+                    ShortcutMenuItem(stringResource(R.string.menu_history_manager)) { dismiss(); onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_export_subs_lyrics), "Ctrl+E") { dismiss(); onOpenDialog(WorkspaceDialogType.EXPORT) }
+                    ShortcutMenuItem(stringResource(R.string.menu_text_import_options)) { dismiss(); onOpenDialog(WorkspaceDialogType.TEXT_IMPORT_OPTIONS) }
                     HorizontalDivider()
-                    ShortcutMenuItem("脚本属性…") { dismiss(); onOpenDialog(WorkspaceDialogType.PROPERTIES) }
-                    ShortcutMenuItem("内嵌字体与图片附件…") { dismiss(); onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
-        ShortcutMenuItem("从 MKV 导入字幕轨与附件…") { dismiss(); onOpenDialog(WorkspaceDialogType.MKV_IMPORT) }
-                    ShortcutMenuItem("字体使用检查…") { dismiss(); onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
+                    ShortcutMenuItem(stringResource(R.string.menu_script_properties)) { dismiss(); onOpenDialog(WorkspaceDialogType.PROPERTIES) }
+                    ShortcutMenuItem(stringResource(R.string.menu_attachments)) { dismiss(); onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
+        ShortcutMenuItem(stringResource(R.string.menu_mkv_import)) { dismiss(); onOpenDialog(WorkspaceDialogType.MKV_IMPORT) }
+                    ShortcutMenuItem(stringResource(R.string.menu_fonts_check)) { dismiss(); onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
                     HorizontalDivider()
-                    ShortcutMenuItem("返回工程列表") { dismiss(); onBack() }
+                    ShortcutMenuItem(stringResource(R.string.menu_back_to_projects)) { dismiss(); onBack() }
                 }
 
-                MenuDropdownButton("编辑") { dismiss ->
-                    ShortcutMenuItem("撤销", "Ctrl+Z", enabled = canUndo) { dismiss(); onUndo() }
-                    ShortcutMenuItem("重做", "Ctrl+Y", enabled = canRedo) { dismiss(); onRedo() }
+                MenuDropdownButton(stringResource(R.string.menu_edit)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_undo), "Ctrl+Z", enabled = canUndo) { dismiss(); onUndo() }
+                    ShortcutMenuItem(stringResource(R.string.menu_redo), "Ctrl+Y", enabled = canRedo) { dismiss(); onRedo() }
                     HorizontalDivider()
-                    ShortcutMenuItem("剪切选中行", "Ctrl+X") { dismiss(); onCutLines() }
-                    ShortcutMenuItem("复制选中行", "Ctrl+Shift+C") { dismiss(); onCopyLines() }
-                    ShortcutMenuItem("粘贴字幕行", "Ctrl+Shift+V") { dismiss(); onPasteLines() }
-                    ShortcutMenuItem("选择字段粘贴覆盖…") { dismiss(); onOpenDialog(WorkspaceDialogType.PASTE_OVER) }
+                    ShortcutMenuItem(stringResource(R.string.menu_cut_lines), "Ctrl+X") { dismiss(); onCutLines() }
+                    ShortcutMenuItem(stringResource(R.string.menu_copy_lines), "Ctrl+Shift+C") { dismiss(); onCopyLines() }
+                    ShortcutMenuItem(stringResource(R.string.menu_paste_lines), "Ctrl+Shift+V") { dismiss(); onPasteLines() }
+                    ShortcutMenuItem(stringResource(R.string.menu_paste_over)) { dismiss(); onOpenDialog(WorkspaceDialogType.PASTE_OVER) }
                     HorizontalDivider()
-                    ShortcutMenuItem("查找与替换…", "Ctrl+F") { dismiss(); onOpenDialog(WorkspaceDialogType.FIND_REPLACE) }
+                    ShortcutMenuItem(stringResource(R.string.menu_find_replace), "Ctrl+F") { dismiss(); onOpenDialog(WorkspaceDialogType.FIND_REPLACE) }
                 }
 
-                MenuDropdownButton("字幕") { dismiss ->
-                    ShortcutMenuItem("样式管理器…") { dismiss(); onOpenStyleManager() }
-                    ShortcutMenuItem("样式助手…") { dismiss(); onOpenDialog(WorkspaceDialogType.STYLING_ASSISTANT) }
-                    ShortcutMenuItem("翻译助手…") { dismiss(); onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) }
-                    ShortcutMenuItem("批量替换样式…") { dismiss(); onOpenDialog(WorkspaceDialogType.STYLE_REPLACE) }
-                    ShortcutMenuItem("分辨率重采样…") { dismiss(); onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
+                MenuDropdownButton(stringResource(R.string.menu_subtitles)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_style_manager)) { dismiss(); onOpenStyleManager() }
+                    ShortcutMenuItem(stringResource(R.string.menu_styling_assistant)) { dismiss(); onOpenDialog(WorkspaceDialogType.STYLING_ASSISTANT) }
+                    ShortcutMenuItem(stringResource(R.string.menu_translation_assistant)) { dismiss(); onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) }
+                    ShortcutMenuItem(stringResource(R.string.menu_style_replace)) { dismiss(); onOpenDialog(WorkspaceDialogType.STYLE_REPLACE) }
+                    ShortcutMenuItem(stringResource(R.string.menu_resample_resolution)) { dismiss(); onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
                     HorizontalDivider()
-        ShortcutMenuItem("在上方插入行", "Ctrl+Alt+I") { dismiss(); onInsertBefore() }
-                    ShortcutMenuItem("在下方插入行", "Ctrl+Shift+I") { dismiss(); onInsertAfter() }
-                    ShortcutMenuItem("复制行", "Ctrl+D") { dismiss(); onDuplicateLines() }
-                    ShortcutMenuItem("分割当前行", "Ctrl+Shift+K") { dismiss(); onSplitLine() }
-                    ShortcutMenuItem("按卡拉OK音节拆分") { dismiss(); onSplitByKaraoke() }
+        ShortcutMenuItem(stringResource(R.string.menu_insert_before), "Ctrl+Alt+I") { dismiss(); onInsertBefore() }
+                    ShortcutMenuItem(stringResource(R.string.menu_insert_after), "Ctrl+Shift+I") { dismiss(); onInsertAfter() }
+                    ShortcutMenuItem(stringResource(R.string.menu_duplicate_line), "Ctrl+D") { dismiss(); onDuplicateLines() }
+                    ShortcutMenuItem(stringResource(R.string.menu_split_line), "Ctrl+Shift+K") { dismiss(); onSplitLine() }
+                    ShortcutMenuItem(stringResource(R.string.menu_split_karaoke)) { dismiss(); onSplitByKaraoke() }
                     HorizontalDivider()
-                    ShortcutMenuItem("合并行（拼接文本）", "Ctrl+Shift+J") { dismiss(); onJoinConcat() }
-                    ShortcutMenuItem("合并行（保留首句）", "Ctrl+J") { dismiss(); onJoinKeepFirst() }
-                    ShortcutMenuItem("合并为卡拉OK") { dismiss(); onJoinKaraoke() }
-                    ShortcutMenuItem("双行交叉重组") { dismiss(); onRecombine() }
+                    ShortcutMenuItem(stringResource(R.string.menu_join_concat), "Ctrl+Shift+J") { dismiss(); onJoinConcat() }
+                    ShortcutMenuItem(stringResource(R.string.menu_join_keep_first), "Ctrl+J") { dismiss(); onJoinKeepFirst() }
+                    ShortcutMenuItem(stringResource(R.string.menu_join_karaoke)) { dismiss(); onJoinKaraoke() }
+                    ShortcutMenuItem(stringResource(R.string.menu_recombine)) { dismiss(); onRecombine() }
                     HorizontalDivider()
-                    ShortcutMenuItem("排序字幕行…") { dismiss(); onOpenDialog(WorkspaceDialogType.SORT_LINES) }
-                    ShortcutMenuItem("按条件选择行…") { dismiss(); onOpenDialog(WorkspaceDialogType.SELECT_LINES) }
-                    ShortcutMenuItem("拼写与错字检查…") { dismiss(); onOpenDialog(WorkspaceDialogType.SPELL_CHECKER) }
-                    ShortcutMenuItem("全选所有行", "Ctrl+Shift+A") { dismiss(); onSelectAll() }
-                    ShortcutMenuItem("删除空白行") { dismiss(); onDeleteEmpty() }
+                    ShortcutMenuItem(stringResource(R.string.menu_sort_lines)) { dismiss(); onOpenDialog(WorkspaceDialogType.SORT_LINES) }
+                    ShortcutMenuItem(stringResource(R.string.menu_select_lines)) { dismiss(); onOpenDialog(WorkspaceDialogType.SELECT_LINES) }
+                    ShortcutMenuItem(stringResource(R.string.menu_spell_check)) { dismiss(); onOpenDialog(WorkspaceDialogType.SPELL_CHECKER) }
+                    ShortcutMenuItem(stringResource(R.string.menu_select_all), "Ctrl+Shift+A") { dismiss(); onSelectAll() }
+                    ShortcutMenuItem(stringResource(R.string.menu_delete_empty)) { dismiss(); onDeleteEmpty() }
                 }
 
-                MenuDropdownButton("时间轴") { dismiss ->
-                    ShortcutMenuItem("平移时间…") { dismiss(); onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) }
-                    ShortcutMenuItem("将选中行起点对齐到当前帧") { dismiss(); onShiftSelectionToVideo() }
-                    ShortcutMenuItem("吸附当前行到场景关键帧") { dismiss(); onSnapToScene() }
-                    ShortcutMenuItem("时间后处理器…") { dismiss(); onOpenDialog(WorkspaceDialogType.TIMING_POST_PROCESS) }
-                    ShortcutMenuItem("时间缝合器…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) }
-                    ShortcutMenuItem("同样式重叠检查…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_STYLE_OVERLAP) }
+                MenuDropdownButton(stringResource(R.string.menu_timeline)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_shift_times)) { dismiss(); onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) }
+                    ShortcutMenuItem(stringResource(R.string.menu_shift_selection_to_video)) { dismiss(); onShiftSelectionToVideo() }
+                    ShortcutMenuItem(stringResource(R.string.menu_snap_to_scene)) { dismiss(); onSnapToScene() }
+                    ShortcutMenuItem(stringResource(R.string.menu_timing_post_process)) { dismiss(); onOpenDialog(WorkspaceDialogType.TIMING_POST_PROCESS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_stitch_timings)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_style_overlap_check)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_STYLE_OVERLAP) }
                     HorizontalDivider()
-                    ShortcutMenuItem("使时间连续（延长前句结束）") { dismiss(); onMakeContinuousEnd() }
-                    ShortcutMenuItem("使时间连续（提前下句开始）") { dismiss(); onMakeContinuousStart() }
+                    ShortcutMenuItem(stringResource(R.string.menu_make_continuous_end)) { dismiss(); onMakeContinuousEnd() }
+                    ShortcutMenuItem(stringResource(R.string.menu_make_continuous_start)) { dismiss(); onMakeContinuousStart() }
                     HorizontalDivider()
-                    ShortcutMenuItem("帧率转换…") { dismiss(); onOpenDialog(WorkspaceDialogType.FRAMERATE_CONVERT) }
-                    ShortcutMenuItem("生成卡拉OK音节…") { dismiss(); onOpenDialog(WorkspaceDialogType.KARAOKE_GENERATOR) }
-                    ShortcutMenuItem("汉字卡拉OK计时复制…") { dismiss(); onOpenDialog(WorkspaceDialogType.KANJI_TIMER) }
-                    ShortcutMenuItem("时间书签…") { dismiss(); onOpenDialog(WorkspaceDialogType.BOOKMARKS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_framerate_convert)) { dismiss(); onOpenDialog(WorkspaceDialogType.FRAMERATE_CONVERT) }
+                    ShortcutMenuItem(stringResource(R.string.menu_karaoke_generator)) { dismiss(); onOpenDialog(WorkspaceDialogType.KARAOKE_GENERATOR) }
+                    ShortcutMenuItem(stringResource(R.string.menu_kanji_timer)) { dismiss(); onOpenDialog(WorkspaceDialogType.KANJI_TIMER) }
+                    ShortcutMenuItem(stringResource(R.string.menu_bookmarks)) { dismiss(); onOpenDialog(WorkspaceDialogType.BOOKMARKS) }
                 }
 
-                MenuDropdownButton("音视频") { dismiss ->
-                    ShortcutMenuItem("打开视频或音频文件…") { dismiss(); onPickVideo() }
-                    ShortcutMenuItem("使用虚拟视频画布…") { dismiss(); onOpenDialog(WorkspaceDialogType.DUMMY_VIDEO) }
+                MenuDropdownButton(stringResource(R.string.menu_media)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_open_media)) { dismiss(); onPickVideo() }
+                    ShortcutMenuItem(stringResource(R.string.menu_dummy_video)) { dismiss(); onOpenDialog(WorkspaceDialogType.DUMMY_VIDEO) }
                     if (hasMedia) {
-                        ShortcutMenuItem("关闭当前媒体") { dismiss(); onCloseVideo() }
+                        ShortcutMenuItem(stringResource(R.string.menu_close_media)) { dismiss(); onCloseVideo() }
                     }
                     HorizontalDivider()
-                    ShortcutMenuItem("跳转到时间或帧号…", "Ctrl+G") { dismiss(); onOpenDialog(WorkspaceDialogType.JUMP_TO) }
-                    ShortcutMenuItem("视频与时间码详情…") { dismiss(); onOpenDialog(WorkspaceDialogType.VIDEO_DETAILS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_jump_to), "Ctrl+G") { dismiss(); onOpenDialog(WorkspaceDialogType.JUMP_TO) }
+                    ShortcutMenuItem(stringResource(R.string.menu_video_details)) { dismiss(); onOpenDialog(WorkspaceDialogType.VIDEO_DETAILS) }
                     HorizontalDivider()
-                    ShortcutMenuItem("导入关键帧文件…") { dismiss(); onImportKeyframes() }
-                    ShortcutMenuItem("导出关键帧文件…") { dismiss(); onExportKeyframes() }
-                    ShortcutMenuItem("导入 VFR 时间码文件…") { dismiss(); onImportTimecodes() }
-                    ShortcutMenuItem("导出 VFR 时间码文件…") { dismiss(); onExportTimecodes() }
+                    ShortcutMenuItem(stringResource(R.string.menu_import_keyframes)) { dismiss(); onImportKeyframes() }
+                    ShortcutMenuItem(stringResource(R.string.menu_export_keyframes)) { dismiss(); onExportKeyframes() }
+                    ShortcutMenuItem(stringResource(R.string.menu_import_timecodes)) { dismiss(); onImportTimecodes() }
+                    ShortcutMenuItem(stringResource(R.string.menu_export_timecodes)) { dismiss(); onExportTimecodes() }
                 }
 
-                MenuDropdownButton("自动化") { dismiss ->
-                    ShortcutMenuItem("应用卡拉OK模板") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER) }
-        ShortcutMenuItem("运行 Lua 自动化脚本…") { dismiss(); onOpenDialog(WorkspaceDialogType.LUA_AUTOMATION) }
-                    ShortcutMenuItem("清理整理标签") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.CLEAN_TAGS) }
-                    ShortcutMenuItem("添加边缘柔化 (\\be1)") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR) }
-                    ShortcutMenuItem("半角字符转全角") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH) }
-                    ShortcutMenuItem("剥离全部覆盖标签") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.STRIP_TAGS) }
-                    ShortcutMenuItem("卡拉OK自动前导衔接") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_AUTO_LEADIN) }
-                    ShortcutMenuItem("选中所有时间重叠行") { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.SELECT_OVERLAPS) }
+                MenuDropdownButton(stringResource(R.string.menu_automation)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_apply_karaoke_template)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_TEMPLATER) }
+        ShortcutMenuItem(stringResource(R.string.menu_run_lua)) { dismiss(); onOpenDialog(WorkspaceDialogType.LUA_AUTOMATION) }
+                    ShortcutMenuItem(stringResource(R.string.menu_clean_tags)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.CLEAN_TAGS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_add_edge_blur)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.ADD_EDGE_BLUR) }
+                    ShortcutMenuItem(stringResource(R.string.menu_make_fullwidth)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.MAKE_FULLWIDTH) }
+                    ShortcutMenuItem(stringResource(R.string.menu_strip_tags)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.STRIP_TAGS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_karaoke_auto_leadin)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.KARAOKE_AUTO_LEADIN) }
+                    ShortcutMenuItem(stringResource(R.string.menu_select_overlaps)) { dismiss(); onRunAutomation(AutomationEngine.BuiltinMacro.SELECT_OVERLAPS) }
                     HorizontalDivider()
-                    ShortcutMenuItem("自动化脚本管理器…") { dismiss(); onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER) }
+                    ShortcutMenuItem(stringResource(R.string.menu_automation_manager)) { dismiss(); onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER) }
                 }
 
-                MenuDropdownButton("工具") { dismiss ->
-                    ShortcutMenuItem("修复常见错误…", "Ctrl+Shift+F") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS) }
-                    ShortcutMenuItem("滚动歌词生成器…", "Ctrl+Shift+L") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) }
+                MenuDropdownButton(stringResource(R.string.menu_tools)) { dismiss ->
+                    ShortcutMenuItem(stringResource(R.string.menu_fix_common_errors), "Ctrl+Shift+F") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_lyric_scroll), "Ctrl+Shift+L") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) }
                     HorizontalDivider()
-                    ShortcutMenuItem("简繁中文转换…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT) }
-                    ShortcutMenuItem("字幕文本清理…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_TEXT_CLEANUP) }
-                    ShortcutMenuItem("配对标点检查…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_PAIR_CHECK) }
-                    ShortcutMenuItem("日语假名注音…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_FURIGANA) }
+                    ShortcutMenuItem(stringResource(R.string.menu_chinese_convert)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT) }
+                    ShortcutMenuItem(stringResource(R.string.menu_text_cleanup)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_TEXT_CLEANUP) }
+                    ShortcutMenuItem(stringResource(R.string.menu_pair_check)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_PAIR_CHECK) }
+                    ShortcutMenuItem(stringResource(R.string.menu_furigana)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_FURIGANA) }
                     HorizontalDivider()
-                    ShortcutMenuItem("AI 字幕分析与翻译…") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS) }
+                    ShortcutMenuItem(stringResource(R.string.menu_ai_analysis)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS) }
                 }
 
-                MenuDropdownButton("视图") { dismiss ->
-                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.FULL) "✓ 完整工作台" else "完整工作台") {
+                MenuDropdownButton(stringResource(R.string.menu_view)) { dismiss ->
+                    val viewFull = stringResource(R.string.menu_view_full)
+                    val viewVideoSubs = stringResource(R.string.menu_view_video_subs)
+                    val viewAudioSubs = stringResource(R.string.menu_view_audio_subs)
+                    val viewSubsOnly = stringResource(R.string.menu_view_subs_only)
+                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.FULL) "✓ $viewFull" else viewFull) {
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.FULL)
                     }
-                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.VIDEO_SUBS) "✓ 视频 + 字幕" else "视频 + 字幕") {
+                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.VIDEO_SUBS) "✓ $viewVideoSubs" else viewVideoSubs) {
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.VIDEO_SUBS)
                     }
-                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.AUDIO_SUBS) "✓ 音频 + 字幕" else "音频 + 字幕") {
+                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.AUDIO_SUBS) "✓ $viewAudioSubs" else viewAudioSubs) {
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.AUDIO_SUBS)
                     }
-                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.SUBS_ONLY) "✓ 仅字幕列表" else "仅字幕列表") {
+                    ShortcutMenuItem(if (displayPreset == WorkspaceDisplayPreset.SUBS_ONLY) "✓ $viewSubsOnly" else viewSubsOnly) {
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.SUBS_ONLY)
                     }
                     HorizontalDivider()
-                    ShortcutMenuItem("切换网格标签显示", "Ctrl+Shift+T") { dismiss(); onCycleTagMode() }
-                    ShortcutMenuItem("偏好与热键设置…") { dismiss(); onOpenSettings() }
-                    ShortcutMenuItem("关于 Aegisub…") { dismiss(); onOpenAbout() }
+                    ShortcutMenuItem(stringResource(R.string.menu_cycle_tag_mode), "Ctrl+Shift+T") { dismiss(); onCycleTagMode() }
+                    ShortcutMenuItem(stringResource(R.string.menu_settings)) { dismiss(); onOpenSettings() }
+                    ShortcutMenuItem(stringResource(R.string.menu_about)) { dismiss(); onOpenAbout() }
                 }
             }
 
@@ -331,39 +337,39 @@ fun DesktopMenuAndToolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ToolbarIconBtn(Icons.AutoMirrored.Filled.Undo, "撤销", enabled = canUndo, onClick = onUndo)
-                ToolbarIconBtn(Icons.AutoMirrored.Filled.Redo, "重做", enabled = canRedo, onClick = onRedo)
+                ToolbarIconBtn(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.menu_undo), enabled = canUndo, onClick = onUndo)
+                ToolbarIconBtn(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.menu_redo), enabled = canRedo, onClick = onRedo)
                 ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.Movie, "打开音视频", onClick = onPickVideo)
-                ToolbarIconBtn(Icons.Filled.FileDownload, "导出文件") { onOpenDialog(WorkspaceDialogType.EXPORT) }
-                ToolbarIconBtn(Icons.Filled.History, "历史快照") { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) }
+                ToolbarIconBtn(Icons.Filled.Movie, stringResource(R.string.menu_tb_open_media), onClick = onPickVideo)
+                ToolbarIconBtn(Icons.Filled.FileDownload, stringResource(R.string.menu_tb_export_file)) { onOpenDialog(WorkspaceDialogType.EXPORT) }
+                ToolbarIconBtn(Icons.Filled.History, stringResource(R.string.menu_tb_history_snapshots)) { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) }
                 ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.Palette, "样式管理器", onClick = onOpenStyleManager)
-                ToolbarIconBtn(Icons.Filled.Tune, "脚本属性") { onOpenDialog(WorkspaceDialogType.PROPERTIES) }
-                ToolbarIconBtn(Icons.Filled.AttachFile, "内嵌附件") { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
-                ToolbarIconBtn(Icons.Filled.FontDownload, "字体检查") { onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
-                ToolbarIconBtn(Icons.Filled.AspectRatio, "分辨率重采样") { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
+                ToolbarIconBtn(Icons.Filled.Palette, stringResource(R.string.menu_tb_style_manager), onClick = onOpenStyleManager)
+                ToolbarIconBtn(Icons.Filled.Tune, stringResource(R.string.menu_tb_script_properties)) { onOpenDialog(WorkspaceDialogType.PROPERTIES) }
+                ToolbarIconBtn(Icons.Filled.AttachFile, stringResource(R.string.menu_tb_attachments)) { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
+                ToolbarIconBtn(Icons.Filled.FontDownload, stringResource(R.string.menu_tb_fonts_check)) { onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
+                ToolbarIconBtn(Icons.Filled.AspectRatio, stringResource(R.string.menu_tb_resample)) { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
                 ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.FindReplace, "查找替换") { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) }
-                ToolbarIconBtn(Icons.Filled.Schedule, "平移时间") { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) }
-                ToolbarIconBtn(Icons.Filled.SelectAll, "按条件选行") { onOpenDialog(WorkspaceDialogType.SELECT_LINES) }
-                ToolbarIconBtn(Icons.Filled.ContentPaste, "选择字段粘贴覆盖") { onOpenDialog(WorkspaceDialogType.PASTE_OVER) }
-                ToolbarIconBtn(Icons.Filled.Translate, "翻译助手") { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) }
-                ToolbarIconBtn(Icons.Filled.BookmarkBorder, "书签") { onOpenDialog(WorkspaceDialogType.BOOKMARKS) }
-                ToolbarIconBtn(Icons.Filled.PrecisionManufacturing, "自动化与卡拉OK模板") {
+                ToolbarIconBtn(Icons.Filled.FindReplace, stringResource(R.string.menu_tb_find_replace)) { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) }
+                ToolbarIconBtn(Icons.Filled.Schedule, stringResource(R.string.menu_tb_shift_times)) { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) }
+                ToolbarIconBtn(Icons.Filled.SelectAll, stringResource(R.string.menu_tb_select_lines)) { onOpenDialog(WorkspaceDialogType.SELECT_LINES) }
+                ToolbarIconBtn(Icons.Filled.ContentPaste, stringResource(R.string.menu_tb_paste_over)) { onOpenDialog(WorkspaceDialogType.PASTE_OVER) }
+                ToolbarIconBtn(Icons.Filled.Translate, stringResource(R.string.menu_tb_translation_assistant)) { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) }
+                ToolbarIconBtn(Icons.Filled.BookmarkBorder, stringResource(R.string.menu_tb_bookmarks)) { onOpenDialog(WorkspaceDialogType.BOOKMARKS) }
+                ToolbarIconBtn(Icons.Filled.PrecisionManufacturing, stringResource(R.string.menu_tb_automation)) {
                     onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER)
                 }
                 ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.AutoFixHigh, "修复常见错误", tintPrimary = true) {
+                ToolbarIconBtn(Icons.Filled.AutoFixHigh, stringResource(R.string.menu_tb_fix_common_errors), tintPrimary = true) {
                     onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS)
                 }
-                ToolbarIconBtn(Icons.Filled.MusicNote, "滚动歌词生成器", tintPrimary = true) {
+                ToolbarIconBtn(Icons.Filled.MusicNote, stringResource(R.string.menu_tb_lyric_scroll), tintPrimary = true) {
                     onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL)
                 }
-                ToolbarIconBtn(Icons.Filled.Spellcheck, "中日韩文本工具") {
+                ToolbarIconBtn(Icons.Filled.Spellcheck, stringResource(R.string.menu_tb_cjk_tools)) {
                     onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT)
                 }
-                ToolbarIconBtn(Icons.Filled.AutoAwesome, "AI 字幕助手", tintPrimary = true) {
+                ToolbarIconBtn(Icons.Filled.AutoAwesome, stringResource(R.string.menu_tb_ai_assistant), tintPrimary = true) {
                     onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS)
                 }
 
@@ -375,15 +381,15 @@ fun DesktopMenuAndToolbar(
                     modifier = Modifier.height(30.dp).pointerHoverIcon(PointerIcon.Hand),
                 ) {
                     val badge = when (tagDisplayMode) {
-                        TagDisplayMode.SHOW_TAGS -> "显示标签"
-                        TagDisplayMode.SIMPLIFY_TAGS -> "☼ 简化标签"
-                        TagDisplayMode.HIDE_TAGS -> "隐藏标签"
+                        TagDisplayMode.SHOW_TAGS -> stringResource(R.string.menu_tag_show)
+                        TagDisplayMode.SIMPLIFY_TAGS -> stringResource(R.string.menu_tag_simplify)
+                        TagDisplayMode.HIDE_TAGS -> stringResource(R.string.menu_tag_hide)
                     }
                     Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(badge, style = MaterialTheme.typography.labelSmall)
                 }
-                ToolbarIconBtn(Icons.Filled.Settings, "设置", onClick = onOpenSettings)
+                ToolbarIconBtn(Icons.Filled.Settings, stringResource(R.string.menu_tb_settings), onClick = onOpenSettings)
             }
             HorizontalDivider()
         }
@@ -417,7 +423,7 @@ fun CompactStudioTopBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.menu_back))
                 }
                 Text(
                     text = projectName,
@@ -427,16 +433,16 @@ fun CompactStudioTopBar(
                     modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                 )
                 IconButton(onClick = onUndo, enabled = canUndo) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "撤销")
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.menu_undo))
                 }
                 IconButton(onClick = onRedo, enabled = canRedo) {
-                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "重做")
+                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.menu_redo))
                 }
                 IconButton(onClick = onPickVideo) {
-                    Icon(Icons.Filled.Movie, contentDescription = "打开音视频")
+                    Icon(Icons.Filled.Movie, contentDescription = stringResource(R.string.menu_tb_open_media))
                 }
                 IconButton(onClick = { toolboxOpen = true }) {
-                    Icon(Icons.Filled.Apps, contentDescription = "工具箱")
+                    Icon(Icons.Filled.Apps, contentDescription = stringResource(R.string.menu_toolbox))
                 }
             }
             HorizontalDivider()
@@ -479,85 +485,85 @@ fun StudioToolboxSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("字幕工具箱", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.menu_toolbox_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = onOpenSettings) {
                     Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("设置与热键")
+                    Text(stringResource(R.string.menu_toolbox_settings))
                 }
             }
 
-            ToolboxGroupTitle("自动化与智能生成")
+            ToolboxGroupTitle(stringResource(R.string.menu_grp_automation))
             ToolboxTwoColumnRow(
-                "自动化与卡拉OK模板" to { onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER) },
-                "滚动歌词生成器" to { onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) },
+                stringResource(R.string.menu_tb_automation) to { onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER) },
+                stringResource(R.string.menu_tb_lyric_scroll) to { onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) },
             )
             ToolboxTwoColumnRow(
-                "修复常见错误" to { onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS) },
-                "AI 语法与润色" to { onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS) },
+                stringResource(R.string.menu_tb_fix_common_errors) to { onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS) },
+                stringResource(R.string.menu_toolbox_ai_polish) to { onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS) },
             )
             ToolboxTwoColumnRow(
-                "生成卡拉OK音节" to { onOpenDialog(WorkspaceDialogType.KARAOKE_GENERATOR) },
-                "汉字卡拉OK计时复制" to { onOpenDialog(WorkspaceDialogType.KANJI_TIMER) },
-            )
-
-            ToolboxGroupTitle("校对与中日韩文本")
-            ToolboxTwoColumnRow(
-                "简繁中文转换" to { onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT) },
-                "字幕文本清理" to { onOpenDialog(WorkspaceDialogType.SGMY_TEXT_CLEANUP) },
-            )
-            ToolboxTwoColumnRow(
-                "配对标点检查" to { onOpenDialog(WorkspaceDialogType.SGMY_PAIR_CHECK) },
-                "日语假名注音" to { onOpenDialog(WorkspaceDialogType.SGMY_FURIGANA) },
-            )
-            ToolboxTwoColumnRow(
-                "拼写与错字检查" to { onOpenDialog(WorkspaceDialogType.SPELL_CHECKER) },
-                "纯文本台词分角解析" to { onOpenDialog(WorkspaceDialogType.TEXT_IMPORT_OPTIONS) },
+                stringResource(R.string.menu_toolbox_karaoke_gen) to { onOpenDialog(WorkspaceDialogType.KARAOKE_GENERATOR) },
+                stringResource(R.string.menu_toolbox_kanji_timer) to { onOpenDialog(WorkspaceDialogType.KANJI_TIMER) },
             )
 
-            ToolboxGroupTitle("时间轴与批量编辑")
+            ToolboxGroupTitle(stringResource(R.string.menu_grp_proofreading))
             ToolboxTwoColumnRow(
-                "查找与替换" to { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) },
-                "平移时间轴" to { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) },
+                stringResource(R.string.menu_toolbox_chinese_convert) to { onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT) },
+                stringResource(R.string.menu_toolbox_text_cleanup) to { onOpenDialog(WorkspaceDialogType.SGMY_TEXT_CLEANUP) },
             )
             ToolboxTwoColumnRow(
-                "时间后处理器" to { onOpenDialog(WorkspaceDialogType.TIMING_POST_PROCESS) },
-                "时间缝合与重叠检查" to { onOpenDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) },
+                stringResource(R.string.menu_toolbox_pair_check) to { onOpenDialog(WorkspaceDialogType.SGMY_PAIR_CHECK) },
+                stringResource(R.string.menu_toolbox_furigana) to { onOpenDialog(WorkspaceDialogType.SGMY_FURIGANA) },
             )
             ToolboxTwoColumnRow(
-                "按条件批量选行" to { onOpenDialog(WorkspaceDialogType.SELECT_LINES) },
-                "选择字段粘贴覆盖" to { onOpenDialog(WorkspaceDialogType.PASTE_OVER) },
-            )
-            ToolboxTwoColumnRow(
-                "排序字幕行" to { onOpenDialog(WorkspaceDialogType.SORT_LINES) },
-                "帧率转换 / 书签" to { onOpenDialog(WorkspaceDialogType.FRAMERATE_CONVERT) },
+                stringResource(R.string.menu_toolbox_spell_check) to { onOpenDialog(WorkspaceDialogType.SPELL_CHECKER) },
+                stringResource(R.string.menu_toolbox_text_import) to { onOpenDialog(WorkspaceDialogType.TEXT_IMPORT_OPTIONS) },
             )
 
-            ToolboxGroupTitle("画幅、视频、附件与导出")
+            ToolboxGroupTitle(stringResource(R.string.menu_grp_timeline))
             ToolboxTwoColumnRow(
-                "样式管理器" to onOpenStyleManager,
-                "样式 / 翻译助手" to { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) },
+                stringResource(R.string.menu_toolbox_find_replace) to { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) },
+                stringResource(R.string.menu_toolbox_shift_times) to { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) },
             )
             ToolboxTwoColumnRow(
-                "虚拟视频画布" to { onOpenDialog(WorkspaceDialogType.DUMMY_VIDEO) },
-                "跳帧定位 / 视频详情" to { onOpenDialog(WorkspaceDialogType.JUMP_TO) },
+                stringResource(R.string.menu_toolbox_timing_post) to { onOpenDialog(WorkspaceDialogType.TIMING_POST_PROCESS) },
+                stringResource(R.string.menu_toolbox_stitch_overlap) to { onOpenDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) },
             )
             ToolboxTwoColumnRow(
-                "内嵌字体与图片附件" to { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) },
-                "脚本属性与字体检查" to { onOpenDialog(WorkspaceDialogType.PROPERTIES) },
+                stringResource(R.string.menu_toolbox_select_lines) to { onOpenDialog(WorkspaceDialogType.SELECT_LINES) },
+                stringResource(R.string.menu_tb_paste_over) to { onOpenDialog(WorkspaceDialogType.PASTE_OVER) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_sort_lines) to { onOpenDialog(WorkspaceDialogType.SORT_LINES) },
+                stringResource(R.string.menu_toolbox_framerate_bookmarks) to { onOpenDialog(WorkspaceDialogType.FRAMERATE_CONVERT) },
+            )
+
+            ToolboxGroupTitle(stringResource(R.string.menu_grp_export))
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_tb_style_manager) to onOpenStyleManager,
+                stringResource(R.string.menu_toolbox_style_translation) to { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_dummy_video) to { onOpenDialog(WorkspaceDialogType.DUMMY_VIDEO) },
+                stringResource(R.string.menu_toolbox_jump_details) to { onOpenDialog(WorkspaceDialogType.JUMP_TO) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_attachments) to { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) },
+                stringResource(R.string.menu_toolbox_props_fonts) to { onOpenDialog(WorkspaceDialogType.PROPERTIES) },
             )
             val tagLabel = when (tagDisplayMode) {
-                TagDisplayMode.SHOW_TAGS -> "标签：完整显示"
-                TagDisplayMode.SIMPLIFY_TAGS -> "标签：简化为 ☼"
-                TagDisplayMode.HIDE_TAGS -> "标签：已隐藏"
+                TagDisplayMode.SHOW_TAGS -> stringResource(R.string.menu_toolbox_tag_show)
+                TagDisplayMode.SIMPLIFY_TAGS -> stringResource(R.string.menu_toolbox_tag_simplify)
+                TagDisplayMode.HIDE_TAGS -> stringResource(R.string.menu_toolbox_tag_hide)
             }
             ToolboxTwoColumnRow(
                 tagLabel to onCycleTagMode,
-                "分辨率重采样" to { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) },
+                stringResource(R.string.menu_tb_resample) to { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) },
             )
             ToolboxTwoColumnRow(
-                "导出字幕与滤镜" to { onOpenDialog(WorkspaceDialogType.EXPORT) },
-                "历史版本快照" to { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) },
+                stringResource(R.string.menu_toolbox_export) to { onOpenDialog(WorkspaceDialogType.EXPORT) },
+                stringResource(R.string.menu_toolbox_history) to { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) },
             )
         }
     }

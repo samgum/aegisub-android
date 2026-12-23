@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Desktop menu bar / toolbar / phone toolbox (AegisubMenuAndToolbar) -->
+    <string name="menu_back">Back</string>
+    <string name="menu_file">File</string>
+    <string name="menu_save_snapshot">Save snapshot</string>
+    <string name="menu_history_manager">Version history…</string>
+    <string name="menu_export_subs_lyrics">Export subtitles &amp; lyrics…</string>
+    <string name="menu_text_import_options">Plain-text dialogue parser…</string>
+    <string name="menu_script_properties">Script properties…</string>
+    <string name="menu_attachments">Embedded fonts &amp; images…</string>
+    <string name="menu_mkv_import">Import subtitle tracks &amp; attachments from MKV…</string>
+    <string name="menu_fonts_check">Font usage check…</string>
+    <string name="menu_back_to_projects">Back to project list</string>
+
+    <string name="menu_edit">Edit</string>
+    <string name="menu_undo">Undo</string>
+    <string name="menu_redo">Redo</string>
+    <string name="menu_cut_lines">Cut selected lines</string>
+    <string name="menu_copy_lines">Copy selected lines</string>
+    <string name="menu_paste_lines">Paste subtitle lines</string>
+    <string name="menu_paste_over">Paste over selected fields…</string>
+    <string name="menu_find_replace">Find &amp; replace…</string>
+
+    <string name="menu_subtitles">Subtitles</string>
+    <string name="menu_style_manager">Style manager…</string>
+    <string name="menu_styling_assistant">Styling assistant…</string>
+    <string name="menu_translation_assistant">Translation assistant…</string>
+    <string name="menu_style_replace">Replace styles in bulk…</string>
+    <string name="menu_resample_resolution">Resample resolution…</string>
+    <string name="menu_insert_before">Insert line above</string>
+    <string name="menu_insert_after">Insert line below</string>
+    <string name="menu_duplicate_line">Duplicate line</string>
+    <string name="menu_split_line">Split current line</string>
+    <string name="menu_split_karaoke">Split into karaoke syllables</string>
+    <string name="menu_join_concat">Join lines (concatenate text)</string>
+    <string name="menu_join_keep_first">Join lines (keep first)</string>
+    <string name="menu_join_karaoke">Join as karaoke</string>
+    <string name="menu_recombine">Recombine two lines</string>
+    <string name="menu_sort_lines">Sort lines…</string>
+    <string name="menu_select_lines">Select lines by criteria…</string>
+    <string name="menu_spell_check">Spelling &amp; typo check…</string>
+    <string name="menu_select_all">Select all lines</string>
+    <string name="menu_delete_empty">Delete empty lines</string>
+
+    <string name="menu_timeline">Timing</string>
+    <string name="menu_shift_times">Shift times…</string>
+    <string name="menu_shift_selection_to_video">Snap selection start to current frame</string>
+    <string name="menu_snap_to_scene">Snap active line to scene keyframes</string>
+    <string name="menu_timing_post_process">Timing post-processor…</string>
+    <string name="menu_stitch_timings">Timing stitcher…</string>
+    <string name="menu_style_overlap_check">Same-style overlap check…</string>
+    <string name="menu_make_continuous_end">Make times continuous (extend previous end)</string>
+    <string name="menu_make_continuous_start">Make times continuous (pull next start)</string>
+    <string name="menu_framerate_convert">Convert frame rate…</string>
+    <string name="menu_karaoke_generator">Generate karaoke syllables…</string>
+    <string name="menu_kanji_timer">Kanji karaoke timing copy…</string>
+    <string name="menu_bookmarks">Time bookmarks…</string>
+
+    <string name="menu_media">Audio &amp; video</string>
+    <string name="menu_open_media">Open video or audio file…</string>
+    <string name="menu_dummy_video">Use dummy video canvas…</string>
+    <string name="menu_close_media">Close current media</string>
+    <string name="menu_jump_to">Jump to time or frame…</string>
+    <string name="menu_video_details">Video &amp; timecode details…</string>
+    <string name="menu_import_keyframes">Import keyframes file…</string>
+    <string name="menu_export_keyframes">Export keyframes file…</string>
+    <string name="menu_import_timecodes">Import VFR timecodes file…</string>
+    <string name="menu_export_timecodes">Export VFR timecodes file…</string>
+
+    <string name="menu_automation">Automation</string>
+    <string name="menu_apply_karaoke_template">Apply karaoke template</string>
+    <string name="menu_run_lua">Run Lua automation script…</string>
+    <string name="menu_clean_tags">Clean up tags</string>
+    <string name="menu_add_edge_blur">Add edge blur (\\be1)</string>
+    <string name="menu_make_fullwidth">Convert half-width to full-width</string>
+    <string name="menu_strip_tags">Strip all override tags</string>
+    <string name="menu_karaoke_auto_leadin">Auto karaoke lead-in</string>
+    <string name="menu_select_overlaps">Select all time-overlapping lines</string>
+    <string name="menu_automation_manager">Automation script manager…</string>
+
+    <string name="menu_tools">Tools</string>
+    <string name="menu_fix_common_errors">Fix common errors…</string>
+    <string name="menu_lyric_scroll">Scrolling lyrics generator…</string>
+    <string name="menu_chinese_convert">Simplified/Traditional conversion…</string>
+    <string name="menu_text_cleanup">Subtitle text cleanup…</string>
+    <string name="menu_pair_check">Paired punctuation check…</string>
+    <string name="menu_furigana">Japanese furigana…</string>
+    <string name="menu_ai_analysis">AI subtitle analysis &amp; translation…</string>
+
+    <string name="menu_view">View</string>
+    <string name="menu_view_full">Full workspace</string>
+    <string name="menu_view_video_subs">Video + Subtitles</string>
+    <string name="menu_view_audio_subs">Audio + Subtitles</string>
+    <string name="menu_view_subs_only">Subtitles only</string>
+    <string name="menu_cycle_tag_mode">Cycle grid tag display</string>
+    <string name="menu_settings">Preferences &amp; hotkeys…</string>
+    <string name="menu_about">About Aegisub…</string>
+
+    <!-- Toolbar icon tooltips / contentDescription -->
+    <string name="menu_tb_open_media">Open media</string>
+    <string name="menu_tb_export_file">Export</string>
+    <string name="menu_tb_history_snapshots">History snapshots</string>
+    <string name="menu_tb_style_manager">Style manager</string>
+    <string name="menu_tb_script_properties">Script properties</string>
+    <string name="menu_tb_attachments">Attachments</string>
+    <string name="menu_tb_fonts_check">Font check</string>
+    <string name="menu_tb_resample">Resample resolution</string>
+    <string name="menu_tb_find_replace">Find &amp; replace</string>
+    <string name="menu_tb_shift_times">Shift times</string>
+    <string name="menu_tb_select_lines">Select lines</string>
+    <string name="menu_tb_paste_over">Paste over fields</string>
+    <string name="menu_tb_translation_assistant">Translation assistant</string>
+    <string name="menu_tb_bookmarks">Bookmarks</string>
+    <string name="menu_tb_automation">Automation &amp; karaoke templates</string>
+    <string name="menu_tb_fix_common_errors">Fix common errors</string>
+    <string name="menu_tb_lyric_scroll">Scrolling lyrics generator</string>
+    <string name="menu_tb_cjk_tools">CJK text tools</string>
+    <string name="menu_tb_ai_assistant">AI subtitle assistant</string>
+    <string name="menu_tb_settings">Settings</string>
+    <string name="menu_tag_show">Show tags</string>
+    <string name="menu_tag_simplify">☼ Simplified tags</string>
+    <string name="menu_tag_hide">Hide tags</string>
+    <string name="menu_toolbox">Toolbox</string>
+
+    <!-- Phone toolbox sheet -->
+    <string name="menu_toolbox_title">Subtitle toolbox</string>
+    <string name="menu_toolbox_settings">Settings &amp; hotkeys</string>
+    <string name="menu_grp_automation">Automation &amp; smart generation</string>
+    <string name="menu_grp_proofreading">Proofreading &amp; CJK text</string>
+    <string name="menu_grp_timeline">Timing &amp; bulk editing</string>
+    <string name="menu_grp_export">Canvas, video, attachments &amp; export</string>
+    <string name="menu_toolbox_ai_polish">AI grammar &amp; polish</string>
+    <string name="menu_toolbox_karaoke_gen">Generate karaoke syllables</string>
+    <string name="menu_toolbox_kanji_timer">Kanji karaoke timing copy</string>
+    <string name="menu_toolbox_chinese_convert">Simplified/Traditional conversion</string>
+    <string name="menu_toolbox_text_cleanup">Subtitle text cleanup</string>
+    <string name="menu_toolbox_pair_check">Paired punctuation check</string>
+    <string name="menu_toolbox_furigana">Japanese furigana</string>
+    <string name="menu_toolbox_spell_check">Spelling &amp; typo check</string>
+    <string name="menu_toolbox_text_import">Plain-text dialogue parser</string>
+    <string name="menu_toolbox_find_replace">Find &amp; replace</string>
+    <string name="menu_toolbox_shift_times">Shift times</string>
+    <string name="menu_toolbox_timing_post">Timing post-processor</string>
+    <string name="menu_toolbox_stitch_overlap">Timing stitch &amp; overlap check</string>
+    <string name="menu_toolbox_select_lines">Select lines in bulk</string>
+    <string name="menu_toolbox_sort_lines">Sort lines</string>
+    <string name="menu_toolbox_framerate_bookmarks">Frame rate / Bookmarks</string>
+    <string name="menu_toolbox_style_translation">Styles / Translation assistant</string>
+    <string name="menu_toolbox_dummy_video">Dummy video canvas</string>
+    <string name="menu_toolbox_jump_details">Jump to frame / Video details</string>
+    <string name="menu_toolbox_attachments">Embedded fonts &amp; images</string>
+    <string name="menu_toolbox_props_fonts">Script properties &amp; font check</string>
+    <string name="menu_toolbox_tag_show">Tags: fully shown</string>
+    <string name="menu_toolbox_tag_simplify">Tags: simplified to ☼</string>
+    <string name="menu_toolbox_tag_hide">Tags: hidden</string>
+    <string name="menu_toolbox_export">Export subtitles &amp; filters</string>
+    <string name="menu_toolbox_history">Version snapshots</string>
+
+    <!-- Workspace (WorkspaceScreen) -->
+    <string name="ws_keyframes_exported">Keyframes file exported</string>
+    <string name="ws_timecodes_exported">VFR timecodes file exported</string>
+    <string name="ws_exported_as">Exported as %1$s (%2$s)</string>
+    <string name="ws_load_failed">Failed to load project: %1$s</string>
+    <string name="ws_cut_lines">Lines cut</string>
+    <string name="ws_copied_lines">Lines copied</string>
+    <string name="ws_copied_text">Copied %1$s</string>
+    <string name="ws_manual_save">Manual save</string>
+    <string name="ws_tab_timing_edit">Timing &amp; edit</string>
+    <string name="ws_tab_subs_list">Subtitle list</string>
+    <string name="ws_tab_dual_pane">Dual pane</string>
+    <string name="ws_link_media_hint">Tap to link a video or audio file for preview and waveform timing</string>
+    <string name="ws_nav_subs">Subtitles</string>
+    <string name="ws_nav_timing">Timing</string>
+    <string name="ws_nav_typeset">Typeset</string>
+    <string name="ws_nav_styles">Styles</string>
+    <string name="ws_nav_export">Export</string>
+</resources>
