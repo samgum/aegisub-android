@@ -187,6 +187,35 @@ class LuaAutomationTest {
         })
     }
 
+    @Test fun lua_patterns_with_unescaped_brace_in_character_class_work() {
+        // karaskel 使用 "{[^}]*}" 剥离标签：JseStringLib 会把它翻译成非法的 Java 正则，必须使用纯 Lua 模式匹配
+        val r = LuaAutomation.load("aegisub.register_macro('P','',function(subs) local s = '{\\\\pos(1,2)}ab{\\\\b1}c'; assert(s:gsub('{[^}]*}', '') == 'abc'); assert(('{\\\\k10}x'):match('\\\\([kK][fo]?)%s*(%d+)') == 'k') end)")
+            .run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+                override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+            })
+        assertNull(r.error) { r.error }
+    }
+
+    @Test fun lua_string_method_syntax_uses_pure_patterns() {
+        val loaded = LuaAutomation.load("aegisub.register_macro('M','',function() local s = '{\\\\pos(1,2)}ab{\\\\b1}c'; assert(s:gsub('{[^}]*}', '') == 'abc', 'method gsub'); assert(('{\\\\k10}x'):match('{[^}]*}') == '{\\\\k10}'); assert(string.gsub('{q}z', '{[^}]*}', '') == 'z'); assert(('{q}z'):find('{[^}]*}') == 1) end)")
+        val r = loaded.run(0, sampleScript(), emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+        })
+        // 方法语法与函数调用两条路径都必须经过重写器
+        assertTrue(loaded.enginePatternRewrites() >= 4, "rewrites=${loaded.enginePatternRewrites()}")
+        assertNull(r.error) { r.error }
+    }
+
+    @Test fun pattern_sanitizer_only_touches_stray_closing_braces() {
+        val f = LuaAutomation::escapeStrayClosingBraces
+        assertEquals("{[^}]*[}]", f("{[^}]*}"))
+        assertEquals("%b{}", f("%b{}"))
+        assertEquals("{{{", f("{{{"))
+        assertEquals("([%a%%]+)%s*=%s*(%d+%.?%d*)", f("([%a%%]+)%s*=%s*(%d+%.?%d*)"))
+        assertEquals("a%}b", f("a%}b"))
+        assertEquals("[}]", f("}"))
+    }
+
     @Test fun upstream_kara_templater_runs() {
         val source = javaClass.classLoader!!.getResourceAsStream("automation/autoload/kara-templater.lua")!!.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
         val loaded = LuaAutomation.load(source, "kara-templater.lua")
@@ -210,3 +239,6 @@ class LuaAutomationTest {
         assertTrue(r.log.isNotEmpty(), r.log.joinToString())
     }
 }
+
+
+

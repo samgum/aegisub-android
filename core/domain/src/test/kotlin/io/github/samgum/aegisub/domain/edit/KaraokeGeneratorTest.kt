@@ -61,7 +61,7 @@ class KaraokeGeneratorTest {
         // 任意文本，所有 {\k<cs>} 之和应等于总厘秒
         val duration = 2_350_000L // 235cs
         val r = KaraokeGenerator.generate("one two three four", duration, KaraokeMode.BY_WORD)
-        val sum = Regex("\\{\\\\k\\d+}").findAll(r)
+        val sum = Regex("\\{\\\\k\\d+\\}").findAll(r)
             .map { it.value.removePrefix("{\\k").removeSuffix("}").toInt() }
             .sum()
         assertEquals(235, sum)
@@ -88,3 +88,4 @@ class KaraokeGeneratorTest {
         assertTrue(KaraokeGenerator.generate("test", 500_000L, KaraokeMode.BY_WORD).isNotEmpty())
     }
 }
+

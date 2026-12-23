@@ -266,7 +266,10 @@ internal fun LuaScriptDialogHost(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { onRespond(null) }) { Text(stringResource(R.string.auto_cancel)) } },
+        // 脚本自己给了多个按钮（如 OK / Cancel）时不再追加默认的"取消"，避免出现两个取消
+        dismissButton = if (request.buttons.size <= 1) ({
+            TextButton(onClick = { onRespond(null) }) { Text(stringResource(R.string.auto_cancel)) }
+        }) else null,
     )
 }
 

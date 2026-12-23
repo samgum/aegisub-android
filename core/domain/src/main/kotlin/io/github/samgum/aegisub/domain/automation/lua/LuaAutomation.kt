@@ -93,6 +93,28 @@ class LuaAutomation private constructor(
     }
 
     companion object {
+    /** 把 Lua 模式中字符类 `[...]` 之外、未被 `%` 转义的 `}` 改写为 `%}`。 */
+    internal fun escapeStrayClosingBraces(pattern: String): String {
+        val sb = StringBuilder(pattern.length + 8)
+        var inClass = false
+        var i = 0
+        while (i < pattern.length) {
+            val c = pattern[i]
+            when {
+                // %bxy 平衡匹配的两个字符必须原样保留
+                c == '%' && i + 3 < pattern.length && pattern[i + 1] == 'b' -> { sb.append(pattern, i, i + 4); i += 4; continue }
+                c == '%' && i + 1 < pattern.length -> { sb.append(c).append(pattern[i + 1]); i += 2; continue }
+                c == '[' && !inClass -> { inClass = true; sb.append(c) }
+                c == ']' && inClass -> { inClass = false; sb.append(c) }
+                // 用单元素字符类 [}] 代替裸 }：LuaJ 把 %} 还原成裸 }，只有放进字符类才是合法的 Java/ICU 正则
+                c == '}' && !inClass -> sb.append("[}]")
+                else -> sb.append(c)
+            }
+            i++
+        }
+        return sb.toString()
+    }
+
         /** `aegisub.util`：移植自上游 `automation/include/aegisub/util.moon`。 */
         private val UTIL_LUA = """
             local util = {}
@@ -286,6 +308,7 @@ class LuaAutomation private constructor(
         fun load(source: String, scriptName: String = "macro.lua"): Result {
             val engine = LuaAutomation(JsePlatform.standardGlobals(), scriptName)
             return try {
+                engine.usePureStringPatterns()
                 // 顶层代码就会调用 aegisub.register_macro / include，所以 API 必须在加载前可用
                 engine.installAegisubApi(AssScript.default(), LuaTable())
                 engine.globals.load(source, scriptName).call()
@@ -299,6 +322,7 @@ class LuaAutomation private constructor(
 
     /** [load] 的结果：宏列表，或错误。 */
     class Result(val macros: List<Macro>, val error: String?, private val engine: LuaAutomation?, val log: List<String>) {
+        internal fun enginePatternRewrites(): Int = engine?.patternRewrites ?: -1
         val ok: Boolean get() = error == null
         fun run(macroIndex: Int, script: AssScript, selectedIds: Set<Long>, activeId: Long?, host: Host): RunResult {
             val e = engine ?: return RunResult(script, log, error ?: "script not loaded", false)
@@ -336,6 +360,53 @@ class LuaAutomation private constructor(
         globals.set("loadfile", LuaValue.NIL)
         globals.set("loadstring", LuaValue.NIL)
     }
+
+    /**
+     * JsePlatform 的 `string.find/gsub/match` 把 Lua 模式翻译成 java.util.regex，
+     * 像 `[^}]` 这种在 Lua 里合法、在 Java 正则里非法的写法会直接抛 PatternSyntaxException
+     * （上游 karaskel 就用了它）。改用 LuaJ 的纯 Java 模式匹配实现，语义与 Lua 一致。
+     */
+    private fun usePureStringPatterns() {
+        // LuaJ 3.0.1 的 string.find/gmatch/gsub/match 都建立在 java.util.regex 之上，且把 Lua 模式里的 `}`
+        // 原样留给 Java 正则。OpenJDK 容忍多余的 `}`，Android 的 ICU 正则却直接报 PatternSyntaxException，
+        // 所以上游 karaskel 的 "{[^}]*}" 在手机上会炸。这里给四个函数包一层：把字符类之外未转义的 `}` 改写成 `%}`。
+        // 字符串方法的元表也指向同一个 string 表，方法语法 s:gsub(...) 走的是同一批函数
+        val stringTable = globals.get("string")
+        if (!stringTable.istable()) return
+        for (name in listOf("find", "gmatch", "gsub", "match")) {
+            val original = stringTable.get(name)
+            if (!original.isfunction()) continue
+            stringTable.set(name, object : VarArgFunction() {
+                override fun invoke(args: Varargs): Varargs {
+                    if (args.narg() >= 2 && args.isstring(1) && args.isstring(2)) {
+                        val pattern = args.checkjstring(2)
+                        val fixed = escapeStrayClosingBraces(pattern)
+                        if (fixed != pattern) {
+                            patternRewrites++
+                            val copy = arrayOfNulls<LuaValue>(args.narg())
+                            for (i in 0 until args.narg()) copy[i] = args.arg(i + 1)
+                            copy[1] = LuaValue.valueOf(fixed)
+                            return original.invoke(LuaValue.varargsOf(copy.filterNotNull().toTypedArray()))
+                        }
+                    }
+                    return original.invoke(args)
+                }
+            })
+        }
+        // 方法语法 s:gsub(...) 通过 LuaString 的元表查函数，而不是全局 string 表：两张表都要替换
+        runCatching {
+            val metaIndex = org.luaj.vm2.LuaString.s_metatable.get(LuaValue.INDEX)
+            if (metaIndex.istable() && !metaIndex.raweq(stringTable)) {
+                for (name in listOf("find", "gmatch", "gsub", "match")) stringTable.get(name)?.let { metaIndex.set(name, it) }
+            }
+            org.luaj.vm2.LuaString.s_metatable.set(LuaValue.INDEX, stringTable)
+        }
+    }
+
+    /** 被重写过的模式数量（测试用，用来确认方法语法也经过了包装）。 */
+    internal var patternRewrites = 0
+        private set
+
 
     // ------------------------------------------------------------------ aegisub API
 
@@ -432,7 +503,7 @@ class LuaAutomation private constructor(
             override fun invoke(args: Varargs): Varargs {
                 val style = args.checktable(1); val text = args.checkstring(2)
                 val fontSize = style.get("fontsize").optdouble(40.0)
-                val plain = text.optjstring("").replace(Regex("""\{[^}]*}"""), "")
+                val plain = text.optjstring("").replace(Regex("""\{[^}]*\}"""), "")
                     .replace("\\N", " ").replace("\\n", " ").replace("\\h", " ")
                 var width = 0.0
                 for (ch in plain) {
@@ -464,7 +535,7 @@ class LuaAutomation private constructor(
                 kara.set(0, cur)
                 var idx = 0
                 var pos = 0
-                val blockRe = Regex("""\{[^}]*}""")
+                val blockRe = Regex("""\{[^}]*\}""")
                 val kTagRe = Regex("""\\([kK][fo]?)\s*(\d+(?:\.\d+)?)""")
                 while (pos < text.length) {
                     val m = blockRe.find(text, pos)
@@ -779,3 +850,8 @@ class LuaAutomation private constructor(
     private fun parseStyleColor(v: LuaValue, fallback: io.github.samgum.aegisub.domain.model.AssColor) =
         if (v.isstring()) io.github.samgum.aegisub.domain.model.AssColor.parseAssOrNull(v.tojstring()) ?: fallback else fallback
 }
+
+
+
+
+
