@@ -338,7 +338,8 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                             keyEv.key == Key.DirectionDown && !keyEv.isAltPressed -> {
                                 viewModel.selectNextEvent(); true
                             }
-                            keyEv.key == Key.Delete || keyEv.key == Key.Backspace -> {
+                            // 只用 Delete 删除行；Backspace 在按钮/列表获得焦点时误触会直接删掉字幕行
+                            keyEv.key == Key.Delete -> {
                                 viewModel.deleteTargetLines(); true
                             }
                             keyEv.key == Key.Escape && state.selectedIds.isNotEmpty() -> {

@@ -596,9 +596,15 @@ private fun VideoTransportBar(
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
             if (playback.durationMs > 0L) {
+                // 拖动时只在本地预览进度，松手后再 seek：逐像素 seek 会不停重建解码器并打断播放区间
+                var scrubRatio by remember { mutableStateOf<Float?>(null) }
                 Slider(
-                    value = (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f),
-                    onValueChange = { ratio -> onSeek((ratio * playback.durationMs).toLong()) },
+                    value = scrubRatio ?: (playback.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f),
+                    onValueChange = { ratio -> scrubRatio = ratio },
+                    onValueChangeFinished = {
+                        scrubRatio?.let { ratio -> onSeek((ratio * playback.durationMs).toLong()) }
+                        scrubRatio = null
+                    },
                     modifier = Modifier.fillMaxWidth().height(20.dp),
                 )
             }
@@ -704,4 +710,3 @@ internal object SubTimeFmt {
         return "%d:%02d:%02d.%02d".format(h, m, s, cs)
     }
 }
-

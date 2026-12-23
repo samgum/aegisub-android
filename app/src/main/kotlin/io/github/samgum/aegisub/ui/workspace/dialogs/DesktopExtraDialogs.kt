@@ -867,6 +867,11 @@ internal fun DummyVideoDialog(
     var heightText by remember { mutableStateOf((playback.videoHeight.takeIf { it > 0 } ?: 1080).toString()) }
     var fpsText by remember { mutableStateOf((playback.fps.takeIf { it > 0f } ?: 23.976f).toString()) }
     var durationMinutes by remember { mutableStateOf(((playback.durationMs / 60_000L).takeIf { it > 0L } ?: 10L).toString()) }
+    // 字段全部合法才允许启用画布；非法输入直接提示，而不是悄悄回退到默认值
+    val widthValid = widthText.trim().toIntOrNull() in 64..7680
+    val heightValid = heightText.trim().toIntOrNull() in 64..4320
+    val fpsValid = fpsText.trim().toFloatOrNull()?.let { it in 1f..240f } == true
+    val durationValid = durationMinutes.trim().toLongOrNull() in 1L..600L
     var checkerboard by remember { mutableStateOf(playback.dummyCheckerboard) }
     var colorArgb by remember { mutableIntStateOf(playback.dummyColorArgb) }
 
@@ -928,6 +933,8 @@ internal fun DummyVideoDialog(
                         onValueChange = { fpsText = it },
                         label = { Text("帧率 FPS") },
                         singleLine = true,
+                        isError = !fpsValid,
+                        supportingText = if (!fpsValid) ({ Text("请输入 1–240 之间的帧率") }) else null,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -980,13 +987,16 @@ internal fun DummyVideoDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
-                val w = (widthText.toIntOrNull() ?: 1920).coerceIn(64, 7680)
-                val h = (heightText.toIntOrNull() ?: 1080).coerceIn(64, 4320)
-                val fps = (fpsText.toFloatOrNull() ?: 23.976f).coerceIn(1f, 240f)
-                val mins = (durationMinutes.toLongOrNull() ?: 10L).coerceIn(1L, 600L)
-                onApply(w, h, fps, mins * 60_000L, colorArgb, checkerboard)
-            }) { Text("启用画布") }
+            Button(
+                enabled = widthValid && heightValid && fpsValid && durationValid,
+                onClick = {
+                    val w = widthText.trim().toIntOrNull() ?: 1920
+                    val h = heightText.trim().toIntOrNull() ?: 1080
+                    val fps = fpsText.trim().toFloatOrNull() ?: 23.976f
+                    val mins = durationMinutes.trim().toLongOrNull() ?: 10L
+                    onApply(w, h, fps, mins * 60_000L, colorArgb, checkerboard)
+                },
+            ) { Text("启用画布") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

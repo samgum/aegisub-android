@@ -124,6 +124,8 @@ class HotkeyController(val map: Map<HotkeyAction, KeyCombo>) {
     fun match(event: KeyEvent): HotkeyAction? {
         if (event.type != KeyEventType.KeyDown) return null
         val combo = KeyCombo(event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.nativeKeyEvent.keyCode.toLong())
+        // 常见的重做别名：Ctrl+Shift+Z（桌面 Aegisub 默认用 Ctrl+Y，这里两者都接受）
+        if (combo == KeyCombo(true, true, false, android.view.KeyEvent.KEYCODE_Z.toLong())) return HotkeyAction.REDO
         return map.entries.firstOrNull { it.value == combo }?.key
     }
 }
@@ -162,4 +164,3 @@ fun rememberHotkeyController(): HotkeyController {
 
 @Composable
 fun rememberHotkeyEditor(): HotkeyViewModel = hiltViewModel()
-

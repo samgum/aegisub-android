@@ -91,6 +91,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -949,13 +950,16 @@ class WorkspaceViewModel @Inject constructor(
     }
 
     fun addAttachment(fileName: String, group: AttachmentGroup, bytes: ByteArray) {
-        if (bytes.isEmpty()) return
-        val att = AssAttachment.fromBytes(fileName, group, bytes)
-        session.editScript { cur ->
-            val filtered = cur.attachments.filterNot { it.fileName.equals(att.fileName, ignoreCase = true) }
-            cur.withAttachments(filtered + att)
+               if (bytes.isEmpty()) return
+        viewModelScope.launch {
+            // 多 MB 字体的 UUEncode 在后台线程完成，避免卡住主线程
+            val att = withContext(Dispatchers.Default) { AssAttachment.fromBytes(fileName, group, bytes) }
+            session.editScript { cur ->
+                val filtered = cur.attachments.filterNot { it.fileName.equals(att.fileName, ignoreCase = true) }
+                cur.withAttachments(filtered + att)
+            }
+            postBanner("已内嵌附件：${att.displayFileName}")
         }
-        postBanner("已内嵌附件：${att.displayFileName}")
     }
 
     fun removeAttachment(fileName: String) {
@@ -1224,6 +1228,8 @@ class WorkspaceViewModel @Inject constructor(
         viewModelScope.launch {
             val content = snapshotRepo.getSnapshotContent(snapshotId) ?: return@launch
             session.restoreFromContent(content)
+            // 恢复后行 id 按位置重排，旧的多选集合不再对应原来的行
+            _selectedIds.value = emptySet()
             postBanner("已恢复到选定历史快照（可撤销）")
         }
     }
@@ -1300,4 +1306,3 @@ class WorkspaceViewModel @Inject constructor(
         const val OVERFLOW_DEBOUNCE_MS = 300L
     }
 }
-

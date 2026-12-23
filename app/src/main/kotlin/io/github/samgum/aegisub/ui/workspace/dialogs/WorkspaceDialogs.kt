@@ -487,6 +487,7 @@ private fun HistorySnapshotsDialog(
     onDismiss: () -> Unit,
 ) {
     var label by remember { mutableStateOf("手动快照 ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())}") }
+    var pendingDelete by remember { mutableStateOf<Snapshot?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("工程历史版本快照") },
@@ -508,7 +509,7 @@ private fun HistorySnapshotsDialog(
                                 trailingContent = {
                                     Row {
                                         TextButton(onClick = { onRestore(snap.id) }) { Text("恢复") }
-                                        IconButton(onClick = { onDelete(snap.id) }) { Icon(Icons.Filled.Delete, contentDescription = "删除") }
+                                        IconButton(onClick = { pendingDelete = snap }) { Icon(Icons.Filled.Delete, contentDescription = "删除") }
                                     }
                                 },
                             )
@@ -519,6 +520,19 @@ private fun HistorySnapshotsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
+    pendingDelete?.let { snap ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除快照？") },
+            text = { Text("「${snap.label}」将被永久删除。") },
+            confirmButton = {
+                TextButton(onClick = { onDelete(snap.id); pendingDelete = null }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
 }
 
 @Composable
