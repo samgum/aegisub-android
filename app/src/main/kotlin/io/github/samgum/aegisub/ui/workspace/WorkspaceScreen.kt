@@ -689,7 +689,7 @@ private fun DesktopThreeZoneLayout(
     editBox: @Composable (Modifier, Boolean) -> Unit,
     subtitleGrid: @Composable (Modifier, Boolean) -> Unit,
 ) {
-    var topHeightFraction by remember { mutableFloatStateOf(0.52f) }
+    var topHeightFraction by remember { mutableFloatStateOf(0.58f) }
     var leftWidthFraction by remember { mutableFloatStateOf(0.45f) }
     val density = LocalDensity.current
 
@@ -1049,4 +1049,5 @@ private fun HorizontalDragSplitter(onDragDeltaPx: (Float) -> Unit) {
 /** SAF / 分享用的文件名：去掉路径分隔符与文档提供方拒绝的字符。 */
 internal fun safeFileName(name: String): String =
     name.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_").trim().trim('.').ifEmpty { "subtitles" }
+
 

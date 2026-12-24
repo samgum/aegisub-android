@@ -3,7 +3,8 @@ package io.github.samgum.aegisub.feature.preview.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -186,9 +187,9 @@ fun AegisubAudioBox(
             }
             // 只消费横向拖动：纵向滑动交给外层编辑区滚动（否则波形区会吞掉整列的手势）
             .pointerInput(Unit) {
-                detectHorizontalDragGestures(
+                detectHorizontalOnlyDragGestures(
                     onDragStart = { offset ->
-                        if (size.width <= 0) return@detectHorizontalDragGestures
+                        if (size.width <= 0) return@detectHorizontalOnlyDragGestures
                         dragAccumPx = 0f
                         val ev = curSelected
                         val winStart = curWindowStart
@@ -214,7 +215,7 @@ fun AegisubAudioBox(
                                     if (hitBoundary >= 0) {
                                         liveSyllables = parsed
                                         dragKind = AudioDragKind.KaraokeBoundary(ev.id, hitBoundary)
-                                        return@detectHorizontalDragGestures
+                                        return@detectHorizontalOnlyDragGestures
                                     }
                                 }
                             }
@@ -266,7 +267,7 @@ fun AegisubAudioBox(
                     onDragCancel = { dragKind = null },
                 ) { change, dragAmount ->
                     change.consume()
-                    if (size.width <= 0) return@detectHorizontalDragGestures
+                    if (size.width <= 0) return@detectHorizontalOnlyDragGestures
                     val deltaMs = ((dragAmount / size.width) * curSpan).roundToLong()
                     when (val k = dragKind) {
                         is AudioDragKind.StartHandle -> {
@@ -484,3 +485,47 @@ private fun spectrogramPalette(v: Float): Color = when {
         Color(red = 0.80f + 0.20f * t, green = 0.37f + 0.58f * t, blue = 0.42f * (1f - t) + 0.3f * t)
     }
 }
+
+/**
+ * 只在手势明显是"横向拖动"时才接管的拖动检测：纵向（或接近纵向）的滑动完全不消费，
+ * 原样交给外层的 verticalScroll，这样波形区上上下滑动仍然能滚动"音频 + 编辑框"整列。
+ * `detectHorizontalDragGestures` 在斜向滑动时也会抢先消费，这里改为按方向判定。
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHorizontalOnlyDragGestures(
+    onDragStart: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, Float) -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val slop = viewConfiguration.touchSlop
+        var horizontal: Boolean? = null
+        var lastX = down.position.x
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                if (horizontal == true) onDragEnd()
+                break
+            }
+            val dx = change.position.x - down.position.x
+            val dy = change.position.y - down.position.y
+            if (horizontal == null) {
+                if (abs(dy) > slop && abs(dy) >= abs(dx)) break // 纵向滑动：放弃，让外层滚动
+                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.2f) {
+                    horizontal = true
+                    change.consume()
+                    lastX = change.position.x
+                    onDragStart(down.position)
+                }
+            } else {
+                change.consume()
+                onDrag(change, change.position.x - lastX)
+                lastX = change.position.x
+            }
+        }
+        if (horizontal == true) onDragCancel()
+    }
+}
+
