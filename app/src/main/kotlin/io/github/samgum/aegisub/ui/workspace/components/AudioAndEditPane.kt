@@ -497,7 +497,7 @@ fun AegisubSubsEditBox(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Done,
                         textStyle = metaTextStyle,
-                        modifier = Modifier.width(56.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
+                        modifier = Modifier.width(68.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                     CompactMetaField(
                         label = stringResource(R.string.edit_actor),
@@ -522,7 +522,7 @@ fun AegisubSubsEditBox(
                         invalidText = invalidNumberText,
                         keyboardType = KeyboardType.Decimal,
                         textStyle = metaTextStyle,
-                        modifier = Modifier.width(54.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
+                        modifier = Modifier.width(60.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                     CommitTextField(
                         value = event.margins.right.toString(),
@@ -531,7 +531,7 @@ fun AegisubSubsEditBox(
                         invalidText = invalidNumberText,
                         keyboardType = KeyboardType.Decimal,
                         textStyle = metaTextStyle,
-                        modifier = Modifier.width(54.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
+                        modifier = Modifier.width(60.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                     CommitTextField(
                         value = event.margins.vertical.toString(),
@@ -540,7 +540,7 @@ fun AegisubSubsEditBox(
                         invalidText = invalidNumberText,
                         keyboardType = KeyboardType.Decimal,
                         textStyle = metaTextStyle,
-                        modifier = Modifier.width(54.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
+                        modifier = Modifier.width(60.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
                     )
                 }
             }

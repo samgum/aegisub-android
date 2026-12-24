@@ -345,6 +345,12 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                             return@onPreviewKeyEvent true
                         }
 
+                        // Enter / 小键盘 Enter：与桌面一致为"提交并到下一行"，绝不让它去激活某个恰好有焦点的按钮（例如返回键）
+                        if (keyEv.key == Key.Enter || keyEv.key == Key.NumPadEnter) {
+                            dispatchHotkey(HotkeyAction.COMMIT_AND_NEXT)
+                            return@onPreviewKeyEvent true
+                        }
+
                         // 焦点在网格/视频/波形区时：支持全部单键打轴快捷键 + 标准桌面方向键/Delete/Esc/Ctrl+X/C/V/A
                         val matched = hotkeys.match(keyEv)
                         if (matched != null) {
@@ -1043,3 +1049,4 @@ private fun HorizontalDragSplitter(onDragDeltaPx: (Float) -> Unit) {
 /** SAF / 分享用的文件名：去掉路径分隔符与文档提供方拒绝的字符。 */
 internal fun safeFileName(name: String): String =
     name.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_").trim().trim('.').ifEmpty { "subtitles" }
+

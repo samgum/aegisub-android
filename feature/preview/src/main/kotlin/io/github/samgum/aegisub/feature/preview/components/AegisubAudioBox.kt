@@ -3,7 +3,7 @@ package io.github.samgum.aegisub.feature.preview.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -184,10 +184,11 @@ fun AegisubAudioBox(
                     onSeek(tappedMs.coerceIn(0L, curTotal))
                 }
             }
+            // 只消费横向拖动：纵向滑动交给外层编辑区滚动（否则波形区会吞掉整列的手势）
             .pointerInput(Unit) {
-                detectDragGestures(
+                detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        if (size.width <= 0) return@detectDragGestures
+                        if (size.width <= 0) return@detectHorizontalDragGestures
                         dragAccumPx = 0f
                         val ev = curSelected
                         val winStart = curWindowStart
@@ -213,7 +214,7 @@ fun AegisubAudioBox(
                                     if (hitBoundary >= 0) {
                                         liveSyllables = parsed
                                         dragKind = AudioDragKind.KaraokeBoundary(ev.id, hitBoundary)
-                                        return@detectDragGestures
+                                        return@detectHorizontalDragGestures
                                     }
                                 }
                             }
@@ -265,8 +266,8 @@ fun AegisubAudioBox(
                     onDragCancel = { dragKind = null },
                 ) { change, dragAmount ->
                     change.consume()
-                    if (size.width <= 0) return@detectDragGestures
-                    val deltaMs = ((dragAmount.x / size.width) * curSpan).roundToLong()
+                    if (size.width <= 0) return@detectHorizontalDragGestures
+                    val deltaMs = ((dragAmount / size.width) * curSpan).roundToLong()
                     when (val k = dragKind) {
                         is AudioDragKind.StartHandle -> {
                             liveStartMs = (liveStartMs + deltaMs).coerceIn(0L, (liveEndMs - 20L).coerceAtLeast(0L))
@@ -281,7 +282,7 @@ fun AegisubAudioBox(
                             liveEndMs = ns + dur
                         }
                         is AudioDragKind.KaraokeBoundary -> {
-                            dragAccumPx += dragAmount.x
+                            dragAccumPx += dragAmount
                             val csStepPx = (10f / curSpan.toFloat()) * size.width
                             if (csStepPx > 0.05f && abs(dragAccumPx) >= csStepPx) {
                                 val deltaCs = (dragAccumPx / csStepPx).toLong()

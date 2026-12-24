@@ -42,6 +42,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Input fields reworked**: commit-on-Done/focus-loss parsing with inline validation (details above).
 
 ### Fixed (second review round)
+- Edit-area scrolling: the audio deck no longer consumes vertical drags (the audio + edit column scrolls again);
+  Enter outside the text box commits & advances instead of activating a focused button; wider Layer/margin fields.
 - Audio deck handle drags no longer crash for lines near the media end / zero-length lines; WebVTT is not
   detected as SRT; Big5 / Shift_JIS detection uses strict decoders; start-/end-only shifts never invert lines.
 - Lua: `package.searchers/loaders/loadlib` removed (sandbox escape), Lua-compatible `require`, 15 s load watchdog,
