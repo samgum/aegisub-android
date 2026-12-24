@@ -115,7 +115,7 @@ class LibassSession {
             hasEvents = true
             frameW = -1
             r.setTrack(t)
-            val images = r.renderFrame(1000, AssTexType.BITMAP_RGBA)?.images?.filterNotNull().orEmpty()
+            val images = r.renderFrame(1000, AssTexType.BITMAP_ALPHA)?.images?.filterNotNull().orEmpty()
             images.any { it.bitmap != null && it.w > 0 && it.h > 0 }.also { ok ->
                 images.forEach { it.bitmap?.recycle() }
                 hasEvents = false
@@ -151,7 +151,9 @@ class LibassSession {
             cachedGeneration = -1
         }
         r.setTrack(t)
-        val frame = runCatching { r.renderFrame(timeMs, AssTexType.BITMAP_RGBA) }.getOrNull() ?: return cachedImages
+        // ALPHA8 位图 + 按图片颜色着色：这是 libass-android 在 TV/播放器里大量使用的路径；
+        // RGBA 路径在某些设备上填充层透明（只剩描边），因此不用
+        val frame = runCatching { r.renderFrame(timeMs, AssTexType.BITMAP_ALPHA) }.getOrNull() ?: return cachedImages
         val images = frame.images?.filterNotNull().orEmpty()
         if (frame.changed == 0 && cachedGeneration == scriptGeneration && cachedImages.isNotEmpty()) {
             // 位图相同：回收 libass 刚分配的这一批，继续用上一批
@@ -209,6 +211,7 @@ fun LibassSubtitleOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (!session.available) return
+    // ALPHA_8 位图只是遮罩，颜色来自 libass 的 ASS_Image.color：JNI 按 (R<<24 | G<<16 | B<<8 | 逆Alpha) 打包
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     Canvas(modifier) {
         val images = session.render(timeMs, size.width.toInt(), size.height.toInt())
@@ -216,6 +219,11 @@ fun LibassSubtitleOverlay(
             for (img in images) {
                 val bmp: Bitmap = img.bitmap ?: continue
                 if (img.w <= 0 || img.h <= 0 || bmp.isRecycled) continue
+                val r = img.color ushr 24 and 0xFF
+                val g = img.color ushr 16 and 0xFF
+                val b = img.color ushr 8 and 0xFF
+                val a = 0xFF - img.color and 0xFF
+                paint.color = (a shl 24) or (r shl 16) or (g shl 8) or b
                 canvas.nativeCanvas.drawBitmap(
                     bmp,
                     null,

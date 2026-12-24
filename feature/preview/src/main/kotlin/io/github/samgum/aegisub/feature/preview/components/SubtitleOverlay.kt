@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -74,6 +75,9 @@ fun SubtitleOverlay(
     }
     val measurer = rememberTextMeasurer()
     val cache = remember { LayoutCache() }
+    // 用与 TextMeasurer 相同的 LocalDensity 做 px↔sp 换算：DrawScope 的 density/fontScale 在某些设备上
+    // 与组合里的 LocalDensity 不一致（系统字体缩放），会让内置渲染比 libass 大出好几倍
+    val composeDensity = androidx.compose.ui.platform.LocalDensity.current
 
     Canvas(modifier = modifier.fillMaxSize()) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
@@ -94,7 +98,7 @@ fun SubtitleOverlay(
         val plans = ArrayList<LinePlan>(ordered.size)
         val occupied = HashMap<Int, MutableList<Pair<LinePlan, Rect>>>()
         for (info in ordered) {
-            val plan = layoutLine(info, frame, measurer, cache, scriptWrapStyle, fontResolver, density, fontScale) ?: continue
+            val plan = layoutLine(info, frame, measurer, cache, scriptWrapStyle, fontResolver, composeDensity.density, composeDensity.fontScale) ?: continue
             if (plan.collidable) resolveCollision(plan, occupied)
             plans += plan
         }
