@@ -91,7 +91,7 @@ class DesktopFullParityTest {
                     comment = true,
                     style = "Romaji",
                     effect = "code line",
-                    text = "line_tag = 'L' .. tostring(line.i)",
+                    text = "line_tag = 'L' .. _G.tostring(line.i)",
                 ),
                 AssEvent(
                     id = 3,

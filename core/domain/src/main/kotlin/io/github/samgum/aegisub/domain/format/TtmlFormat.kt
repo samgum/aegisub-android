@@ -158,12 +158,21 @@ object TtmlFormat : SubtitleFormat {
             val node = children.item(i)
             when (node.nodeType) {
                 Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
-                    val content = node.nodeValue ?: ""
-                    if (segments.isNotEmpty()) {
-                        val last = segments.removeAt(segments.lastIndex)
-                        segments += last.copy(text = last.text + content)
+                    val rawContent = node.nodeValue ?: ""
+                    if (rawContent.isBlank() && (rawContent.contains('\n') || rawContent.contains('\r'))) {
+                        // Ignore pure XML formatting indentation/newlines between elements
                     } else {
-                        plain.append(content)
+                        val content = if (rawContent.contains('\n') || rawContent.contains('\r')) {
+                            rawContent.replace(Regex("""\s*[\r\n]+\s*"""), " ")
+                        } else {
+                            rawContent
+                        }
+                        if (segments.isNotEmpty()) {
+                            val last = segments.removeAt(segments.lastIndex)
+                            segments += last.copy(text = last.text + content)
+                        } else {
+                            plain.append(content)
+                        }
                     }
                 }
                 Node.ELEMENT_NODE -> {
