@@ -52,7 +52,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +102,46 @@ import io.github.samgum.aegisub.feature.preview.components.AegisubAudioBox
 import io.github.samgum.aegisub.ui.input.CommitTextField
 import io.github.samgum.aegisub.ui.input.InputParse
 import io.github.samgum.aegisub.ui.theme.LocalIsDarkTheme
+import java.util.Locale
+
+private val DETAIL_FIELD_KEYS = setOf("start", "end", "layer", "actor", "effect", "marginL", "marginR", "marginV")
+
+private fun leadingTagBlockEnd(text: String): Int {
+    var idx = 0
+    while (idx < text.length && text[idx] == '{') {
+        val close = text.indexOf('}', idx + 1)
+        if (close < 0) break
+        idx = close + 1
+    }
+    return idx
+}
+
+private fun mapOffsetAcrossEdit(oldText: String, newText: String, offset: Int): Int {
+    val pos = offset.coerceIn(0, oldText.length)
+    val oldLead = leadingTagBlockEnd(oldText)
+    val newLead = leadingTagBlockEnd(newText)
+    val delta = newText.length - oldText.length
+    if (pos >= oldLead && oldText.substring(oldLead) == newText.substring(newLead)) {
+        return (pos + delta).coerceAtLeast(newLead).coerceIn(0, newText.length)
+    }
+    var prefix = 0
+    val minLen = minOf(oldText.length, newText.length)
+    while (prefix < minLen && oldText[prefix] == newText[prefix]) prefix++
+    if (pos <= prefix) {
+        return if (pos == 0 && oldLead == 0 && newLead > 0) newLead else pos
+    }
+    var oldEnd = oldText.length
+    var newEnd = newText.length
+    while (oldEnd > prefix && newEnd > prefix && oldText[oldEnd - 1] == newText[newEnd - 1]) {
+        oldEnd--
+        newEnd--
+    }
+    return if (pos >= oldEnd) {
+        (pos + delta).coerceIn(0, newText.length)
+    } else {
+        newEnd.coerceIn(0, newText.length)
+    }
+}
 
 /**
  * 音频打轴操作台：清爽的主打轴按钮 + 次级试听菜单 + 可捏合/滚轮缩放波形频谱画布。
@@ -308,6 +350,20 @@ fun AegisubSubsEditBox(
         return
     }
 
+    val focusedFields = remember { HashSet<String>() }
+    fun updateFieldFocus(field: String, focused: Boolean) {
+        val changed = if (focused) focusedFields.add(field) else focusedFields.remove(field)
+        if (changed) onInputFocusChanged(focusedFields.isNotEmpty())
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (focusedFields.isNotEmpty()) {
+                focusedFields.clear()
+                onInputFocusChanged(false)
+            }
+        }
+    }
+
     var showDetailFields by remember { mutableStateOf(!compactMode) }
     var showFormatStrip by remember { mutableStateOf(!compactMode) }
     var styleDropdownOpen by remember { mutableStateOf(false) }
@@ -360,7 +416,7 @@ fun AegisubSubsEditBox(
                     }
 
                     Text(
-                        "${event.start.toAssString(false)} – ${event.end.toAssString(false)} (${"%.1f".format(event.durationMs / 1000.0)}s)",
+                        "${event.start.toAssString(false)} – ${event.end.toAssString(false)} (${"%.1f".format(Locale.US, event.durationMs / 1000.0)}s)",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -455,104 +511,187 @@ fun AegisubSubsEditBox(
 
             // 详细时间微调与层/说话人/边距面板（桌面常驻，手机按需展开）
             if (showDetailFields) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // 时间字段：保留原始键入文本，仅在 IME Done / 失焦时解析提交；非法格式显示错误而不改写输入
-                    CommitTextField(
-                        value = event.start.toAssString(false),
-                        onCommit = { raw ->
-                            val s = InputParse.timeMs(raw) ?: return@CommitTextField false
-                            onTimesChange(s, event.end.millis)
-                            endBeforeStart = event.end.millis < s
-                            true
-                        },
-                        label = { Text(stringResource(R.string.edit_start), style = metaLabelStyle) },
-                        invalidText = invalidTimeText,
-                        keyboardType = KeyboardType.Ascii,
-                        textStyle = metaTextStyle,
-                        modifier = Modifier.width(100.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
-                    )
-                    SmallToolbarChip("-50ms") { onNudgeStart(-50L) }
-                    SmallToolbarChip("+50ms") { onNudgeStart(50L) }
+                key(event.id) {
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            if (focusedFields.removeAll(DETAIL_FIELD_KEYS)) {
+                                onInputFocusChanged(focusedFields.isNotEmpty())
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        // 时间字段：保留原始键入文本，仅在 IME Done / 失焦时解析提交；非法格式显示错误而不改写输入
+                        CommitTextField(
+                            value = event.start.toAssString(false),
+                            onCommit = { raw ->
+                                val s = InputParse.timeMs(raw) ?: return@CommitTextField false
+                                onTimesChange(s, event.end.millis)
+                                endBeforeStart = event.end.millis < s
+                                true
+                            },
+                            label = { Text(stringResource(R.string.edit_start), style = metaLabelStyle) },
+                            invalidText = invalidTimeText,
+                            keyboardType = KeyboardType.Ascii,
+                            textStyle = metaTextStyle,
+                            modifier = Modifier.width(100.dp).onFocusChanged { updateFieldFocus("start", it.isFocused) },
+                        )
+                        SmallToolbarChip("-50ms") { onNudgeStart(-50L) }
+                        SmallToolbarChip("+50ms") { onNudgeStart(50L) }
 
-                    CommitTextField(
-                        value = event.end.toAssString(false),
-                        onCommit = { raw ->
-                            val e = InputParse.timeMs(raw) ?: return@CommitTextField false
-                            endBeforeStart = e < event.start.millis
-                            onTimesChange(event.start.millis, e)
-                            true
-                        },
-                        label = { Text(stringResource(R.string.edit_end), style = metaLabelStyle) },
-                        invalidText = invalidTimeText,
-                        errorText = if (endBeforeStart) endBeforeStartText else null,
-                        keyboardType = KeyboardType.Ascii,
-                        textStyle = metaTextStyle,
-                        modifier = Modifier.width(100.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
-                    )
-                    SmallToolbarChip("-50ms") { onNudgeEnd(-50L) }
-                    SmallToolbarChip("+50ms") { onNudgeEnd(50L) }
+                        CommitTextField(
+                            value = event.end.toAssString(false),
+                            onCommit = { raw ->
+                                val e = InputParse.timeMs(raw) ?: return@CommitTextField false
+                                endBeforeStart = e < event.start.millis
+                                onTimesChange(event.start.millis, e)
+                                true
+                            },
+                            label = { Text(stringResource(R.string.edit_end), style = metaLabelStyle) },
+                            invalidText = invalidTimeText,
+                            errorText = if (endBeforeStart) endBeforeStartText else null,
+                            keyboardType = KeyboardType.Ascii,
+                            textStyle = metaTextStyle,
+                            modifier = Modifier.width(100.dp).onFocusChanged { updateFieldFocus("end", it.isFocused) },
+                        )
+                        SmallToolbarChip("-50ms") { onNudgeEnd(-50L) }
+                        SmallToolbarChip("+50ms") { onNudgeEnd(50L) }
 
-                    // 层号：允许键入 "-" 与多位数，提交时才解析；负数报错（底层会钳制为 0，这里明确提示）
-                    CommitTextField(
-                        value = event.layer.toString(),
-                        onCommit = { raw ->
-                            val v = InputParse.int(raw) ?: return@CommitTextField false
-                            v >= 0 && run { onLayerChange(v); true }
-                        },
-                        label = { Text(stringResource(R.string.edit_layer), style = metaLabelStyle) },
-                        invalidText = layerNegativeText,
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done,
-                        textStyle = metaTextStyle,
-                        modifier = Modifier.width(68.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
+                        // 层号：允许键入 "-" 与多位数，提交时才解析；负数报错（底层会钳制为 0，这里明确提示）
+                        CommitTextField(
+                            value = event.layer.toString(),
+                            onCommit = { raw ->
+                                val v = InputParse.int(raw) ?: return@CommitTextField false
+                                v >= 0 && run { onLayerChange(v); true }
+                            },
+                            label = { Text(stringResource(R.string.edit_layer), style = metaLabelStyle) },
+                            invalidText = layerNegativeText,
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                            textStyle = metaTextStyle,
+                            modifier = Modifier.width(68.dp).onFocusChanged { updateFieldFocus("layer", it.isFocused) },
+                        )
+                        CompactMetaField(
+                            label = stringResource(R.string.edit_actor),
+                            value = event.actor,
+                            width = 92.dp,
+                            onFocusChanged = { updateFieldFocus("actor", it) },
+                            onValueChange = onActorChange,
+                        )
+                        CompactMetaField(
+                            label = stringResource(R.string.edit_effect),
+                            value = event.effect,
+                            width = 92.dp,
+                            onFocusChanged = { updateFieldFocus("effect", it) },
+                            onValueChange = onEffectChange,
+                        )
+                        // 边距：ASS 允许负值，"-" 必须能在首次键入后保留；提交时才解析
+                        val invalidNumberText = stringResource(R.string.input_invalid_number)
+                        CommitTextField(
+                            value = event.margins.left.toString(),
+                            onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(left = it)); true } ?: false },
+                            label = { Text(stringResource(R.string.edit_margin_left), style = metaLabelStyle) },
+                            invalidText = invalidNumberText,
+                            keyboardType = KeyboardType.Decimal,
+                            textStyle = metaTextStyle,
+                            modifier = Modifier.width(60.dp).onFocusChanged { updateFieldFocus("marginL", it.isFocused) },
+                        )
+                        CommitTextField(
+                            value = event.margins.right.toString(),
+                            onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(right = it)); true } ?: false },
+                            label = { Text(stringResource(R.string.edit_margin_right), style = metaLabelStyle) },
+                            invalidText = invalidNumberText,
+                            keyboardType = KeyboardType.Decimal,
+                            textStyle = metaTextStyle,
+                            modifier = Modifier.width(60.dp).onFocusChanged { updateFieldFocus("marginR", it.isFocused) },
+                        )
+                        CommitTextField(
+                            value = event.margins.vertical.toString(),
+                            onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(vertical = it)); true } ?: false },
+                            label = { Text(stringResource(R.string.edit_margin_vertical), style = metaLabelStyle) },
+                            invalidText = invalidNumberText,
+                            keyboardType = KeyboardType.Decimal,
+                            textStyle = metaTextStyle,
+                            modifier = Modifier.width(60.dp).onFocusChanged { updateFieldFocus("marginV", it.isFocused) },
+                        )
+                    }
+                }
+            }
+
+            // 台词状态与标签编辑辅助（与异步 Flow 回显隔离，避免快速键入丢字或打断中日韩输入法组词）
+            val darkTheme = LocalIsDarkTheme.current
+            var tfv by remember(event.id) { mutableStateOf(TextFieldValue(event.text, TextRange(event.text.length))) }
+            var lastDispatchedText by remember(event.id) { mutableStateOf(event.text) }
+            var lastExternalText by remember(event.id) { mutableStateOf(event.text) }
+            val pendingDispatches = remember(event.id) { ArrayDeque<String>() }
+
+            if (event.text != lastExternalText) {
+                lastExternalText = event.text
+                val echoIdx = pendingDispatches.indexOf(event.text)
+                if (echoIdx >= 0) {
+                    repeat(echoIdx + 1) { pendingDispatches.removeFirst() }
+                } else if (event.text != lastDispatchedText) {
+                    pendingDispatches.clear()
+                    val cur = tfv.text
+                    val nextText = event.text
+                    tfv = TextFieldValue(
+                        text = nextText,
+                        selection = TextRange(
+                            mapOffsetAcrossEdit(cur, nextText, tfv.selection.start),
+                            mapOffsetAcrossEdit(cur, nextText, tfv.selection.end),
+                        ),
                     )
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_actor),
-                        value = event.actor,
-                        width = 92.dp,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = onActorChange,
-                    )
-                    CompactMetaField(
-                        label = stringResource(R.string.edit_effect),
-                        value = event.effect,
-                        width = 92.dp,
-                        onFocusChanged = onInputFocusChanged,
-                        onValueChange = onEffectChange,
-                    )
-                    // 边距：ASS 允许负值，"-" 必须能在首次键入后保留；提交时才解析
-                    val invalidNumberText = stringResource(R.string.input_invalid_number)
-                    CommitTextField(
-                        value = event.margins.left.toString(),
-                        onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(left = it)); true } ?: false },
-                        label = { Text(stringResource(R.string.edit_margin_left), style = metaLabelStyle) },
-                        invalidText = invalidNumberText,
-                        keyboardType = KeyboardType.Decimal,
-                        textStyle = metaTextStyle,
-                        modifier = Modifier.width(60.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
-                    )
-                    CommitTextField(
-                        value = event.margins.right.toString(),
-                        onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(right = it)); true } ?: false },
-                        label = { Text(stringResource(R.string.edit_margin_right), style = metaLabelStyle) },
-                        invalidText = invalidNumberText,
-                        keyboardType = KeyboardType.Decimal,
-                        textStyle = metaTextStyle,
-                        modifier = Modifier.width(60.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
-                    )
-                    CommitTextField(
-                        value = event.margins.vertical.toString(),
-                        onCommit = { raw -> InputParse.int(raw)?.let { onMarginsChange(event.margins.copy(vertical = it)); true } ?: false },
-                        label = { Text(stringResource(R.string.edit_margin_vertical), style = metaLabelStyle) },
-                        invalidText = invalidNumberText,
-                        keyboardType = KeyboardType.Decimal,
-                        textStyle = metaTextStyle,
-                        modifier = Modifier.width(60.dp).onFocusChanged { onInputFocusChanged(it.isFocused) },
-                    )
+                    lastDispatchedText = nextText
+                }
+            }
+
+            fun dispatchLocalText(nextText: String) {
+                if (nextText != lastDispatchedText) {
+                    lastDispatchedText = nextText
+                    if (pendingDispatches.size >= 32) pendingDispatches.removeFirst()
+                    pendingDispatches.addLast(nextText)
+                    onTextChange(nextText)
+                }
+            }
+
+            fun insertAtSelection(insert: String) {
+                val cur = tfv.text
+                val s = tfv.selection.min.coerceIn(0, cur.length)
+                val e = tfv.selection.max.coerceIn(0, cur.length)
+                val nextText = cur.substring(0, s) + insert + cur.substring(e)
+                tfv = TextFieldValue(nextText, TextRange(s + insert.length))
+                dispatchLocalText(nextText)
+            }
+
+            fun applyTagTransform(transform: (String) -> String) {
+                val cur = tfv.text
+                val nextText = transform(cur)
+                tfv = TextFieldValue(
+                    text = nextText,
+                    selection = TextRange(
+                        mapOffsetAcrossEdit(cur, nextText, tfv.selection.start),
+                        mapOffsetAcrossEdit(cur, nextText, tfv.selection.end),
+                    ),
+                )
+                dispatchLocalText(nextText)
+            }
+
+            fun toggleInlineFlag(flag: String) {
+                val cur = tfv.text
+                val s = tfv.selection.min.coerceIn(0, cur.length)
+                val e = tfv.selection.max.coerceIn(0, cur.length)
+                if (e > s) {
+                    // 与桌面 Aegisub 一致：有选区时用 {\x1}…{\x0} 包住选中文本
+                    val openTag = "{\\${flag}1}"
+                    val closeTag = "{\\${flag}0}"
+                    val nextText = cur.substring(0, s) + openTag + cur.substring(s, e) + closeTag + cur.substring(e)
+                    tfv = TextFieldValue(nextText, TextRange(s, e + openTag.length + closeTag.length))
+                    dispatchLocalText(nextText)
+                } else {
+                    applyTagTransform { text -> VisualTags.setInlineToggle(text, flag, !text.contains("\\${flag}1")) }
                 }
             }
 
@@ -564,22 +703,22 @@ fun AegisubSubsEditBox(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     IconButton(
-                        onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "b", !event.text.contains("\\b1"))) },
+                        onClick = { toggleInlineFlag("b") },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
                     ) { Icon(Icons.Filled.FormatBold, contentDescription = stringResource(R.string.edit_bold), modifier = Modifier.size(17.dp)) }
 
                     IconButton(
-                        onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "i", !event.text.contains("\\i1"))) },
+                        onClick = { toggleInlineFlag("i") },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
                     ) { Icon(Icons.Filled.FormatItalic, contentDescription = stringResource(R.string.edit_italic), modifier = Modifier.size(17.dp)) }
 
                     IconButton(
-                        onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "u", !event.text.contains("\\u1"))) },
+                        onClick = { toggleInlineFlag("u") },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
                     ) { Icon(Icons.Filled.FormatUnderlined, contentDescription = stringResource(R.string.edit_underline), modifier = Modifier.size(17.dp)) }
 
                     IconButton(
-                        onClick = { onTextChange(VisualTags.setInlineToggle(event.text, "s", !event.text.contains("\\s1"))) },
+                        onClick = { toggleInlineFlag("s") },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
                     ) { Icon(Icons.Filled.FormatStrikethrough, contentDescription = stringResource(R.string.edit_strikethrough), modifier = Modifier.size(17.dp)) }
 
@@ -588,58 +727,18 @@ fun AegisubSubsEditBox(
                     ColorSlotDot(stringResource(R.string.edit_color_outline), baseStyle.outline) { pickingColorSlot = 3 }
                     ColorSlotDot(stringResource(R.string.edit_color_shadow), baseStyle.shadow) { pickingColorSlot = 4 }
 
-                    SmallToolbarChip(stringResource(R.string.edit_line_break)) { onTextChange(event.text + "\\N") }
-                    SmallToolbarChip(stringResource(R.string.edit_fade)) { onTextChange(VisualTags.setFade(event.text, 200, 200)) }
-                    SmallToolbarChip(stringResource(R.string.edit_blur)) { onTextChange(VisualTags.setBlur(event.text, 1.2)) }
+                    SmallToolbarChip(stringResource(R.string.edit_line_break)) { insertAtSelection("\\N") }
+                    SmallToolbarChip(stringResource(R.string.edit_fade)) { applyTagTransform { VisualTags.setFade(it, 200, 200) } }
+                    SmallToolbarChip(stringResource(R.string.edit_blur)) { applyTagTransform { VisualTags.setBlur(it, 1.2) } }
 
                     IconButton(
-                        onClick = { onTextChange(event.strippedText) },
+                        onClick = { applyTagTransform { AssEvent(text = it).strippedText } },
                         modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
                     ) { Icon(Icons.Filled.FormatClear, contentDescription = stringResource(R.string.edit_clear_tags), modifier = Modifier.size(17.dp)) }
                 }
             }
 
             // 台词输入框：支持键盘 Enter 提交下一句、Shift+Enter 插入 \N、Ctrl+B/I/U 快捷加粗斜体
-            val darkTheme = LocalIsDarkTheme.current
-            var tfv by remember(event.id) { mutableStateOf(TextFieldValue(event.text, TextRange(event.text.length))) }
-            if (event.text != tfv.text) {
-                tfv = tfv.copy(
-                    text = event.text,
-                    selection = TextRange(
-                        tfv.selection.start.coerceIn(0, event.text.length),
-                        tfv.selection.end.coerceIn(0, event.text.length),
-                    ),
-                    composition = null,
-                )
-            }
-            fun insertAtSelection(insert: String) {
-                val s = tfv.selection.min.coerceIn(0, event.text.length)
-                val e = tfv.selection.max.coerceIn(0, event.text.length)
-                val nextText = event.text.substring(0, s) + insert + event.text.substring(e)
-                tfv = TextFieldValue(nextText, TextRange(s + insert.length))
-                onTextChange(nextText)
-            }
-            fun toggleInlineFlag(flag: String) {
-                val s = tfv.selection.min.coerceIn(0, event.text.length)
-                val e = tfv.selection.max.coerceIn(0, event.text.length)
-                if (e > s) {
-                    // 与桌面 Aegisub 一致：有选区时用 {\x1}…{\x0} 包住选中文本
-                    val nextText = event.text.substring(0, s) + "{\\${flag}1}" + event.text.substring(s, e) + "{\\${flag}0}" + event.text.substring(e)
-                    tfv = TextFieldValue(nextText, TextRange(s, e + 10))
-                    onTextChange(nextText)
-                } else {
-                    val nextText = VisualTags.setInlineToggle(event.text, flag, !event.text.contains("\\${flag}1"))
-                    tfv = tfv.copy(
-                        text = nextText,
-                        selection = TextRange(
-                            tfv.selection.start.coerceIn(0, nextText.length),
-                            tfv.selection.end.coerceIn(0, nextText.length),
-                        ),
-                        composition = null,
-                    )
-                    onTextChange(nextText)
-                }
-            }
             OutlinedTextField(
                 value = tfv,
                 onValueChange = { incoming ->
@@ -652,7 +751,7 @@ fun AegisubSubsEditBox(
                         val nextPos = (incoming.selection.end + delta).coerceIn(0, serialized.length)
                         TextFieldValue(serialized, TextRange(nextPos))
                     }
-                    onTextChange(serialized)
+                    dispatchLocalText(serialized)
                 },
                 visualTransformation = remember(darkTheme) { AssSyntaxVisualTransformation(darkTheme) },
                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -662,7 +761,7 @@ fun AegisubSubsEditBox(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { onInputFocusChanged(it.isFocused) }
+                    .onFocusChanged { updateFieldFocus("text", it.isFocused) }
                     .onPreviewKeyEvent { ke ->
                         if (ke.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when {
@@ -850,7 +949,7 @@ private fun QuickAssColorDialog(
     var sat by remember { androidx.compose.runtime.mutableFloatStateOf(initialHsv[1]) }
     var value by remember { androidx.compose.runtime.mutableFloatStateOf(initialHsv[2]) }
 
-    var htmlHex by remember { mutableStateOf("#%02X%02X%02X".format(initial.r, initial.g, initial.b)) }
+    var htmlHex by remember { mutableStateOf("#%02X%02X%02X".format(Locale.US, initial.r, initial.g, initial.b)) }
     var assHex by remember { mutableStateOf(initial.toBgrTagString()) }
 
     fun syncFromRgb(nr: Int, ng: Int, nb: Int) {
@@ -861,7 +960,7 @@ private fun QuickAssColorDialog(
         hue = hsv[0]
         sat = hsv[1]
         value = hsv[2]
-        htmlHex = "#%02X%02X%02X".format(r, g, b)
+        htmlHex = "#%02X%02X%02X".format(Locale.US, r, g, b)
         assHex = AssColor(r, g, b, a).toBgrTagString()
     }
 
@@ -871,7 +970,7 @@ private fun QuickAssColorDialog(
         value = nv.coerceIn(0f, 1f)
         val (nr, ng, nb) = hsvToRgb(hue, sat, value)
         r = nr; g = ng; b = nb
-        htmlHex = "#%02X%02X%02X".format(r, g, b)
+        htmlHex = "#%02X%02X%02X".format(Locale.US, r, g, b)
         assHex = AssColor(r, g, b, a).toBgrTagString()
     }
 

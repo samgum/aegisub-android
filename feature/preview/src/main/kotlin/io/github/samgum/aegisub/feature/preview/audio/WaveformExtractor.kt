@@ -128,10 +128,13 @@ class MediaCodecWaveformExtractor @Inject constructor(
             val maxSpecSamples = 262_144
             val specRing = if (computeSpectrogram) FloatArray(maxSpecSamples) else FloatArray(0)
             // 固定每 8 帧取一个样本只能覆盖开头约 44 秒；按总时长计算抽取步长，让频谱样本铺满整条音频
-            val totalFramesEstimate = if (durationUs > 0L) durationUs * sampleRate / 1_000_000L else 0L
-            val specStride = if (totalFramesEstimate > maxSpecSamples) {
-                ((totalFramesEstimate + maxSpecSamples - 1) / maxSpecSamples).coerceAtLeast(1L)
-            } else 1L
+            fun computeSpecStride(sr: Int): Long {
+                val totalFramesEst = if (durationUs > 0L) durationUs * sr / 1_000_000L else 0L
+                return if (totalFramesEst > maxSpecSamples) {
+                    ((totalFramesEst + maxSpecSamples - 1) / maxSpecSamples).coerceAtLeast(1L)
+                } else 1L
+            }
+            var specStride = computeSpecStride(sampleRate)
             var specWriteCount = 0
             var totalFramesDecoded = 0L
             var lastPtsUs = 0L
@@ -180,16 +183,54 @@ class MediaCodecWaveformExtractor @Inject constructor(
                             outBuf.position(info.offset)
                             outBuf.limit(info.offset + info.size)
                             val sliced = outBuf.slice().order(ByteOrder.LITTLE_ENDIAN)
-                            var chunkMax = 0f
+                            val floatBuf = if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) sliced.asFloatBuffer() else null
+                            val intBuf = if (pcmEncoding == PCM_ENCODING_32BIT) sliced.asIntBuffer() else null
+                            val shortBuf = if (
+                                pcmEncoding != AudioFormat.ENCODING_PCM_FLOAT &&
+                                pcmEncoding != AudioFormat.ENCODING_PCM_8BIT &&
+                                pcmEncoding != PCM_ENCODING_24BIT_PACKED &&
+                                pcmEncoding != PCM_ENCODING_32BIT
+                            ) sliced.asShortBuffer() else null
 
-                            if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT && info.size >= 4) {
-                                val floatBuf = sliced.asFloatBuffer()
-                                val framesHere = floatBuf.remaining() / channels
+                            val framesHere = when (pcmEncoding) {
+                                AudioFormat.ENCODING_PCM_FLOAT -> (floatBuf?.remaining() ?: 0) / channels
+                                AudioFormat.ENCODING_PCM_8BIT -> sliced.remaining() / channels
+                                PCM_ENCODING_24BIT_PACKED -> sliced.remaining() / (3 * channels)
+                                PCM_ENCODING_32BIT -> (intBuf?.remaining() ?: 0) / channels
+                                else -> (shortBuf?.remaining() ?: 0) / channels
+                            }
+
+                            if (framesHere > 0) {
+                                var chunkMax = 0f
                                 for (f in 0 until framesHere) {
                                     var monoSum = 0f
                                     var maxAbs = 0f
+                                    val base = f * channels
                                     for (c in 0 until channels) {
-                                        val v = floatBuf.get(f * channels + c)
+                                        val idx = base + c
+                                        val v = when (pcmEncoding) {
+                                            AudioFormat.ENCODING_PCM_FLOAT -> {
+                                                val raw = floatBuf!!.get(idx)
+                                                val clean = if (raw.isFinite()) raw else 0f
+                                                clean.coerceIn(-1f, 1f)
+                                            }
+                                            AudioFormat.ENCODING_PCM_8BIT -> {
+                                                (((sliced.get(idx).toInt() and 0xFF) - 128) / 128f).coerceIn(-1f, 1f)
+                                            }
+                                            PCM_ENCODING_24BIT_PACKED -> {
+                                                val off = idx * 3
+                                                val s24 = (sliced.get(off).toInt() and 0xFF) or
+                                                    ((sliced.get(off + 1).toInt() and 0xFF) shl 8) or
+                                                    (sliced.get(off + 2).toInt() shl 16)
+                                                (s24 / 8_388_608f).coerceIn(-1f, 1f)
+                                            }
+                                            PCM_ENCODING_32BIT -> {
+                                                (intBuf!!.get(idx).toFloat() / 2_147_483_648f).coerceIn(-1f, 1f)
+                                            }
+                                            else -> {
+                                                (shortBuf!!.get(idx).toInt() / 32_768f).coerceIn(-1f, 1f)
+                                            }
+                                        }
                                         monoSum += v
                                         val av = abs(v)
                                         if (av > maxAbs) maxAbs = av
@@ -210,34 +251,6 @@ class MediaCodecWaveformExtractor @Inject constructor(
                                     totalFramesDecoded++
                                 }
                                 fallbackChunkPeaks?.add(chunkMax)
-                            } else if (info.size >= 2) {
-                                val shortBuf = sliced.asShortBuffer()
-                                val framesHere = shortBuf.remaining() / channels
-                                for (f in 0 until framesHere) {
-                                    var monoSum = 0
-                                    var maxAbs = 0
-                                    for (c in 0 until channels) {
-                                        val v = shortBuf.get(f * channels + c).toInt()
-                                        monoSum += v
-                                        val av = abs(v)
-                                        if (av > maxAbs) maxAbs = av
-                                    }
-                                    val normPeak = (maxAbs / 32_768f).coerceIn(0f, 1f)
-                                    if (normPeak > chunkMax) chunkMax = normPeak
-
-                                    if (durationUs > 0L) {
-                                        val estUs = info.presentationTimeUs + (f * 1_000_000L) / sampleRate
-                                        val bIdx = ((estUs.toDouble() / durationUs.toDouble()) * bucketCount)
-                                            .toInt().coerceIn(0, bucketCount - 1)
-                                        if (normPeak > peaks[bIdx]) peaks[bIdx] = normPeak
-                                    }
-
-                                    if (computeSpectrogram && (totalFramesDecoded % specStride == 0L) && specWriteCount < maxSpecSamples) {
-                                        specRing[specWriteCount++] = ((monoSum / channels) / 32_768f).coerceIn(-1f, 1f)
-                                    }
-                                    totalFramesDecoded++
-                                }
-                                fallbackChunkPeaks?.add(chunkMax)
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
@@ -250,7 +263,11 @@ class MediaCodecWaveformExtractor @Inject constructor(
                             channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                         }
                         if (outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                            sampleRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8_000)
+                            val newRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8_000)
+                            if (newRate != sampleRate) {
+                                sampleRate = newRate
+                                specStride = computeSpecStride(sampleRate)
+                            }
                         }
                         if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                             pcmEncoding = outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
@@ -310,5 +327,8 @@ class MediaCodecWaveformExtractor @Inject constructor(
     private companion object {
         const val SPECTROGRAM_FFT_SIZE = 512
         const val MAX_POST_EOS_STALLS = 100
+        // API 31+ AudioFormat.ENCODING_PCM_24BIT_PACKED / ENCODING_PCM_32BIT 常量（兼容 minSdk 26）
+        const val PCM_ENCODING_24BIT_PACKED = 21
+        const val PCM_ENCODING_32BIT = 22
     }
 }

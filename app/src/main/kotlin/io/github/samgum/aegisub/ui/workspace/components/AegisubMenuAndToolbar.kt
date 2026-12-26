@@ -56,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.data.settings.TagDisplayMode
 import io.github.samgum.aegisub.domain.automation.AutomationEngine
+import io.github.samgum.aegisub.feature.preview.components.LibassAvailability
+import io.github.samgum.aegisub.feature.preview.components.LibassPrefs
 import io.github.samgum.aegisub.ui.adaptive.AdaptiveWindowState
 import io.github.samgum.aegisub.ui.workspace.WorkspaceDisplayPreset
 
@@ -170,6 +174,12 @@ fun DesktopMenuAndToolbar(
     onSelectAll: () -> Unit,
     onDeleteEmpty: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        LibassPrefs.load(ctx.applicationContext)
+        LibassAvailability.warmUp()
+    }
+
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
@@ -323,14 +333,12 @@ fun DesktopMenuAndToolbar(
                         dismiss(); onSetDisplayPreset(WorkspaceDisplayPreset.SUBS_ONLY)
                     }
                     HorizontalDivider()
-                    io.github.samgum.aegisub.feature.preview.components.LibassAvailability.warmUp()
-                    if (io.github.samgum.aegisub.feature.preview.components.LibassAvailability.ready) {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        val exactOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled
+                    if (LibassAvailability.ready) {
+                        val exactOn = LibassPrefs.enabled
                         val exactLabel = stringResource(R.string.menu_exact_preview)
                         ShortcutMenuItem(if (exactOn) "✓ $exactLabel" else exactLabel) {
                             dismiss()
-                            io.github.samgum.aegisub.feature.preview.components.LibassPrefs.setEnabled(ctx.applicationContext, !exactOn)
+                            LibassPrefs.setEnabled(ctx.applicationContext, !exactOn)
                         }
                     }
                     ShortcutMenuItem(stringResource(R.string.menu_cycle_tag_mode), "Ctrl+Shift+T") { dismiss(); onCycleTagMode() }
@@ -492,6 +500,11 @@ fun StudioToolboxSheet(
     onCycleTagMode: () -> Unit,
     onOpenDialog: (WorkspaceDialogType) -> Unit,
 ) {
+    val libassCtx = LocalContext.current
+    LaunchedEffect(Unit) {
+        LibassPrefs.load(libassCtx.applicationContext)
+        LibassAvailability.warmUp()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -595,18 +608,15 @@ fun StudioToolboxSheet(
                 TagDisplayMode.SIMPLIFY_TAGS -> stringResource(R.string.menu_toolbox_tag_simplify)
                 TagDisplayMode.HIDE_TAGS -> stringResource(R.string.menu_toolbox_tag_hide)
             }
-            io.github.samgum.aegisub.feature.preview.components.LibassAvailability.warmUp()
-            val libassReady = io.github.samgum.aegisub.feature.preview.components.LibassAvailability.ready
-            val libassCtx = androidx.compose.ui.platform.LocalContext.current
-            if (libassReady) {
-                val exactOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled
+            if (LibassAvailability.ready) {
+                val exactOn = LibassPrefs.enabled
                 val exactLabel = stringResource(
                     if (exactOn) R.string.menu_toolbox_exact_preview_on else R.string.menu_toolbox_exact_preview_off,
                 )
                 ToolboxTwoColumnRow(
                     tagLabel to onCycleTagMode,
                     exactLabel to {
-                        io.github.samgum.aegisub.feature.preview.components.LibassPrefs.setEnabled(
+                        LibassPrefs.setEnabled(
                             libassCtx.applicationContext,
                             !exactOn,
                         )

@@ -17,7 +17,13 @@ object VttFormat : SubtitleFormat {
         content.removePrefix("\uFEFF").trimStart().startsWith("WEBVTT", ignoreCase = true)
 
     override fun read(text: String, options: ReadOptions): AssScript {
-        val cues = TimedText.splitCues(text).filter { cue ->
+        val normalized = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').trimStart('\n', ' ', '\t')
+        val body = if (normalized.startsWith("WEBVTT", ignoreCase = true)) {
+            normalized.substringAfter('\n', "")
+        } else {
+            normalized
+        }
+        val cues = TimedText.splitCues(body).filter { cue ->
             // NOTE / STYLE / REGION 块没有时间轴，不会被切成提示；这里只排除以关键字开头的伪标识
             !(cue.id.startsWith("NOTE", true) || cue.id.startsWith("STYLE", true) || cue.id.startsWith("REGION", true))
         }

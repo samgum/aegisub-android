@@ -12,11 +12,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.AnnotatedString
@@ -183,12 +185,11 @@ private fun layoutLine(
         textAlign = textAlign,
     )
 
-    // 排版签名：正文、样式、透明度(\fad/\fade)、逐段 \t 颜色/透明度动画、卡拉OK 唱满状态、字体解析器、字号比例
+    // 排版签名：正文、样式、逐段 \t 颜色/透明度动画、卡拉OK 唱满状态、字体解析器、字号比例（\fad/\fade 整行透明度在绘制层应用）
     val signature = buildString {
         append(info.text); append('|'); append(style); append('|'); append(maxWidthPx)
         append('|'); append(spDivisor); append('|'); append(wrapStyle); append('|'); append(scaleX); append('|'); append(scaleY)
         append('|'); append(textAlign); append('|'); append(info.alignment)
-        append('|'); append((info.opacityMultiplier * 255f).toInt())
         append('|'); append(System.identityHashCode(fontResolver))
         for (s in info.spans) {
             val kState = when (val k = s.karaokeProgress) {
@@ -254,7 +255,7 @@ private fun buildStrings(
     fontResolver: (String) -> FontFamily?,
 ): LineStrings {
     val wrapStyle = if (noWrap) 2 else (info.wrapStyle ?: 0)
-    fun AssColor.col(mult: Float = info.opacityMultiplier) = toColor(mult)
+    fun AssColor.col() = toColor(1f)
 
     val outlineWidths = info.spans.map { it.outlineWidth.toFloat() }.distinct()
     val shadowKeys = info.spans.map { it.shadowWidth.toFloat() to it.outlineWidth.toFloat() }.distinct()
@@ -333,11 +334,18 @@ private fun karaokeRectOf(layout: TextLayoutResult, start: Int, end: Int, topLef
 
 private fun DrawScope.drawLine(plan: LinePlan, frame: Rect) {
     val info = plan.info
+    val opacity = info.opacityMultiplier.coerceIn(0f, 1f)
+    if (opacity <= 0f) return
+    val useOpacityLayer = opacity < 0.999f
+    val drawingAlpha = if (useOpacityLayer) 1f else opacity
+
     val scaleX = frame.width / info.playResX.coerceAtLeast(1).toFloat()
     val scaleY = frame.height / info.playResY.coerceAtLeast(1).toFloat()
 
-    val sx = (info.scaleX / 100f).coerceIn(0.05f, 10f) * cos(Math.toRadians(info.rotationY.toDouble())).toFloat()
-    val sy = (info.scaleY / 100f).coerceIn(0.05f, 10f) * cos(Math.toRadians(info.rotationX.toDouble())).toFloat()
+    val baseSx = (info.scaleX / 100f).coerceIn(0.05f, 10f)
+    val baseSy = (info.scaleY / 100f).coerceIn(0.05f, 10f)
+    val sx = baseSx * cos(Math.toRadians(info.rotationY.toDouble())).toFloat()
+    val sy = baseSy * cos(Math.toRadians(info.rotationX.toDouble())).toFloat()
     val pivot = info.origin?.let { Offset(frame.left + it.first * scaleX, frame.top + it.second * scaleY) } ?: plan.anchor
 
     val drawContent: DrawScope.() -> Unit = {
@@ -389,47 +397,71 @@ private fun DrawScope.drawLine(plan: LinePlan, frame: Rect) {
                 }
             }
             // 矢量绘图
-            for (d in info.drawings) drawDrawing(d, plan, scaleX, scaleY)
+            for (d in info.drawings) drawDrawing(d, plan, scaleX, scaleY, baseSx, baseSy, drawingAlpha)
         }
     }
 
     // 行内裁剪
     val vec = info.vectorClip
     val rect = info.clipRect
-    when {
-        vec != null && vec.points.size >= 3 -> {
-            val div = (1 shl (vec.scale - 1).coerceIn(0, 8)).toFloat()
-            val path = Path().apply {
-                val p0 = vec.points.first()
-                moveTo(frame.left + (p0.x / div) * scaleX, frame.top + (p0.y / div) * scaleY)
-                for (idx in 1 until vec.points.size) {
-                    val pt = vec.points[idx]
-                    lineTo(frame.left + (pt.x / div) * scaleX, frame.top + (pt.y / div) * scaleY)
+    val drawClipped: DrawScope.() -> Unit = {
+        when {
+            vec != null && vec.points.size >= 3 -> {
+                val div = (1 shl (vec.scale - 1).coerceIn(0, 8)).toFloat()
+                val path = Path().apply {
+                    val p0 = vec.points.first()
+                    moveTo(frame.left + (p0.x / div) * scaleX, frame.top + (p0.y / div) * scaleY)
+                    for (idx in 1 until vec.points.size) {
+                        val pt = vec.points[idx]
+                        lineTo(frame.left + (pt.x / div) * scaleX, frame.top + (pt.y / div) * scaleY)
+                    }
+                    close()
                 }
-                close()
+                clipPath(path, clipOp = if (vec.inverse) ClipOp.Difference else ClipOp.Intersect) { drawContent() }
             }
-            clipPath(path, clipOp = if (vec.inverse) ClipOp.Difference else ClipOp.Intersect) { drawContent() }
+            rect != null -> {
+                clipRect(
+                    left = frame.left + min(rect.x1, rect.x2) * scaleX,
+                    top = frame.top + min(rect.y1, rect.y2) * scaleY,
+                    right = frame.left + max(rect.x1, rect.x2) * scaleX,
+                    bottom = frame.top + max(rect.y1, rect.y2) * scaleY,
+                    clipOp = if (rect.inverse) ClipOp.Difference else ClipOp.Intersect,
+                ) { drawContent() }
+            }
+            else -> drawContent()
         }
-        rect != null -> {
-            clipRect(
-                left = frame.left + min(rect.x1, rect.x2) * scaleX,
-                top = frame.top + min(rect.y1, rect.y2) * scaleY,
-                right = frame.left + max(rect.x1, rect.x2) * scaleX,
-                bottom = frame.top + max(rect.y1, rect.y2) * scaleY,
-                clipOp = if (rect.inverse) ClipOp.Difference else ClipOp.Intersect,
-            ) { drawContent() }
+    }
+
+    if (useOpacityLayer) {
+        val layerPaint = Paint().apply { alpha = opacity }
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), layerPaint)
+            try {
+                drawClipped()
+            } finally {
+                canvas.restore()
+            }
         }
-        else -> drawContent()
+    } else {
+        drawClipped()
     }
 }
 
 private val drawingToken = Regex("""[mlbscpn]|[+-]?(?:\d+\.?\d*|\.\d+)""")
 
-/** 解析 `\p` 绘图指令并绘制（填充 + 描边 + 阴影）。坐标单位 = 2^(1-p) 脚本像素，再乘 \fscx/\fscy。 */
-private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float, scaleY: Float) {
+/** 解析 `\p` 绘图指令并绘制（填充 + 描边 + 阴影）。坐标单位 = 2^(1-p) 脚本像素，再乘相对于整行缩放的局部 \fscx/\fscy。 */
+private fun DrawScope.drawDrawing(
+    d: DrawingSpec,
+    plan: LinePlan,
+    scaleX: Float,
+    scaleY: Float,
+    baseSx: Float,
+    baseSy: Float,
+    alphaMultiplier: Float,
+) {
     val unit = (1 shl (d.scale - 1).coerceIn(0, 12)).toFloat()
-    val ux = scaleX / unit * (d.scaleX / 100.0).toFloat()
-    val uy = scaleY / unit * (d.scaleY / 100.0).toFloat()
+    val ux = scaleX / unit * ((d.scaleX / 100.0).toFloat() / baseSx)
+    val uy = scaleY / unit * ((d.scaleY / 100.0).toFloat() / baseSy)
     val path = Path()
     var minx = Float.MAX_VALUE; var miny = Float.MAX_VALUE; var maxx = -Float.MAX_VALUE; var maxy = -Float.MAX_VALUE
     val tokens = drawingToken.findAll(d.commands).map { it.value }.toList()
@@ -445,23 +477,33 @@ private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float,
         fun num(): Float { val v = tokens.getOrNull(i)?.toFloatOrNull() ?: 0f; i++; return v }
         when (cmd) {
             // ASS 绘图指令后可跟任意多组坐标：`l x y x y x y` 等价于连续多条线段
-            "m" -> { i++; if (started) path.close(); var first = true; while (isNum(i)) { cx = num(); cy = num(); if (first) { path.moveTo(cx * ux, cy * uy); first = false; started = true } else path.lineTo(cx * ux, cy * uy); track(cx, cy) } }
-            "n" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.moveTo(cx * ux, cy * uy); track(cx, cy) } }
-            "l" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.lineTo(cx * ux, cy * uy); track(cx, cy) } }
+            "m" -> {
+                i++
+                if (started) path.close()
+                var first = true
+                while (isNum(i) && isNum(i + 1)) {
+                    cx = num(); cy = num()
+                    if (first) { path.moveTo(cx * ux, cy * uy); first = false; started = true } else path.lineTo(cx * ux, cy * uy)
+                    track(cx, cy)
+                }
+            }
+            "n" -> { i++; while (isNum(i) && isNum(i + 1)) { cx = num(); cy = num(); path.moveTo(cx * ux, cy * uy); track(cx, cy) } }
+            "l" -> { i++; while (isNum(i) && isNum(i + 1)) { cx = num(); cy = num(); path.lineTo(cx * ux, cy * uy); track(cx, cy) } }
             "b", "s" -> {
                 i++
-                while (i + 5 < tokens.size && isNum(i)) {
+                while ((0..5).all { isNum(i + it) }) {
                     val x1 = num(); val y1 = num(); val x2 = num(); val y2 = num()
                     val x3 = num(); val y3 = num()
                     // `b` 为三次贝塞尔；`s` 为 B 样条，这里以 (x2,y2) 为控制点的二次曲线近似
                     if (cmd == "b") path.cubicTo(x1 * ux, y1 * uy, x2 * ux, y2 * uy, x3 * ux, y3 * uy)
                     else path.quadraticBezierTo(x2 * ux, y2 * uy, x3 * ux, y3 * uy)
-                    cx = x3; cy = y3; track(cx, cy)
+                    track(x1, y1); track(x2, y2); track(x3, y3)
+                    cx = x3; cy = y3
                 }
             }
             "p" -> {
                 i++
-                while (isNum(i)) {
+                while (isNum(i) && isNum(i + 1)) {
                     val x = num(); val y = num()
                     path.quadraticBezierTo(cx * ux, cy * uy, x * ux, y * uy); cx = x; cy = y; track(cx, cy)
                 }
@@ -483,9 +525,9 @@ private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float,
     val outlinePx = (d.outlineWidth * scaleY).toFloat().coerceAtLeast(0f)
     val shadowPx = (d.shadowWidth * scaleY).toFloat().coerceAtLeast(0f)
     translate(origin.x, origin.y) {
-        val fill = d.primaryColor.toColor(info.opacityMultiplier)
-        val stroke = d.outlineColor.toColor(info.opacityMultiplier)
-        val shadow = d.shadowColor.toColor(info.opacityMultiplier)
+        val fill = d.primaryColor.toColor(alphaMultiplier)
+        val stroke = d.outlineColor.toColor(alphaMultiplier)
+        val shadow = d.shadowColor.toColor(alphaMultiplier)
         if (shadowPx > 0.2f) {
             translate(shadowPx, shadowPx) {
                 if (outlinePx > 0.05f) drawPath(path, shadow, style = Stroke(width = outlinePx * 2f))

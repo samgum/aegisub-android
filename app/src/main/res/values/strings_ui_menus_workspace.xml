@@ -142,15 +142,10 @@
     <string name="menu_toolbox_find_replace">查找与替换</string>
     <string name="menu_toolbox_shift_times">平移时间轴</string>
     <string name="menu_toolbox_timing_post">时间后处理器</string>
-    <string name="menu_toolbox_stitch_overlap">时间缝合与重叠检查</string>
     <string name="menu_toolbox_select_lines">按条件批量选行</string>
     <string name="menu_toolbox_sort_lines">排序字幕行</string>
-    <string name="menu_toolbox_framerate_bookmarks">帧率转换 / 书签</string>
-    <string name="menu_toolbox_style_translation">样式 / 翻译助手</string>
     <string name="menu_toolbox_dummy_video">虚拟视频画布</string>
-    <string name="menu_toolbox_jump_details">跳帧定位 / 视频详情</string>
     <string name="menu_toolbox_attachments">内嵌字体与图片附件</string>
-    <string name="menu_toolbox_props_fonts">脚本属性与字体检查</string>
     <string name="menu_toolbox_tag_show">标签：完整显示</string>
     <string name="menu_toolbox_tag_simplify">标签：简化为 ☼</string>
     <string name="menu_toolbox_tag_hide">标签：已隐藏</string>

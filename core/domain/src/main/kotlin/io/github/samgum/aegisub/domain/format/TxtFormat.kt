@@ -16,15 +16,16 @@ object TxtFormat : SubtitleFormat {
     private const val lineDurationMs = 2_000L
 
     override fun canRead(content: String): Boolean {
+        val cleaned = content.removePrefix("\uFEFF")
         // 纯文本兜底：不含任何已知格式标记
-        return content.isNotBlank() &&
-            !content.contains("[Script Info]", true) &&
-            !content.contains("-->", true) &&
-            !content.contains(Regex("""^\[\d{2}:\d{2}[.:]""", RegexOption.MULTILINE))
+        return cleaned.isNotBlank() &&
+            !cleaned.contains("[Script Info]", true) &&
+            !cleaned.contains("-->", true) &&
+            !cleaned.contains(Regex("""^\[\d{2}:\d{2}[.:]""", RegexOption.MULTILINE))
     }
 
     override fun read(text: String, options: ReadOptions): AssScript {
-        val events = text.lineSequence()
+        val events = text.removePrefix("\uFEFF").lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .mapIndexed { i, line ->

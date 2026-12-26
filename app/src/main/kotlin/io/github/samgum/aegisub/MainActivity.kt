@@ -24,26 +24,41 @@ import io.github.samgum.aegisub.navigation.AppNavigation
 class MainActivity : AppCompatActivity() {
 
     private var incomingSubtitleUri by mutableStateOf<Uri?>(null)
+    private var intentConsumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) {
+        intentConsumed = savedInstanceState?.getBoolean(KEY_INTENT_CONSUMED, false) ?: false
+        if (!intentConsumed && intent?.action == Intent.ACTION_VIEW) {
             incomingSubtitleUri = intent.data
         }
         setContent {
             AppNavigation(
                 externalSubtitleUri = incomingSubtitleUri,
-                onExternalUriConsumed = { incomingSubtitleUri = null },
+                onExternalUriConsumed = {
+                    intentConsumed = true
+                    incomingSubtitleUri = null
+                },
             )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_INTENT_CONSUMED, intentConsumed)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
+            intentConsumed = false
             incomingSubtitleUri = intent.data
         }
+    }
+
+    private companion object {
+        const val KEY_INTENT_CONSUMED = "intent_consumed"
     }
 }

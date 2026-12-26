@@ -730,7 +730,7 @@ internal object SubTimeFmt {
         val s = totalSec % 60L
         val m = (totalSec / 60L) % 60L
         val h = totalSec / 3600L
-        return "%d:%02d:%02d.%02d".format(h, m, s, cs)
+        return "%d:%02d:%02d.%02d".format(java.util.Locale.US, h, m, s, cs)
     }
 }
 

@@ -36,7 +36,7 @@ object LrcFormat : SubtitleFormat {
     )
 
     override fun canRead(content: String): Boolean =
-        content.lineSequence().any { line ->
+        content.removePrefix("\uFEFF").lineSequence().any { line ->
             bracketTagRe.findAll(line).any { parseLrcTimestampMs(it.groupValues[1]) != null }
         }
 
@@ -75,7 +75,7 @@ object LrcFormat : SubtitleFormat {
         val untimedLines = mutableListOf<String>()
         var offsetMs = 0L
 
-        for (raw in text.lineSequence()) {
+        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
             if (!line.startsWith("[")) {

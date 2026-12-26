@@ -20,14 +20,14 @@ object MicroDvdFormat : SubtitleFormat {
     private const val DEFAULT_FPS = 23.976
 
     override fun canRead(content: String): Boolean =
-        content.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+        content.removePrefix("\uFEFF").lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
             ?.let { LINE_RE.matches(it) } == true
 
     override fun read(text: String, options: ReadOptions): AssScript {
         var fps = DEFAULT_FPS
         val events = mutableListOf<AssEvent>()
         var nextId = 0L
-        for (raw in text.lineSequence()) {
+        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val m = LINE_RE.matchEntire(raw.trim()) ?: continue
             val fStart = m.groupValues[1].toLongOrNull() ?: continue
             val fEnd = m.groupValues[2].toLongOrNull() ?: continue

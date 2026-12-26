@@ -5,6 +5,7 @@ import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.Margins
 import kotlinx.collections.immutable.toPersistentList
 import kotlin.math.abs
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 /**
@@ -43,7 +44,16 @@ object ResolutionResampler {
         val sy = toH.toDouble() / fromH
 
         val newEvents = script.events.map { e ->
-            e.copy(text = scaleInlineTags(e.text, sx, sy, options.scalePositions, options.scaleBorders))
+            val m = e.margins
+            val newMargins = if (m == Margins.ZERO) m else Margins(
+                left = (m.left * sx).roundToInt(),
+                right = (m.right * sx).roundToInt(),
+                vertical = (m.vertical * sy).roundToInt(),
+            )
+            e.copy(
+                margins = newMargins,
+                text = scaleInlineTags(e.text, sx, sy, options.scalePositions, options.scaleBorders),
+            )
         }.toPersistentList()
         val newStyles = script.styles.map { scaleStyle(it, sx, sy, options.scaleBorders) }.toPersistentList()
         var info = ScriptInfoOps.set(script.info, "PlayResX", toW.toString())
@@ -106,15 +116,19 @@ object ResolutionResampler {
         return if (abs(v - r) < 1e-6) r.toString() else "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
     }
 
-    /** 缩放单个样式的字号/描边/阴影/边距。 */
+    private fun round2(v: Double): Double = round(v * 100.0) / 100.0
+
+    /** 缩放单个样式的字号/横向缩放比/描边/阴影/边距。 */
     private fun scaleStyle(s: AssStyle, sx: Double, sy: Double, scaleBorders: Boolean): AssStyle {
         val newMargins = Margins(
             left = (s.margins.left * sx).roundToInt(),
             right = (s.margins.right * sx).roundToInt(),
             vertical = (s.margins.vertical * sy).roundToInt(),
         )
+        val newScaleX = if (abs(sx - sy) > 1e-6) round2(s.scaleX * (sx / sy)) else s.scaleX
         return s.copy(
             fontSize = s.fontSize * sy,
+            scaleX = newScaleX,
             outlineWidth = if (scaleBorders) s.outlineWidth * sy else s.outlineWidth,
             shadowWidth = if (scaleBorders) s.shadowWidth * sy else s.shadowWidth,
             margins = newMargins,

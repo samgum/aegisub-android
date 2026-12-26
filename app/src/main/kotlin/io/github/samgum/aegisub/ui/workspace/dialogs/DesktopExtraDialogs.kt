@@ -1198,7 +1198,7 @@ internal fun VideoDetailsDialog(
                 DetailKvRow(stringResource(R.string.dlg_video_source_type), sourceType)
                 DetailKvRow(stringResource(R.string.dlg_video_resolution), resLabel)
                 DetailKvRow(stringResource(R.string.dlg_video_script_playres), playRes)
-                DetailKvRow(stringResource(R.string.dlg_video_fps_frames, String.format("%.3f", fps), totalFrames), "")
+                DetailKvRow(stringResource(R.string.dlg_video_fps_frames, String.format(java.util.Locale.US, "%.3f", fps), totalFrames), "")
                 DetailKvRow(stringResource(R.string.dlg_video_duration), SubTime.ofMillis(playback.durationMs).toAssString(false))
                 DetailKvRow(stringResource(R.string.dlg_video_color_info), playback.colorInfoLabel.ifEmpty { script.getScriptInfo("YCbCr Matrix") ?: "TV.709 (SDR)" })
                 DetailKvRow(stringResource(R.string.dlg_video_keyframes), stringResource(R.string.dlg_video_keyframes_value, keyframeCount))

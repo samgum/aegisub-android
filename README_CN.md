@@ -3,7 +3,7 @@
 **English** | **简体中文**
 
 [![CI](https://github.com/samgum/aegisub-android/actions/workflows/android-ci.yml/badge.svg)](https://github.com/samgum/aegisub-android/actions/workflows/android-ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.0.1-2563EB)](https://github.com/samgum/aegisub-android/releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.0.2-2563EB)](https://github.com/samgum/aegisub-android/releases/latest)
 [![License](https://img.shields.io/badge/license-BSD%203--Clause-16A34A)](LICENCE)
 [![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84)]()
 

@@ -49,6 +49,7 @@ object MatroskaDemuxer {
     // EBML 元素 ID（保留前导标记位）
     private const val ID_EBML = 0x1A45DFA3L
     private const val ID_SEGMENT = 0x18538067L
+    private const val ID_SEEK_HEAD = 0x114D9B74L
     private const val ID_INFO = 0x1549A966L
     private const val ID_TIMESTAMP_SCALE = 0x2AD7B1L
     private const val ID_DURATION = 0x4489L
@@ -62,11 +63,14 @@ object MatroskaDemuxer {
     private const val ID_LANGUAGE = 0x22B59CL
     private const val ID_LANGUAGE_IETF = 0x22B59DL
     private const val ID_CODEC_ID = 0x86L
+    private const val ID_CUES = 0x1C53BB6BL
     private const val ID_ATTACHMENTS = 0x1941A469L
     private const val ID_ATTACHED_FILE = 0x61A7L
     private const val ID_FILE_NAME = 0x466EL
     private const val ID_FILE_MIME = 0x4660L
     private const val ID_FILE_DATA = 0x465CL
+    private const val ID_CHAPTERS = 0x1043A770L
+    private const val ID_TAGS = 0x1254C367L
     private const val ID_CLUSTER = 0x1F43B675L
     private const val ID_TIMESTAMP = 0xE7L
     private const val ID_SIMPLE_BLOCK = 0xA3L
@@ -75,6 +79,11 @@ object MatroskaDemuxer {
     private const val ID_BLOCK_DURATION = 0x9BL
     private const val TRACK_TYPE_SUBTITLE = 0x11L
     private const val DEFAULT_LAST_CUE_MS = 2_000L
+
+    private val SEGMENT_SIBLING_IDS = setOf(
+        ID_EBML, ID_SEGMENT, ID_SEEK_HEAD, ID_INFO, ID_TRACKS,
+        ID_CUES, ID_ATTACHMENTS, ID_CHAPTERS, ID_TAGS, ID_CLUSTER,
+    )
 
     /** 顺序读取器：EBML 变长整数 + 跳过。 */
     private class Reader(private val input: InputStream) {
@@ -121,7 +130,7 @@ object MatroskaDemuxer {
         /** 读取无符号变长整数（返回 value 与消费字节数）。 */
         fun readVint(): Pair<Long, Int> {
             val first = readByte()
-            val len = lengthOf(first)
+            val len = vintLengthOf(first)
             require(len in 1..8) { "Invalid vint length $len at $position" }
             val keep = (1 shl (8 - len)) - 1
             var value = (first and keep).toLong()
@@ -129,8 +138,8 @@ object MatroskaDemuxer {
             return value to len
         }
 
-        /** 首字节前导零个数 → vint 总长度（1..8）。 */
-        private fun lengthOf(first: Int): Int {
+        /** 首字节前导零个数 → vint 总长度（1..8；全 0 返回 9）。 */
+        fun vintLengthOf(first: Int): Int {
             var len = 1
             var mask = 0x80
             while (mask != 0 && (first and mask) == 0) { len++; mask = mask shr 1 }
@@ -140,7 +149,7 @@ object MatroskaDemuxer {
         /** EBML ID：1~4 字节，返回值保留标记位。 */
         fun readId(): Long {
             val first = readByte()
-            val len = lengthOf(first)
+            val len = vintLengthOf(first)
             require(len in 1..4) { "Invalid EBML id length $len at $position" }
             var id = first.toLong()
             for (i in 1 until len) id = (id shl 8) or readByte().toLong()
@@ -150,7 +159,7 @@ object MatroskaDemuxer {
         /** EBML size：标记位不计入值；全 1 表示未知长度，返回 -1。 */
         fun readSize(): Long {
             val first = readByte()
-            val len = lengthOf(first)
+            val len = vintLengthOf(first)
             require(len in 1..8) { "Invalid EBML size length $len at $position" }
             val keep = (1 shl (8 - len)) - 1
             var value = (first and keep).toLong()
@@ -200,9 +209,9 @@ object MatroskaDemuxer {
 
     private class ParsedBlock(val track: Int, val timeMs: Long, val text: String)
 
-    /** `BlockDuration` 原始值：不同封装工具的单位不一致，候选值按 TimestampScale 与毫秒各算一个。 */
+    /** `BlockDuration`：按 Matroska 规范，单位始终为 `TimestampScale` ticks。 */
     private class BlockDuration(private val raw: Long, private val scale: Long) {
-        fun candidates(): List<Long> = listOf(raw * scale / 1_000_000L, raw).filter { it > 0 }.distinct()
+        val millis: Long get() = raw * scale / 1_000_000L
     }
 
     /** 扫描 Tracks / Attachments / Info（遇到第一个 Cluster 即停止，不读取字幕块）。 */
@@ -228,13 +237,9 @@ object MatroskaDemuxer {
         return sorted.mapIndexed { i, (b, explicit) ->
             val start = b.timeMs
             val nextStart = sorted.getOrNull(i + 1)?.first?.timeMs
-            // 结束时间上限：下一块开始 / 文件结尾
+            // 结束时间上限：下一块开始 / 文件结尾；有显式 BlockDuration（按 TimestampScale 换算）时优先保留（含重叠字幕）
             val limit = nextStart ?: st.durationMs.takeIf { it > start }
-            val candidates = explicit?.candidates().orEmpty()
-            // mkvtoolnix 按 TimestampScale 写 BlockDuration，ffmpeg 写的是毫秒：优先取不超过上限的最大值；
-            // 若显式时长跨越下一块（字幕重叠），仍保留显式 BlockDuration 而非截断到 nextStart
-            val duration = candidates.filter { ms -> limit == null || start + ms <= limit }.maxOrNull()
-                ?: candidates.firstOrNull()
+            val duration = explicit?.millis?.takeIf { it > 0 }
                 ?: limit?.let { it - start }
                 ?: DEFAULT_LAST_CUE_MS
             Cue(start, duration.coerceAtLeast(1L), b.text)
@@ -258,13 +263,15 @@ object MatroskaDemuxer {
     }
 
     private fun scanSegment(r: Reader, segment: Element, st: State, trackFilter: Int?, onBlock: (ParsedBlock, BlockDuration?) -> Unit) {
-        while (r.position < segment.end) {
-            val el = r.nextElement() ?: break
+        var pending: Element? = null
+        while (pending != null || r.position < segment.end) {
+            val el = pending ?: r.nextElement() ?: break
+            pending = null
             when (el.id) {
                 ID_INFO -> readInfoElement(r, el, st)
                 ID_TRACKS -> readTracks(r, el, st)
                 ID_ATTACHMENTS -> readAttachments(r, el, st)
-                ID_CLUSTER -> if (trackFilter != null) readCluster(r, el, st, trackFilter, onBlock) else return
+                ID_CLUSTER -> if (trackFilter != null) pending = readCluster(r, el, st, trackFilter, onBlock) else return
                 else -> el.skipPayload(r)
             }
         }
@@ -324,30 +331,23 @@ object MatroskaDemuxer {
         }
     }
 
-    private fun readCluster(r: Reader, el: Element, st: State, trackFilter: Int, onBlock: (ParsedBlock, BlockDuration?) -> Unit) {
+    /**
+     * 读取单个 Cluster；若该 Cluster 为未知长度（`el.size < 0`）并撞见下一个 Segment 级兄弟元素
+     * （如相邻 `Cluster` / `Cues` / `Tags`），返回该未消费的元素头供 [scanSegment] 继续处理。
+     */
+    private fun readCluster(r: Reader, el: Element, st: State, trackFilter: Int, onBlock: (ParsedBlock, BlockDuration?) -> Unit): Element? {
         var clusterTimeMs = 0L
         while (r.position < el.end) {
             val c = r.nextElement() ?: break
+            if (c.id in SEGMENT_SIBLING_IDS) return c
             when (c.id) {
                 ID_TIMESTAMP -> clusterTimeMs = st.toMs(r.readUint(c.size.toInt()))
-                ID_SIMPLE_BLOCK -> {
-                    if (c.size < 4) {
-                        c.skipPayload(r)
-                    } else {
-                        val (track, trackBytes) = r.readVint()
-                        val remaining = c.size - trackBytes
-                        if (track.toInt() != trackFilter || remaining < 3) {
-                            if (remaining > 0) r.skip(remaining)
-                        } else {
-                            parseBlockRemainder(track.toInt(), r.readBytes(remaining.toInt()), clusterTimeMs, st)
-                                ?.let { onBlock(it, null) }
-                        }
-                    }
-                }
+                ID_SIMPLE_BLOCK -> readFilteredBlock(r, c, clusterTimeMs, st, trackFilter)?.let { onBlock(it, null) }
                 ID_BLOCK_GROUP -> readBlockGroup(r, c, clusterTimeMs, st, trackFilter, onBlock)
                 else -> c.skipPayload(r)
             }
         }
+        return null
     }
 
     private fun readBlockGroup(r: Reader, el: Element, clusterTimeMs: Long, st: State, trackFilter: Int, onBlock: (ParsedBlock, BlockDuration?) -> Unit) {
@@ -356,25 +356,42 @@ object MatroskaDemuxer {
         while (r.position < el.end) {
             val c = r.nextElement() ?: break
             when (c.id) {
-                ID_BLOCK -> block = parseBlockPayload(r.readBytes(c.size.toInt()), clusterTimeMs, st)
+                ID_BLOCK -> block = readFilteredBlock(r, c, clusterTimeMs, st, trackFilter)
                 ID_BLOCK_DURATION -> durationMs = BlockDuration(r.readUint(c.size.toInt()), st.timestampScale)
                 else -> c.skipPayload(r)
             }
         }
-        block?.let { if (it.track == trackFilter) onBlock(it, durationMs) }
+        block?.let { onBlock(it, durationMs) }
     }
 
-    /** 解析 SimpleBlock / Block 负载：轨道号、相对时间码（int16）、标志字节、拼接帧。 */
-    private fun parseBlockPayload(payload: ByteArray, clusterTimeMs: Long, st: State): ParsedBlock? {
-        if (payload.size < 4) return null
-        val first = payload[0].toInt() and 0xFF
-        var len = 1
-        var mask = 0x80
-        while (mask != 0 && (first and mask) == 0) { len++; mask = mask shr 1 }
-        if (len > 8 || len + 3 > payload.size) return null
-        var track = (first and (mask - 1)).toLong()
-        for (i in 1 until len) track = (track shl 8) or (payload[i].toInt() and 0xFF).toLong()
-        return parseBlockRemainder(track.toInt(), payload, clusterTimeMs, st, offset = len)
+    /** 先受控读取 VINT 轨道号（绝不越过 `c.end`），非目标轨道直接 skip，仅在命中 [trackFilter] 时读取剩余负载。 */
+    private fun readFilteredBlock(
+        r: Reader,
+        c: Element,
+        clusterTimeMs: Long,
+        st: State,
+        trackFilter: Int,
+    ): ParsedBlock? {
+        if (c.size < 4) {
+            c.skipPayload(r)
+            return null
+        }
+        val first = r.readByte()
+        val vintLen = r.vintLengthOf(first)
+        if (vintLen !in 1..8 || vintLen + 3 > c.size) {
+            val rem = c.end - r.position
+            if (rem > 0) r.skip(rem)
+            return null
+        }
+        val keep = (1 shl (8 - vintLen)) - 1
+        var track = (first and keep).toLong()
+        for (i in 1 until vintLen) track = (track shl 8) or r.readByte().toLong()
+        val remaining = c.size - vintLen
+        if (track.toInt() != trackFilter || remaining > Int.MAX_VALUE) {
+            if (remaining > 0) r.skip(remaining)
+            return null
+        }
+        return parseBlockRemainder(track.toInt(), r.readBytes(remaining.toInt()), clusterTimeMs, st)
     }
 
     private fun parseBlockRemainder(

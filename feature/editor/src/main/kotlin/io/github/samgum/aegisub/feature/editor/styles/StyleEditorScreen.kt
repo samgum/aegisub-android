@@ -54,7 +54,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +105,7 @@ fun StyleEditorScreen(
     val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val isWide = LocalConfiguration.current.screenWidthDp >= 720
     var showStorageTabOnCompact by remember { mutableStateOf(false) }
     // Snackbar 文案在非组合 lambda 中使用，需预先解析
@@ -120,13 +120,14 @@ fun StyleEditorScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.style_manager_title, styles.size, storageStyles.size)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { focusManager.clearFocus(); onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.editor_back))
                     }
                 },
                 actions = {
                     IconButton(
                         onClick = {
+                            focusManager.clearFocus()
                             val count = viewModel.extractMissingStylesFromEvents()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
@@ -140,10 +141,10 @@ fun StyleEditorScreen(
                     EditorActions(
                         canUndo = canUndo,
                         canRedo = canRedo,
-                        onUndo = viewModel::undo,
-                        onRedo = viewModel::redo,
+                        onUndo = { focusManager.clearFocus(); viewModel.undo() },
+                        onRedo = { focusManager.clearFocus(); viewModel.redo() },
                     )
-                    IconButton(onClick = viewModel::addStyle) {
+                    IconButton(onClick = { focusManager.clearFocus(); viewModel.addStyle() }) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.style_cd_add))
                     }
                 },
@@ -155,6 +156,7 @@ fun StyleEditorScreen(
                 StoragePane(
                     storageStyles = storageStyles,
                     onImportToScript = { s ->
+                        focusManager.clearFocus()
                         viewModel.importFromStorage(s)
                         scope.launch { snackbarHostState.showSnackbar(msgImported.format(s.name)) }
                     },
@@ -166,12 +168,13 @@ fun StyleEditorScreen(
                     embeddedFonts = embeddedFonts,
                     styles = styles,
                     onUpdate = viewModel::updateStyle,
-                    onDuplicate = viewModel::duplicateStyle,
+                    onDuplicate = { idx -> focusManager.clearFocus(); viewModel.duplicateStyle(idx) },
                     onSaveToStorage = { s ->
+                        focusManager.clearFocus()
                         viewModel.saveToStorage(s)
                         scope.launch { snackbarHostState.showSnackbar(msgSavedToStorage.format(s.name)) }
                     },
-                    onDelete = viewModel::deleteStyle,
+                    onDelete = { idx -> focusManager.clearFocus(); viewModel.deleteStyle(idx) },
                     modifier = Modifier.weight(0.64f).fillMaxHeight(),
                 )
             }
@@ -183,12 +186,12 @@ fun StyleEditorScreen(
                 ) {
                     FilterChip(
                         selected = !showStorageTabOnCompact,
-                        onClick = { showStorageTabOnCompact = false },
+                        onClick = { focusManager.clearFocus(); showStorageTabOnCompact = false },
                         label = { Text(stringResource(R.string.style_tab_script, styles.size)) },
                     )
                     FilterChip(
                         selected = showStorageTabOnCompact,
-                        onClick = { showStorageTabOnCompact = true },
+                        onClick = { focusManager.clearFocus(); showStorageTabOnCompact = true },
                         label = { Text(stringResource(R.string.style_tab_storage, storageStyles.size)) },
                     )
                 }
@@ -196,6 +199,7 @@ fun StyleEditorScreen(
                     StoragePane(
                         storageStyles = storageStyles,
                         onImportToScript = { s ->
+                            focusManager.clearFocus()
                             viewModel.importFromStorage(s)
                             scope.launch { snackbarHostState.showSnackbar(msgImported.format(s.name)) }
                         },
@@ -207,12 +211,13 @@ fun StyleEditorScreen(
                         embeddedFonts = embeddedFonts,
                         styles = styles,
                         onUpdate = viewModel::updateStyle,
-                        onDuplicate = viewModel::duplicateStyle,
+                        onDuplicate = { idx -> focusManager.clearFocus(); viewModel.duplicateStyle(idx) },
                         onSaveToStorage = { s ->
+                            focusManager.clearFocus()
                             viewModel.saveToStorage(s)
                             scope.launch { snackbarHostState.showSnackbar(msgSavedToStorage.format(s.name)) }
                         },
-                        onDelete = viewModel::deleteStyle,
+                        onDelete = { idx -> focusManager.clearFocus(); viewModel.deleteStyle(idx) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -317,6 +322,7 @@ private fun StyleCard(
     onSaveToStorage: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
     var expanded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -340,13 +346,13 @@ private fun StyleCard(
                 IconButton(onClick = onDuplicate) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.style_cd_duplicate))
                 }
-                IconButton(onClick = { expanded = !expanded }) {
+                IconButton(onClick = { focusManager.clearFocus(); expanded = !expanded }) {
                     Icon(
                         if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.style_cd_expand),
                     )
                 }
-                IconButton(onClick = { confirmDelete = true }) {
+                IconButton(onClick = { focusManager.clearFocus(); confirmDelete = true }) {
                     Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.style_cd_delete))
                 }
             }
@@ -422,23 +428,31 @@ private fun StyleFields(style: AssStyle, embeddedFonts: List<String>, onUpdate: 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel(stringResource(R.string.style_section_name_font))
         var nameText by remember { mutableStateOf(style.name) }
+        var lastStyleName by remember { mutableStateOf(style.name) }
+        var nameDirty by remember { mutableStateOf(false) }
         var nameFocused by remember { mutableStateOf(false) }
-        LaunchedEffect(style.name, nameFocused) {
-            if (!nameFocused && nameText != style.name) {
-                nameText = style.name
-            }
+        if (style.name != lastStyleName) {
+            lastStyleName = style.name
+            nameText = style.name
+            nameDirty = false
         }
         fun commitName() {
+            if (!nameDirty) return
+            nameDirty = false
             val trimmed = nameText.trim()
             if (trimmed.isNotEmpty() && trimmed != style.name) {
+                nameText = trimmed
                 onUpdate { it.copy(name = trimmed) }
-            } else if (trimmed.isEmpty()) {
+            } else {
                 nameText = style.name
             }
         }
         OutlinedTextField(
             value = nameText,
-            onValueChange = { nameText = it },
+            onValueChange = {
+                nameText = it
+                nameDirty = true
+            },
             label = { Text(stringResource(R.string.style_field_name)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -549,18 +563,19 @@ private fun NumberField(
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(formatStyleNumber(value)) }
-    LaunchedEffect(value, focused) {
-        if (!focused) {
-            val currentParsed = text.trim().toDoubleOrNull()
-            if (currentParsed == null || currentParsed != value) {
-                text = formatStyleNumber(value)
-            }
-        }
+    var lastValue by remember { mutableStateOf(value) }
+    var dirty by remember { mutableStateOf(false) }
+    if (value != lastValue) {
+        lastValue = value
+        text = formatStyleNumber(value)
+        dirty = false
     }
     fun commit() {
+        if (!dirty) return
+        dirty = false
         val parsed = text.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
         if (parsed != null) {
-            onParsed(parsed)
+            if (parsed != value) onParsed(parsed)
             text = formatStyleNumber(parsed)
         } else {
             text = formatStyleNumber(value)
@@ -568,7 +583,10 @@ private fun NumberField(
     }
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it },
+        onValueChange = {
+            text = it
+            dirty = true
+        },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -592,12 +610,22 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
     var expanded by remember { mutableStateOf(false) }
     var hexFocused by remember { mutableStateOf(false) }
     var hexInput by remember { mutableStateOf(color.toAssString()) }
-    LaunchedEffect(color, hexFocused) {
-        if (!hexFocused) {
-            hexInput = color.toAssString()
-        }
+    var lastColor by remember { mutableStateOf(color) }
+    var dirty by remember { mutableStateOf(false) }
+    if (color != lastColor) {
+        lastColor = color
+        hexInput = color.toAssString()
+        dirty = false
+    }
+    fun applySliderColor(newColor: AssColor) {
+        lastColor = newColor
+        hexInput = newColor.toAssString()
+        dirty = false
+        onChange(newColor)
     }
     fun commitHex() {
+        if (!dirty) return
+        dirty = false
         val trimmed = hexInput.trim()
         val parsed = if (trimmed.startsWith("#") && trimmed.length == 7) {
             trimmed.substring(1).toIntOrNull(16)?.let { rgb ->
@@ -607,7 +635,7 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
             AssColor.parseAssOrNull(trimmed)
         }
         if (parsed != null) {
-            onChange(parsed)
+            if (parsed != color) onChange(parsed)
             hexInput = parsed.toAssString()
         } else {
             hexInput = color.toAssString()
@@ -616,7 +644,7 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().clickable { focusManager.clearFocus(); expanded = !expanded },
         ) {
             Box(
                 Modifier.size(20.dp).clip(CircleShape).background(color.toComposeColor())
@@ -630,7 +658,10 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = hexInput,
-                    onValueChange = { hexInput = it },
+                    onValueChange = {
+                        hexInput = it
+                        dirty = true
+                    },
                     label = { Text(stringResource(R.string.style_field_encoding_hint)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -643,10 +674,10 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
                             if (was && !st.isFocused) commitHex()
                         },
                 )
-                ColorChannelSlider("R", color.r) { v -> onChange(AssColor(v, color.g, color.b, color.a)) }
-                ColorChannelSlider("G", color.g) { v -> onChange(AssColor(color.r, v, color.b, color.a)) }
-                ColorChannelSlider("B", color.b) { v -> onChange(AssColor(color.r, color.g, v, color.a)) }
-                ColorChannelSlider("A", color.a) { v -> onChange(AssColor(color.r, color.g, color.b, v)) }
+                ColorChannelSlider("R", color.r) { v -> applySliderColor(AssColor(v, color.g, color.b, color.a)) }
+                ColorChannelSlider("G", color.g) { v -> applySliderColor(AssColor(color.r, v, color.b, color.a)) }
+                ColorChannelSlider("B", color.b) { v -> applySliderColor(AssColor(color.r, color.g, v, color.a)) }
+                ColorChannelSlider("A", color.a) { v -> applySliderColor(AssColor(color.r, color.g, color.b, v)) }
             }
         }
     }

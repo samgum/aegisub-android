@@ -254,8 +254,9 @@ class WorkspaceViewModel @Inject constructor(
     val embeddedFonts: StateFlow<Map<String, FontFamily>> = _embeddedFonts.asStateFlow()
     private var embeddedFontsKey: String? = null
     private var embeddedFontsJob: Job? = null
-    /** 内嵌字体解包后的文件（按小写字体族名），供 Lua `text_extents` 用系统字体引擎测量。 */
-    private var embeddedFontFiles: Map<String, java.io.File> = emptyMap()
+    /** 内嵌字体解包后的文件（按小写字体族名索引，保留原始族名大小写与文件），供字体选择器与 Lua `text_extents` 使用。 */
+    @Volatile
+    private var embeddedFontFiles: Map<String, Pair<String, File>> = emptyMap()
 
     /** 音频提取任务：重新挂载/关闭媒体时取消，避免旧结果覆盖新结果。 */
     private var extractionJobs: List<Job> = emptyList()
@@ -366,7 +367,7 @@ class WorkspaceViewModel @Inject constructor(
         embeddedFontsJob = viewModelScope.launch(Dispatchers.IO) {
             val dir = File(appContext.cacheDir, "embedded-fonts").apply { mkdirs() }
             val map = HashMap<String, FontFamily>()
-            val files = HashMap<String, File>()
+            val files = HashMap<String, Pair<String, File>>()
             val keep = HashSet<String>()
             for (att in fonts) {
                 runCatching {
@@ -376,8 +377,9 @@ class WorkspaceViewModel @Inject constructor(
                     // 先用系统字体引擎校验文件确实是可解析的字体，再交给 Compose
                     android.graphics.Typeface.createFromFile(file)
                     val family = att.displayFileName.substringBeforeLast('.')
-                    map[family.lowercase()] = FontFamily(Font(file))
-                    files[family.lowercase()] = file
+                    val keyLower = family.lowercase()
+                    map[keyLower] = FontFamily(Font(file))
+                    files[keyLower] = family to file
                 }
             }
             // 清理不再属于当前脚本的旧字体文件，避免缓存目录无限增长
@@ -1534,6 +1536,15 @@ class WorkspaceViewModel @Inject constructor(
 
         override fun isCancelled(): Boolean = luaCancelRequested.get()
 
+        override fun onProgress(percent: Int, task: String?) {
+            _lua.update { s ->
+                s.copy(
+                    progressPercent = if (percent >= 0) percent.coerceIn(0, 100) else s.progressPercent,
+                    progressTask = if (task != null) task.ifBlank { null } else s.progressTask,
+                )
+            }
+        }
+
         override fun fps(): Double = player.state.value.fps.let { if (it > 0f) it.toDouble() else 23.976 }
 
         override fun currentVideoMs(): Long? = player.state.value.positionMs.takeIf { it >= 0 }
@@ -1542,7 +1553,7 @@ class WorkspaceViewModel @Inject constructor(
         @android.annotation.SuppressLint("WrongConstant") // style 为 BOLD/ITALIC 位组合，Typeface.create 接受
         override fun measureText(font: String, fontSize: Double, bold: Boolean, italic: Boolean, spacing: Double, text: String): DoubleArray? = runCatching {
             val style = (if (bold) android.graphics.Typeface.BOLD else 0) or (if (italic) android.graphics.Typeface.ITALIC else 0)
-            val file = embeddedFontFiles[font.lowercase()]
+            val file = embeddedFontFiles[font.lowercase()]?.second
             val tf: android.graphics.Typeface = if (file != null) {
                 val fromFile = android.graphics.Typeface.createFromFile(file)
                 if (fromFile.style != style) android.graphics.Typeface.create(fromFile, style) else fromFile
@@ -1598,7 +1609,7 @@ class WorkspaceViewModel @Inject constructor(
         if (_lua.value.running) return
         luaCancelRequested.set(false)
         viewModelScope.launch {
-            _lua.value = _lua.value.copy(running = true, error = null, log = emptyList(), progressTask = null)
+            _lua.value = _lua.value.copy(running = true, error = null, log = emptyList(), progressPercent = -1, progressTask = null)
             val result = try {
                 withContext(Dispatchers.IO) { loaded.run(index, script, _selectedIds.value, _activeEventId.value, luaHost) }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1636,9 +1647,9 @@ class WorkspaceViewModel @Inject constructor(
 
     fun clearLuaDialogRequest() { _luaDialogRequest.value?.respond(null); _luaDialogRequest.value = null }
 
-    /** 字体选择对话框可列出的脚本内嵌字体（带解包后的文件，可按字体预览）。 */
+    /** 字体选择对话框可列出的脚本内嵌字体（保留原始大小写族名并带解包后的文件，可按字体预览）。 */
     val embeddedFontsForPicker: List<io.github.samgum.aegisub.feature.editor.styles.PickerFont>
-        get() = embeddedFontFiles.map { (name, file) -> io.github.samgum.aegisub.feature.editor.styles.PickerFont(name, file, embedded = true) }
+        get() = embeddedFontFiles.values.map { (name, file) -> io.github.samgum.aegisub.feature.editor.styles.PickerFont(name, file, embedded = true) }
 
     /** 当前行（无多选时）或首个选中行里的 `\fn` 字体名；没有则为空串。 */
     fun activeEventFont(): String {
@@ -1671,7 +1682,11 @@ class WorkspaceViewModel @Inject constructor(
                 }
             }
         }
-        postBanner(if (name.isEmpty()) R.string.vm_set_font_cleared else R.string.vm_set_font_done, count, name)
+        if (name.isEmpty()) {
+            postBanner(R.string.vm_set_font_cleared, count)
+        } else {
+            postBanner(R.string.vm_set_font_done, count, name)
+        }
     }
 
     fun redo() = session.redo()

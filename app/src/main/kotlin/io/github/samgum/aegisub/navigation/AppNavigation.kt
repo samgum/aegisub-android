@@ -73,22 +73,30 @@ fun AppNavigation(
 
         LaunchedEffect(externalSubtitleUri) {
             val uri = externalSubtitleUri ?: return@LaunchedEffect
-            onExternalUriConsumed()
-            runCatching { readSubtitleFile(context, uri) }
-                .onSuccess { (name, content) ->
-                    if (content.isNotBlank()) {
-                        homeViewModel.importSubtitle(name, content, importFallbackName) { id ->
-                            nav.navigate(workspaceRoute(id))
-                        }
+            try {
+                val (name, content) = readSubtitleFile(context, uri)
+                onExternalUriConsumed()
+                if (content.isNotBlank()) {
+                    homeViewModel.importSubtitle(name, content, importFallbackName) { id ->
+                        nav.navigate(workspaceRoute(id))
                     }
-                }
-                .onFailure { err ->
+                } else {
                     Toast.makeText(
                         context,
-                        err.message ?: err.javaClass.simpleName,
+                        context.getString(R.string.ws_load_failed, name),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                onExternalUriConsumed()
+                Toast.makeText(
+                    context,
+                    err.message ?: err.javaClass.simpleName,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
 
         NavHost(navController = nav, startDestination = HOME_ROUTE) {

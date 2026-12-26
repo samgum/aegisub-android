@@ -158,12 +158,12 @@ object TranStationFormat : SubtitleFormat {
     private val headerRe = Regex("""^SUB\[\d[ LR][NI]\s+(\d{2}:\d{2}:\d{2}:\d{2})>(\d{2}:\d{2}:\d{2}:\d{2})]""")
 
     override fun canRead(content: String): Boolean =
-        content.lineSequence().any { headerRe.containsMatchIn(it.trim()) }
+        content.removePrefix("\uFEFF").lineSequence().any { headerRe.containsMatchIn(it.trim()) }
 
     override fun read(text: String, options: ReadOptions): AssScript {
         val fps = 25.0
         val events = mutableListOf<AssEvent>()
-        val lines = text.replace("\r\n", "\n").lines()
+        val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").lines()
         var i = 0
         var id = 0L
         while (i < lines.size) {
@@ -229,12 +229,12 @@ object EncoreFormat : SubtitleFormat {
     private val lineRe = Regex("""^(\d+)\s+(\d{2}[:;]\d{2}[:;]\d{2}[:;]\d{2})\s+(\d{2}[:;]\d{2}[:;]\d{2}[:;]\d{2})\s+(.*)$""")
 
     override fun canRead(content: String): Boolean =
-        content.lineSequence().take(10).any { lineRe.matches(it.trim()) }
+        content.removePrefix("\uFEFF").lineSequence().take(10).any { lineRe.matches(it.trim()) }
 
     override fun read(text: String, options: ReadOptions): AssScript {
         val events = mutableListOf<AssEvent>()
         var idx = 0L
-        for (raw in text.replace("\r\n", "\n").lineSequence()) {
+        for (raw in text.removePrefix("\uFEFF").replace("\r\n", "\n").lineSequence()) {
             val m = lineRe.matchEntire(raw.trim())
             if (m != null) {
                 val drop = m.groupValues[2].contains(';')

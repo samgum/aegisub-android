@@ -171,11 +171,17 @@ fun AegisubAudioBox(
                             val targetEv = curSelected
                             if (ev.buttons.isSecondaryPressed && targetEv != null) {
                                 val snapped = if (curSnap) KeyframesIo.snapToNearest(clickedMs, curKeyframes, 140L) else clickedMs
-                                curOnCommitTimes(targetEv.id, minOf(targetEv.start.millis, snapped), snapped.coerceAtLeast(targetEv.start.millis + 40L))
+                                val startMs = targetEv.start.millis.coerceIn(0L, curTotal)
+                                val minEnd = (startMs + 20L).coerceAtMost(curTotal)
+                                curOnCommitTimes(targetEv.id, startMs, snapped.coerceIn(minEnd, curTotal))
                                 ev.changes.forEach { it.consume() }
                             } else if (ev.keyboardModifiers.isShiftPressed && targetEv != null) {
                                 val snapped = if (curSnap) KeyframesIo.snapToNearest(clickedMs, curKeyframes, 140L) else clickedMs
-                                curOnCommitTimes(targetEv.id, snapped, maxOf(targetEv.end.millis, snapped + 100L))
+                                val minDur = if (curTotal >= 20L) 20L else 0L
+                                val maxStart = (curTotal - minDur).coerceAtLeast(0L)
+                                val newStart = snapped.coerceIn(0L, maxStart)
+                                val newEnd = targetEv.end.millis.coerceIn((newStart + minDur).coerceAtMost(curTotal), curTotal)
+                                curOnCommitTimes(targetEv.id, newStart, newEnd)
                                 ev.changes.forEach { it.consume() }
                             }
                         } else if (ev.changes.size >= 2) {
@@ -225,7 +231,8 @@ fun AegisubAudioBox(
                                     }
                                     if (hitBoundary >= 0) {
                                         liveSyllables = parsed
-                                        dragKind = AudioDragKind.KaraokeBoundary(ev.id, hitBoundary)
+                                        val leading = KaraokeSyllables.leadingText(ev.text).orEmpty()
+                                        dragKind = AudioDragKind.KaraokeBoundary(ev.id, hitBoundary, leading)
                                         return@detectHorizontalOnlyDragGestures
                                     }
                                 }
@@ -272,7 +279,11 @@ fun AegisubAudioBox(
                             }
                             is AudioDragKind.KaraokeBoundary -> {
                                 if (liveSyllables.isNotEmpty()) {
-                                    curOnCommitKaraokeText(k.eventId, KaraokeSyllables.build(liveSyllables))
+                                    val leading = curSelected
+                                        ?.takeIf { it.id == k.eventId }
+                                        ?.let { KaraokeSyllables.leadingText(it.text) }
+                                        ?: k.leadingText
+                                    curOnCommitKaraokeText(k.eventId, leading + KaraokeSyllables.build(liveSyllables))
                                 }
                             }
                             else -> Unit
@@ -482,7 +493,7 @@ private sealed interface AudioDragKind {
     data class StartHandle(val eventId: Long) : AudioDragKind
     data class EndHandle(val eventId: Long) : AudioDragKind
     data class MoveEvent(val eventId: Long) : AudioDragKind
-    data class KaraokeBoundary(val eventId: Long, val boundaryIndex: Int) : AudioDragKind
+    data class KaraokeBoundary(val eventId: Long, val boundaryIndex: Int, val leadingText: String) : AudioDragKind
     data object PanViewport : AudioDragKind
 }
 

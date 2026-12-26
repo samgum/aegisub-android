@@ -55,9 +55,17 @@ object DialogueTokenizer {
                 c == '\\' -> {
                     out += DialogueToken(TT.TAG_START, 1)
                     i++
-                    // 消费标签名（字母序列）
+                    // 消费标签名（兼容 \1c..\4c / \1a..\4a、\fn、\r 与常规 ASCII 字母标签名）
                     val nameStart = i
-                    while (i < s.length && s[i].isLetter()) i++
+                    if (i + 1 < s.length && s[i] in '1'..'4' && (s[i + 1] == 'c' || s[i + 1] == 'a')) {
+                        i += 2
+                    } else if (s.startsWith("fn", i)) {
+                        i += 2
+                    } else if (i < s.length && s[i] == 'r' && !s.startsWith("rnd", i)) {
+                        i += 1
+                    } else {
+                        while (i < s.length && (s[i] in 'a'..'z' || s[i] in 'A'..'Z')) i++
+                    }
                     if (i > nameStart) out += DialogueToken(TT.TAG_NAME, i - nameStart)
                     // 括号参数形式，如 \pos(100,200)
                     if (i < s.length && s[i] == '(') {
@@ -95,7 +103,7 @@ object DialogueTokenizer {
     }
 
     /**
-     * 消费单个括号参数值，遇到 ',' 或 ')' 或 '\\' 时停止。
+     * 消费单个括号参数值，遇到 ',' 或 ')' 或 '\\' 或 '}' 时停止。
      * 如果遇到 ',' 则额外输出一个 ARG_SEP token。
      */
     private fun consumeArg(s: String, start: Int, out: MutableList<DialogueToken>): Int {
@@ -103,7 +111,7 @@ object DialogueTokenizer {
         val a0 = i
         while (i < s.length) {
             val c = s[i]
-            if (c == ',' || c == ')' || c == '\\') break
+            if (c == ',' || c == ')' || c == '\\' || c == '}') break
             i++
         }
         if (i > a0) out += DialogueToken(TT.ARG, i - a0)
@@ -129,7 +137,7 @@ object DialogueTokenizer {
         var i = 0
         while (i < result.size) {
             val t = result[i]
-            // 检测 \p 标签：TAG_NAME 长度为 1 且在原始字符串中对应 "p"
+            // 检测 \p 标签：TAG_NAME 长度为 1 且在原始字符串中对应 "p"；\r 重置绘图状态
             if (t.type == TT.TAG_NAME && t.length == 1 && s.regionMatches(pos, "p", 0, 1)) {
                 if (i + 1 < result.size && result[i + 1].type == TT.ARG) {
                     val argStart = pos + t.length
@@ -137,6 +145,8 @@ object DialogueTokenizer {
                     val scale = argText.trimStart('0').firstOrNull()?.digitToIntOrNull() ?: 0
                     inDrawing = scale > 0
                 }
+            } else if (t.type == TT.TAG_NAME && t.length == 1 && s.regionMatches(pos, "r", 0, 1)) {
+                inDrawing = false
             }
             if (t.type == TT.TEXT && inDrawing) {
                 result[i] = DialogueToken(TT.DRAWING_FULL, t.length)

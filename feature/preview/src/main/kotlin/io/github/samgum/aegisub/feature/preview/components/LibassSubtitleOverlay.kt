@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -51,7 +52,7 @@ object LibassAvailability {
             val created = runCatching { Ass() }.getOrNull()
             if (created != null) {
                 instance = created
-                ready = true
+                Snapshot.withMutableSnapshot { ready = true }
             }
         }, "libass-init").start()
     }
@@ -74,6 +75,7 @@ object LibassPrefs {
     }
 
     fun setEnabled(context: Context, value: Boolean) {
+        loaded = true
         enabled = value
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
     }
@@ -113,7 +115,7 @@ class LibassSession {
     /** 上两帧的位图：等 Compose 的显示列表肯定不再引用它们时再 recycle（直接回收会破坏正在显示的帧）。 */
     private val recycleQueue = ArrayDeque<List<Bitmap>>()
 
-    val available: Boolean get() = !disposed && ass != null && render != null && track != null
+    val available: Boolean get() = !disposed && ass != null && render != null
 
     /**
      * 字体自检：用默认字体渲染一行测试字幕。某些设备的 libass 字体提供方找不到任何字体时，
@@ -131,10 +133,13 @@ class LibassSession {
             frameH = -1
             r.setTrack(t)
             val images = r.renderFrame(1000, AssTexType.BITMAP_ALPHA)?.images?.filterNotNull().orEmpty()
-            images.any { it.bitmap != null && it.w > 0 && it.h > 0 }.also {
-                images.forEach { it.bitmap?.recycle() }
-                cachedGeneration = -1
-            }
+            val ok = images.any { it.bitmap != null && it.w > 0 && it.h > 0 }
+            images.forEach { it.bitmap?.recycle() }
+            // 渲染空白时刻以清空 ASS_Renderer.prev_images_root，避免后续首帧被误判 changed == 0
+            r.renderFrame(10_000L, AssTexType.BITMAP_ALPHA)?.images?.forEach { it?.bitmap?.recycle() }
+            t.clearEvent()
+            cachedGeneration = -1
+            ok
         }.getOrDefault(false)
     }
 
@@ -148,13 +153,8 @@ class LibassSession {
         val loaded = withContext(Dispatchers.Default) {
             synchronized(lock) {
                 if (disposed) return@synchronized false
-                val oldTrack = track
-                track = null
-                runCatching { oldTrack?.release() }
                 val freshTrack = runCatching { ass?.createTrack() }.getOrNull()
-                track = freshTrack
-                cachedGeneration = -1
-                if (freshTrack != null && bytes != null) {
+                val ok = if (freshTrack != null && bytes != null) {
                     runCatching {
                         freshTrack.readBuffer(bytes)
                         true
@@ -162,6 +162,13 @@ class LibassSession {
                 } else {
                     false
                 }
+                if (freshTrack != null || bytes == null) {
+                    val old = track
+                    track = freshTrack
+                    runCatching { old?.release() }
+                }
+                cachedGeneration = -1
+                ok
             }
         }
         withContext(Dispatchers.Main.immediate) {
@@ -193,14 +200,36 @@ class LibassSession {
             r.setTrack(t)
             // ALPHA8 位图 + 按图片颜色着色：这是 libass-android 在 TV/播放器里大量使用的路径；
             // RGBA 路径在某些设备上填充层透明（只剩描边），因此不用
-            val frame = runCatching { r.renderFrame(timeMs, AssTexType.BITMAP_ALPHA) }.getOrNull() ?: return cachedImages
+            val frame = try {
+                r.renderFrame(timeMs, AssTexType.BITMAP_ALPHA)
+            } catch (_: Throwable) {
+                return cachedImages
+            }
+            if (frame == null) {
+                if (cachedImages.isNotEmpty()) {
+                    recycleQueue.addLast(cachedImages.mapNotNull { it.bitmap })
+                    while (recycleQueue.size > 2) {
+                        recycleQueue.removeFirst().forEach { runCatching { it.recycle() } }
+                    }
+                }
+                cachedImages = emptyList()
+                cachedTime = timeMs
+                cachedWidth = width
+                cachedHeight = height
+                cachedGeneration = gen
+                return emptyList()
+            }
             val images = frame.images?.filterNotNull().orEmpty()
-            if (frame.changed == 0 && cachedGeneration == gen && cachedImages.isNotEmpty()) {
-                // 位图相同：回收 libass 刚分配的这一批，继续用上一批
+            if (frame.changed == 0 && cachedImages.isNotEmpty()) {
+                // 位图相同：回收 libass 刚分配的这一批（若有），继续用上一批
                 images.forEach { it.bitmap?.recycle() }
             } else {
-                recycleQueue.addLast(images.mapNotNull { it.bitmap })
-                while (recycleQueue.size > 2) recycleQueue.removeFirst().forEach { runCatching { it.recycle() } }
+                if (cachedImages.isNotEmpty()) {
+                    recycleQueue.addLast(cachedImages.mapNotNull { it.bitmap })
+                    while (recycleQueue.size > 2) {
+                        recycleQueue.removeFirst().forEach { runCatching { it.recycle() } }
+                    }
+                }
                 cachedImages = images
             }
             cachedTime = timeMs
@@ -239,21 +268,24 @@ fun rememberLibassSession(): LibassSession? {
     var session by remember { mutableStateOf<LibassSession?>(null) }
     LaunchedEffect(ready) {
         if (ready && session == null) {
-            val verified = withContext(Dispatchers.Default) {
-                val candidate = runCatching { LibassSession() }.getOrNull() ?: return@withContext null
-                try {
+            var created: LibassSession? = null
+            try {
+                val verified = withContext(Dispatchers.Default) {
+                    val candidate = runCatching { LibassSession() }.getOrNull() ?: return@withContext null
+                    created = candidate
                     if (isActive && candidate.selfTest() && isActive) {
                         candidate
                     } else {
                         candidate.dispose()
                         null
                     }
-                } catch (t: Throwable) {
-                    candidate.dispose()
-                    throw t
+                }
+                session = verified
+            } finally {
+                if (session !== created) {
+                    created?.dispose()
                 }
             }
-            session = verified
         }
     }
     DisposableEffect(session) {

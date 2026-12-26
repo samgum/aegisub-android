@@ -123,7 +123,9 @@ fun VisualTypesettingOverlay(
     var liveFry by remember(currentRotation.fry, mode) { mutableStateOf(currentRotation.fry.roundToInt()) }
     var liveFrxF by remember { mutableFloatStateOf(0f) }
     var liveFryF by remember { mutableFloatStateOf(0f) }
-    var liveOrg by remember(currentOrigin, currentPos, mode) { mutableStateOf(currentOrigin ?: currentPos ?: defaultPos) }
+    var liveOrg by remember(currentOrigin, currentPos, mode, playResX, playResY) {
+        mutableStateOf(currentOrigin ?: currentPos ?: defaultPos)
+    }
     var draggingOrg by remember { mutableStateOf(false) }
 
     var liveScaleX by remember(currentScale.scaleX, mode) { mutableStateOf(currentScale.scaleX.roundToInt()) }
@@ -134,8 +136,8 @@ fun VisualTypesettingOverlay(
     val initRect = currentClipRect ?: VisualTags.ClipRect(
         playResX / 5, playResY / 5, playResX * 4 / 5, playResY * 4 / 5, false,
     )
-    var liveClipA by remember(currentClipRect, mode) { mutableStateOf(initRect.x1 to initRect.y1) }
-    var liveClipB by remember(currentClipRect, mode) { mutableStateOf(initRect.x2 to initRect.y2) }
+    var liveClipA by remember(currentClipRect, mode, playResX, playResY) { mutableStateOf(initRect.x1 to initRect.y1) }
+    var liveClipB by remember(currentClipRect, mode, playResX, playResY) { mutableStateOf(initRect.x2 to initRect.y2) }
     var draggingClipCornerB by remember { mutableStateOf(true) }
 
     var liveVecPoints by remember(currentVectorClip, mode) {
@@ -247,14 +249,17 @@ fun VisualTypesettingOverlay(
                                 maxOf(liveClipA.second, liveClipB.second),
                                 curClipRect?.inverse ?: false,
                             )
-                            VisualToolMode.CLIP_VECTOR -> if (liveVecPoints.isNotEmpty()) {
-                                curOnVectorClipChange(
-                                    VisualTags.VectorClip(
-                                        points = liveVecPoints,
-                                        inverse = curVectorClip?.inverse ?: false,
-                                        scale = curVectorClip?.scale ?: 1,
-                                    ),
-                                )
+                            VisualToolMode.CLIP_VECTOR -> {
+                                if (draggingVecIdx in liveVecPoints.indices) {
+                                    curOnVectorClipChange(
+                                        VisualTags.VectorClip(
+                                            points = liveVecPoints,
+                                            inverse = curVectorClip?.inverse ?: false,
+                                            scale = curVectorClip?.scale ?: 1,
+                                        ),
+                                    )
+                                }
+                                draggingVecIdx = -1
                             }
                         }
                     },

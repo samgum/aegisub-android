@@ -21,10 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * [ProjectSession] 默认实现：复刻自原 EditorViewModel 的编辑/撤销/防抖回写语义。
@@ -72,21 +72,24 @@ internal class ProjectSessionImpl(
     /** 单调递增的编辑版本号；只有写盘完成时版本号未变才清零 [dirty]，避免保存期间新编辑丢失。 */
     @Volatile
     private var editRevision = 0L
+    private val _revision = MutableStateFlow(0L)
+    private val saveMutex = Mutex()
+    private var lastSavedRevision = 0L
+    @Volatile
     private var closed = false
     /** 最近一次"仅改正文"的编辑（事件 id, 时间），用于合并连续输入。 */
     private var lastTextEdit: Pair<Long, Long>? = null
 
     init {
-        // 防抖回写：script 变化后（跳过加载首版本）回写 Room
+        // 防抖回写：编辑版本号变化后（跳过初始版本 0）回写 Room，避免 distinctUntilChanged 在 S1->S2(flushed)->S1(undo) 时丢弃回写
         scope.launch {
-            _script
-                .filterNotNull()
-                .distinctUntilChanged()
+            _revision
                 .drop(1)
                 .debounce(AUTOSAVE_DEBOUNCE_MS)
-                .collect { script ->
+                .collect {
+                    val current = stack?.current ?: _script.value ?: return@collect
                     // flush() 已经写过盘时不再重复保存
-                    if (dirty) save(script, editRevision)
+                    if (dirty) save(current, editRevision)
                 }
         }
     }
@@ -94,10 +97,15 @@ internal class ProjectSessionImpl(
     private suspend fun save(script: AssScript, revision: Long) {
         if (closed) return
         runCatching {
-            val serialized = withContext(computeDispatcher) { AssFormat.write(script) }
-            repo.updateContent(projectId, serialized, System.currentTimeMillis())
-        }.onSuccess {
-            if (editRevision == revision) dirty = false
+            withContext(computeDispatcher) {
+                val serialized = AssFormat.write(script)
+                saveMutex.withLock {
+                    if (closed || revision < lastSavedRevision) return@withLock
+                    repo.updateContent(projectId, serialized, System.currentTimeMillis())
+                    lastSavedRevision = revision
+                    if (editRevision == revision) dirty = false
+                }
+            }
         }
     }
 
@@ -163,10 +171,7 @@ internal class ProjectSessionImpl(
         if (textOnly && s.canUndo && last != null && last.first == eventId && now - last.second <= COALESCE_WINDOW_MS) {
             if (newScript != s.current) {
                 s.amend(newScript)
-                editRevision++
-                dirty = true
-                _script.value = s.current
-                syncFlags()
+                markDirty(s.current)
             }
         } else {
             commit(newScript)
@@ -216,10 +221,7 @@ internal class ProjectSessionImpl(
             val withIds = parsed.withEvents(parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong()) })
             // 作为新撤销点提交（复用 commit 路径，触发防抖回写）
             s.commit(withIds, "restore")
-            editRevision++
-            dirty = true
-            _script.value = s.current
-            syncFlags()
+            markDirty(s.current)
         } catch (e: Exception) {
             // 解析失败：忽略，保持当前脚本不变
         }
@@ -230,33 +232,27 @@ internal class ProjectSessionImpl(
         // 内容未变化：不产生撤销点、不触发自动保存
         if (newScript == s.current) return
         s.commit(newScript, "edit")
-        editRevision++
-        dirty = true
-        _script.value = s.current
-        syncFlags()
+        markDirty(s.current)
     }
 
     override fun undo() {
         lastTextEdit = null
         val s = stack ?: return
-        s.undo()?.let {
-            _script.value = it
-            // 撤销/重做同样改变磁盘上应有的内容
-            editRevision++
-            dirty = true
-            syncFlags()
-        }
+        s.undo()?.let { markDirty(it) }
     }
 
     override fun redo() {
         lastTextEdit = null
         val s = stack ?: return
-        s.redo()?.let {
-            _script.value = it
-            editRevision++
-            dirty = true
-            syncFlags()
-        }
+        s.redo()?.let { markDirty(it) }
+    }
+
+    private fun markDirty(nextScript: AssScript) {
+        val rev = ++editRevision
+        dirty = true
+        _script.value = nextScript
+        _revision.value = rev
+        syncFlags()
     }
 
     private fun syncFlags() {

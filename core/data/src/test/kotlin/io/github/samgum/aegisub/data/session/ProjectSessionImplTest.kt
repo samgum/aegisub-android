@@ -293,6 +293,51 @@ class ProjectSessionImplTest {
         assertTrue(repo.saved.last().contains("Second"))
     }
 
+    @Test fun undo_back_to_initial_script_after_flushed_edit_is_autosaved() = runTest(dispatcher) {
+        val repo = FakeRepo(assSample)
+        val s = session(repo)
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        // S1 -> S2 (flushed) -> S1 (undo, relying purely on debounced autosave)
+        s.editEvent(id) { it.copy(text = "Edited") }
+        s.flush()
+        s.undo()
+        advanceTimeBy(801)
+        advanceUntilIdle()
+        assertEquals(2, repo.saved.size)
+        assertTrue(repo.saved.last().contains("Hello"))
+        assertFalse(repo.saved.last().contains("Edited"))
+    }
+
+    @Test fun concurrent_saves_are_serialized_and_never_clobber_newer_edit() = runTest(dispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val repo = object : FakeRepo(assSample) {
+            override suspend fun updateContent(id: Long, content: String, now: Long) {
+                if (content.contains("First")) gate.await()
+                super.updateContent(id, content, now)
+            }
+        }
+        val s = session(repo)
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "First") }
+        s.flush()
+        advanceTimeBy(1)
+        // 第二次编辑并立即 flush：不能越过仍在写盘的第一次保存导致后完成的旧写盘覆盖新内容
+        s.editEvent(id) { it.copy(text = "Second") }
+        s.flush()
+        advanceTimeBy(1)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, repo.saved.size)
+        assertTrue(repo.saved[0].contains("First"))
+        assertTrue(repo.saved[1].contains("Second"))
+        assertEquals(
+            io.github.samgum.aegisub.data.hotkeys.KeyCombo.UNBOUND_COMBO,
+            io.github.samgum.aegisub.data.hotkeys.KeyCombo.decode(io.github.samgum.aegisub.data.hotkeys.KeyCombo.UNBOUND),
+        )
+    }
+
     private open class FakeRepo(
         private val content: String = "",
         private val throwOnGet: Boolean = false,

@@ -27,7 +27,9 @@ fun PlayerSurface(player: VideoPlayer, modifier: Modifier = Modifier) {
         AndroidView(
             modifier = modifier,
             factory = { context ->
-                (LayoutInflater.from(context).inflate(R.layout.player_surface_texture, null, false) as PlayerView).apply {
+                @android.annotation.SuppressLint("InflateParams")
+                val playerView = LayoutInflater.from(context).inflate(R.layout.player_surface_texture, null, false) as PlayerView
+                playerView.apply {
                     this.player = exo
                     useController = false
                 }

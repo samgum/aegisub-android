@@ -426,7 +426,5 @@
     <string name="input_invalid_number">请输入有效的数字</string>
     <string name="input_invalid_time">时间格式：H:MM:SS.cc、MM:SS.cc 或秒数</string>
     <string name="input_invalid_int_range">请输入 %1$d–%2$d 之间的整数</string>
-    <string name="input_invalid_number_range">请输入 %1$s–%2$s 之间的数字</string>
-    <string name="input_invalid_fps">请输入 1–240 之间的帧率</string>
     <string name="input_invalid_regex">无效的正则表达式</string>
 </resources>

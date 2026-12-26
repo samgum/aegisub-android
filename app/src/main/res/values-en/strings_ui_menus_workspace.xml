@@ -142,15 +142,10 @@
     <string name="menu_toolbox_find_replace">Find &amp; replace</string>
     <string name="menu_toolbox_shift_times">Shift times</string>
     <string name="menu_toolbox_timing_post">Timing post-processor</string>
-    <string name="menu_toolbox_stitch_overlap">Timing stitch &amp; overlap check</string>
     <string name="menu_toolbox_select_lines">Select lines in bulk</string>
     <string name="menu_toolbox_sort_lines">Sort lines</string>
-    <string name="menu_toolbox_framerate_bookmarks">Frame rate / Bookmarks</string>
-    <string name="menu_toolbox_style_translation">Styles / Translation assistant</string>
     <string name="menu_toolbox_dummy_video">Dummy video canvas</string>
-    <string name="menu_toolbox_jump_details">Jump to frame / Video details</string>
     <string name="menu_toolbox_attachments">Embedded fonts &amp; images</string>
-    <string name="menu_toolbox_props_fonts">Script properties &amp; font check</string>
     <string name="menu_toolbox_tag_show">Tags: fully shown</string>
     <string name="menu_toolbox_tag_simplify">Tags: simplified to ☼</string>
     <string name="menu_toolbox_tag_hide">Tags: hidden</string>

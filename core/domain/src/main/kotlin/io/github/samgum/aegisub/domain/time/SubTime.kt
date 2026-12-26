@@ -1,5 +1,8 @@
 package io.github.samgum.aegisub.domain.time
 
+import java.util.Locale
+import kotlin.math.roundToLong
+
 /**
  * 时间值类，内部以微秒（10^-6s）存储，高于 ASS 厘秒与 LRC/SRT 毫秒，保证往返零精度损失。
  * 范围 [0, 10 小时]（对齐 Aegisub）。格式化/解析方法见后续扩展。
@@ -23,7 +26,7 @@ value class SubTime private constructor(val micros: Long) : Comparable<SubTime> 
         val m = (total % 3_600_000) / 60_000
         val s = (total % 60_000) / 1_000
         val mm = total % 1_000
-        return "%02d:%02d:%02d,%03d".format(h, m, s, mm)
+        return "%02d:%02d:%02d,%03d".format(Locale.US, h, m, s, mm)
     }
 
     /** LRC 标签：[mm:ss.xx] / [mm:ss.xxx] / [mm:ss:xx] / [mm:ss:xxx]。 */
@@ -36,11 +39,11 @@ value class SubTime private constructor(val micros: Long) : Comparable<SubTime> 
         return when (format.precision) {
             LrcPrecision.CENTI -> {
                 val cc = fracMicros / 10_000 // 厘秒
-                "[%02d:%02d%s%02d]".format(mm, ss, sep, cc)
+                "[%02d:%02d%s%02d]".format(Locale.US, mm, ss, sep, cc)
             }
             LrcPrecision.MILLI -> {
                 val mmm = fracMicros / 1_000 // 毫秒
-                "[%02d:%02d%s%03d]".format(mm, ss, sep, mmm)
+                "[%02d:%02d%s%03d]".format(Locale.US, mm, ss, sep, mmm)
             }
         }
     }
@@ -53,14 +56,14 @@ value class SubTime private constructor(val micros: Long) : Comparable<SubTime> 
             val m = (total % 3_600_000) / 60_000
             val s = (total % 60_000) / 1_000
             val mm = total % 1_000
-            return "%d:%02d:%02d.%03d".format(h, m, s, mm)
+            return "%d:%02d:%02d.%03d".format(Locale.US, h, m, s, mm)
         }
         val cs = (micros + 5_000) / 10_000 // 厘秒，5ms 半向上取整（对齐 Aegisub）
         val h = cs / 360_000
         val m = (cs % 360_000) / 6_000
         val s = (cs % 6_000) / 100
         val cc = cs % 100
-        return "%d:%02d:%02d.%02d".format(h, m, s, cc)
+        return "%d:%02d:%02d.%02d".format(Locale.US, h, m, s, cc)
     }
 
     companion object {
@@ -92,7 +95,7 @@ value class SubTime private constructor(val micros: Long) : Comparable<SubTime> 
                 1 -> frac.toLong() * 100_000     // 十分之一秒
                 2 -> frac.toLong() * 10_000      // 厘秒
                 3 -> frac.toLong() * 1_000       // 毫秒
-                else -> ("0.$frac".toDouble() * 1_000_000).toLong()
+                else -> ("0.$frac".toDouble() * 1_000_000).roundToLong()
             }
             return ofMicros(micros)
         }

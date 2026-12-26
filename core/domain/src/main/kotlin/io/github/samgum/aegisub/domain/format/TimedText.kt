@@ -48,7 +48,7 @@ object TimedText {
      * 按时间轴行切分字幕块：遇到新的时间轴行即开始新提示，因此空行里带空格、缺失序号、连在一起的提示都能正确切开。
      */
     fun splitCues(text: String): List<Cue> {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').split('\n')
         val cues = mutableListOf<Cue>()
         var current: Cue? = null
         var pendingId = ""
@@ -101,7 +101,7 @@ object TimedText {
             val rgb = hex.toLongOrNull(16)?.toInt()
             if (rgb != null && hex.length == 6) {
                 val r = (rgb shr 16) and 0xFF; val g = (rgb shr 8) and 0xFF; val b = rgb and 0xFF
-                "{\\c&H${"%02X%02X%02X".format(b, g, r)}&}"
+                "{\\c&H${"%02X%02X%02X".format(java.util.Locale.US, b, g, r)}&}"
             } else "" // 命名色不转换，仅去掉标签
         }
         s = simpleTag.replace(s) { m ->

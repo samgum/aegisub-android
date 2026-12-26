@@ -20,9 +20,9 @@ sealed interface DialogueBlock {
     /** 注释块，以 {*} 或空 {} 标记。 */
     data class Comment(override val text: String) : DialogueBlock
 
-    /** 覆盖标签块，包含零个或多个 [AssOverrideTag]。 */
-    data class Override(val tags: List<AssOverrideTag>) : DialogueBlock {
-        override val text: String get() = "{" + tags.joinToString("") { it.toString() } + "}"
+    /** 覆盖标签块，包含一个或多个 [AssOverrideTag]，以及首个 `\` 之前可能存在的注释前缀。 */
+    data class Override(val tags: List<AssOverrideTag>, val prefix: String = "") : DialogueBlock {
+        override val text: String get() = "{" + prefix + tags.joinToString("") { it.toString() } + "}"
     }
 
     /** 绘图指令块。 */
@@ -51,8 +51,9 @@ sealed interface DialogueBlock {
                     blocks += block
                     if (block is Override) {
                         for (tag in block.tags) {
-                            if (tag.name == "p") {
-                                drawingScale = tag.rawValue.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            when (tag.name) {
+                                "p" -> drawingScale = tag.rawValue.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+                                "r" -> drawingScale = 0
                             }
                         }
                     }
@@ -70,10 +71,13 @@ sealed interface DialogueBlock {
         /** 解析花括号内部内容，决定是 Comment 还是 Override。 */
         private fun parseOverrideBlock(inner: String): DialogueBlock {
             // 空块、以 * 开头的块、或不含任何反斜杠的块视为注释
-            if (inner.isEmpty() || inner.startsWith("*") || !inner.contains('\\')) return Comment(inner)
+            if (inner.isEmpty() || inner.startsWith("*")) return Comment(inner)
+            val firstSlash = inner.indexOf('\\')
+            if (firstSlash < 0) return Comment(inner)
 
+            val prefix = inner.substring(0, firstSlash)
             val tags = mutableListOf<AssOverrideTag>()
-            var i = inner.indexOf('\\')
+            var i = firstSlash
             while (i < inner.length) {
                 i++ // 跳过 '\'
                 val start = i
@@ -92,13 +96,15 @@ sealed interface DialogueBlock {
                 val nameEnd = parseTagNameEnd(seg)
                 tags += AssOverrideTag(seg.substring(0, nameEnd), seg.substring(nameEnd))
             }
-            return Override(tags)
+            return if (tags.isEmpty()) Comment(inner) else Override(tags, prefix)
         }
 
-        /** 解析标签名结束位置：支持 `\1c..\4c` / `\1a..\4a` 与常规字母标签名。 */
+        /** 解析标签名结束位置：支持 `\1c..\4c` / `\1a..\4a`、`\fn<字体名>`、`\r<样式名>` 与常规 ASCII 字母标签名。 */
         private fun parseTagNameEnd(seg: String): Int {
             if (seg.length >= 2 && seg[0] in '1'..'4' && (seg[1] == 'c' || seg[1] == 'a')) return 2
-            return seg.indexOfFirst { !it.isLetter() }.let { if (it < 0) seg.length else it }
+            if (seg.startsWith("fn")) return 2
+            if (seg.startsWith("r") && !seg.startsWith("rnd")) return 1
+            return seg.indexOfFirst { it !in 'a'..'z' && it !in 'A'..'Z' }.let { if (it < 0) seg.length else it }
         }
 
         /** 由块列表重建文本（与原文本在合法输入上一致）。 */

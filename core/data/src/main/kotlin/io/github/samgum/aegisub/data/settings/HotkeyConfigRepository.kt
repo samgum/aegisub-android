@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 /**
@@ -29,11 +30,13 @@ class DataStoreHotkeyConfigRepository(
     private val store: DataStore<Preferences>,
 ) : HotkeyConfigRepository {
 
-    override val bindings: Flow<Map<String, String>> = store.data.map { prefs ->
-        prefs.asMap().mapNotNull { (key, value) ->
-            (value as? String)?.let { key.name to it }
-        }.toMap()
-    }
+    override val bindings: Flow<Map<String, String>> = store.data
+        .map { prefs ->
+            prefs.asMap().mapNotNull { (key, value) ->
+                (value as? String)?.let { key.name to it }
+            }.toMap()
+        }
+        .catch { emit(emptyMap()) }
 
     override suspend fun setBinding(action: String, combo: String) {
         store.edit { it[stringPreferencesKey(action)] = combo }

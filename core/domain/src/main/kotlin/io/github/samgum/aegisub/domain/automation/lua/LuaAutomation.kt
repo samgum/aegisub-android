@@ -118,8 +118,14 @@ class LuaAutomation private constructor(
         private val globalPatternRewrites = java.util.concurrent.atomic.AtomicInteger(0)
 
         /** 无状态的 Lua 模式包装器：不引用 LuaAutomation 实例，避免被进程级 LuaString.s_metatable 泄漏。 */
-        private class PurePatternWrapper(private val original: LuaValue) : VarArgFunction() {
+        private class PurePatternWrapper(
+            private val original: LuaValue,
+            private val isFind: Boolean = false,
+        ) : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
+                if (isFind && args.narg() >= 4 && args.arg(4).toboolean()) {
+                    return original.invoke(args)
+                }
                 if (args.narg() >= 2 && args.isstring(1) && args.isstring(2)) {
                     val pattern = args.checkjstring(2)
                     val fixed = escapeStrayClosingBraces(pattern)
@@ -139,7 +145,7 @@ class LuaAutomation private constructor(
             for (name in listOf("find", "gmatch", "gsub", "match")) {
                 val original = table.get(name)
                 if (original.isfunction() && original !is PurePatternWrapper) {
-                    table.set(name, PurePatternWrapper(original))
+                    table.set(name, PurePatternWrapper(original, isFind = name == "find"))
                 }
             }
         }
@@ -305,13 +311,9 @@ class LuaAutomation private constructor(
                 while i <= #s do local l = u8len(s:byte(i)); i = i + l; n = n + 1 end
                 return n
             end
-            function M.charwidth(ch)
-                local b = ch:byte(1)
-                if not b then return 0 end
-                local l = u8len(b)
-                if l == 1 then return (b >= 0x20 and b ~= 0x7F) and 1 or 0 end
-                if l == 2 then return 1 end
-                return 2
+            function M.charwidth(s, i)
+                local b = s:byte(i or 1)
+                return b and u8len(b) or 0
             end
             function M.codepoint(s, i, j)
                 i = i or 1
@@ -773,15 +775,14 @@ class LuaAutomation private constructor(
         val unicodeModule = loadUnicodeModule()
         ag.set("unicode", unicodeModule)
         globals.get("package").get("loaded").set("aegisub.unicode", unicodeModule)
-        // aegisub.parse_karaoke_data(line)：把一行按 \k/\kf/\ko 拆成从 0 起始的音节表（karaskel 依赖）
+        // aegisub.parse_karaoke_data(line)：把一行按 \k/\kf/\ko 拆成从 0 起始的音节表（时间相对于行起点，karaskel 依赖）
         ag.set("parse_karaoke_data", object : OneArgFunction() {
             override fun call(line: LuaValue): LuaValue {
                 checkCancelled()
                 val lt = line.checktable()
                 val text = lt.get("text").checkjstring()
-                val startTime = lt.get("start_time").optlong(0)
                 val kara = LuaTable()
-                var cur = newSyllable(startTime)
+                var cur = newSyllable(0L, "")
                 kara.set(0, cur)
                 var idx = 0
                 var pos = 0
@@ -799,12 +800,12 @@ class LuaAutomation private constructor(
                     val block = m.value
                     val k = kTagRe.find(block)
                     if (k != null) {
-                        // 上一个音节在此结束，新音节从该标签开始、时长为 \k 的厘秒数
+                        // 上一个音节在此结束，新音节从该标签开始、时长为 \k 的厘秒数（相对于行起点 0ms）
                         val startMs = cur.get("start_time").optlong(0) + cur.get("duration").optlong(0)
                         cur.setv("end_time", startMs)
                         idx += 1
                         val durMs = ((k.groupValues[2].toDoubleOrNull() ?: 0.0) * 10.0).toLong()
-                        cur = newSyllable(startMs)
+                        cur = newSyllable(startMs, k.groupValues[1])
                         cur.setv("duration", durMs)
                         cur.setv("end_time", startMs + durMs)
                         cur.setv("text", block)
@@ -817,9 +818,9 @@ class LuaAutomation private constructor(
                 return kara
             }
 
-            private fun newSyllable(startMs: Long): LuaTable = LuaTable().also {
+            private fun newSyllable(startMs: Long, tag: String): LuaTable = LuaTable().also {
                 it.setv("start_time", startMs); it.setv("end_time", startMs); it.setv("duration", 0L)
-                it.setv("text", ""); it.setv("text_stripped", "")
+                it.setv("tag", tag); it.setv("text", ""); it.setv("text_stripped", "")
             }
         })
 

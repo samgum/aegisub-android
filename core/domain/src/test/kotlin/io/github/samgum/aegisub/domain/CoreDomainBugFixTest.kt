@@ -6,8 +6,12 @@ import io.github.samgum.aegisub.domain.edit.ResolutionResampler
 import io.github.samgum.aegisub.domain.edit.TimePostProcess
 import io.github.samgum.aegisub.domain.edit.VisualTags
 import io.github.samgum.aegisub.domain.format.AssFormat
+import io.github.samgum.aegisub.domain.format.EncoreFormat
 import io.github.samgum.aegisub.domain.format.FormatRegistry
+import io.github.samgum.aegisub.domain.format.LrcFormat
+import io.github.samgum.aegisub.domain.format.MicroDvdFormat
 import io.github.samgum.aegisub.domain.format.SrtFormat
+import io.github.samgum.aegisub.domain.format.TranStationFormat
 import io.github.samgum.aegisub.domain.format.VttFormat
 import io.github.samgum.aegisub.domain.format.mkv.MatroskaDemuxer
 import io.github.samgum.aegisub.domain.model.AssEvent
@@ -16,7 +20,11 @@ import io.github.samgum.aegisub.domain.model.AssOverrideTag
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.DialogueBlock
+import io.github.samgum.aegisub.domain.model.Margins
+import io.github.samgum.aegisub.domain.parse.DialogueTokenType
+import io.github.samgum.aegisub.domain.parse.DialogueTokenizer
 import io.github.samgum.aegisub.domain.sgmy.PairedPunctuationChecker
+import io.github.samgum.aegisub.domain.time.LrcTimeFormat
 import io.github.samgum.aegisub.domain.time.SubTime
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
@@ -328,5 +336,211 @@ class CoreDomainBugFixTest {
         assertEquals(2000L, cues[1].timeMs)
         assertEquals(1000L, cues[1].durationMs)
         assertEquals("Second", cues[1].raw)
+    }
+
+    // ---- Second-pass regression tests ----
+
+    @Test fun lua_plain_find_brace_unicode_charwidth_and_relative_karaoke_data() {
+        val src = """
+            include("karaskel.lua")
+            aegisub.register_macro("Check", "", function(subs)
+              local f1, f2 = string.find("a}b", "}", 1, true)
+              assert(f1 == 2 and f2 == 2, "plain string.find failed: " .. tostring(f1))
+              local m1, m2 = ("a}b"):find("}", 1, true)
+              assert(m1 == 2 and m2 == 2, "plain method :find failed: " .. tostring(m1))
+
+              assert(aegisub.unicode.charwidth("＃a", 1) == 3, "UTF-8 3-byte charwidth")
+              assert(aegisub.unicode.charwidth("＃a", 4) == 1, "ASCII charwidth at offset")
+              assert(aegisub.unicode.charwidth("", 1) == 0, "empty charwidth")
+
+              local line = subs[#subs]
+              local kara = aegisub.parse_karaoke_data(line)
+              assert(kara[0].start_time == 0 and kara[0].end_time == 0 and kara[0].tag == "", "syl 0")
+              assert(kara[1].start_time == 0 and kara[1].end_time == 500 and kara[1].tag == "k", "syl 1")
+              assert(kara[2].start_time == 500 and kara[2].end_time == 1300 and kara[2].tag == "kf", "syl 2")
+
+              local meta, styles = karaskel.collect_head(subs, true)
+              karaskel.preproc_line(subs, meta, styles, line)
+              assert(line.kara.n == 1, "＃ should merge multi-highlight into syl 1, got " .. tostring(line.kara.n))
+              assert(line.kara[1].duration == 1300, "merged duration")
+            end)
+        """.trimIndent()
+        val script = AssScript(
+            info = persistentListOf(AssInfo("PlayResX", "640"), AssInfo("PlayResY", "480")),
+            styles = persistentListOf(AssStyle()),
+            events = persistentListOf(
+                AssEvent(id = 0, start = SubTime.ofMillis(2000), end = SubTime.ofMillis(4000), text = "{\\k50}歌|！うた{\\kf80}＃"),
+            ),
+        )
+        val r = LuaAutomation.load(src).run(0, script, emptySet(), null, object : LuaAutomation.Host {
+            override fun displayDialog(controls: List<LuaAutomation.LuaDialogControl>, buttons: List<String>): Int? = null
+        })
+        assertNull(r.error) { r.error }
+    }
+
+    @Test fun dialogue_block_parses_fn_r_note_prefix_and_resets_drawing_on_r() {
+        val raw = "{note\\fn微软雅黑\\rSign\\rnd10\\pos(10,20)}Hi"
+        val blocks = DialogueBlock.parse(raw)
+        val ov = blocks[0] as DialogueBlock.Override
+        assertEquals("note", ov.prefix)
+        assertEquals(
+            listOf(
+                AssOverrideTag("fn", "微软雅黑"),
+                AssOverrideTag("r", "Sign"),
+                AssOverrideTag("rnd", "10"),
+                AssOverrideTag("pos", "(10,20)"),
+            ),
+            ov.tags,
+        )
+        assertEquals(raw, DialogueBlock.toText(blocks))
+
+        val emptySlash = DialogueBlock.parse("{note\\}")
+        assertEquals(listOf(DialogueBlock.Comment("note\\")), emptySlash)
+
+        val resetDrawing = "{\\p1}m 0 0 l 10 10{\\rDefault}PlainAfterReset"
+        val dBlocks = DialogueBlock.parse(resetDrawing)
+        assertEquals(DialogueBlock.Drawing("m 0 0 l 10 10", 1), dBlocks[1])
+        assertEquals(DialogueBlock.Plain("PlainAfterReset"), dBlocks[3])
+        assertEquals("PlainAfterReset", AssEvent(text = resetDrawing).strippedText)
+    }
+
+    @Test fun dialogue_tokenizer_stops_unclosed_paren_at_brace_and_parses_indexed_tags() {
+        val unclosed = "{\\pos(100,200}Hello"
+        val toks = DialogueTokenizer.tokenize(unclosed)
+        assertEquals(unclosed.length, toks.sumOf { it.length })
+        assertTrue(toks.any { it.type == DialogueTokenType.OVR_END })
+        assertEquals(DialogueTokenType.TEXT, toks.last().type)
+        assertEquals(5, toks.last().length)
+
+        val indexed = "{\\1c&H00FF00&\\4a&H80&}"
+        val idxToks = DialogueTokenizer.tokenize(indexed)
+        assertEquals(indexed.length, idxToks.sumOf { it.length })
+        val tagNames = idxToks.filter { it.type == DialogueTokenType.TAG_NAME }
+        assertEquals(listOf(2, 2), tagNames.map { it.length })
+    }
+
+    @Test fun matroska_demuxer_handles_scaled_overlap_unknown_size_cluster_and_bad_vint() {
+        fun unknownSizeCluster(payload: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write(byteArrayOf(0x1F, 0x43, 0xB6.toByte(), 0x75))
+            out.write(0xFF) // 1-byte all-ones unknown size
+            out.write(payload)
+            return out.toByteArray()
+        }
+
+        val infoEl = ebmlElement(0x1549A966L, ebmlElement(0x2AD7B1L, uintBytes(2_000_000L, 4)))
+        val tracksEl = ebmlElement(
+            0x1654AE6BL,
+            ebmlElement(
+                0xAEL,
+                concat(
+                    ebmlElement(0xD7L, uintBytes(2, 1)),
+                    ebmlElement(0x83L, uintBytes(0x11, 1)),
+                    ebmlElement(0x86L, "S_TEXT/UTF8".toByteArray()),
+                ),
+            ),
+        )
+
+        // Malformed SimpleBlock: size=4, first byte 0x02 claims 7-byte VINT (must not read past c.end)
+        val badVintBlock = ebmlElement(0xA3L, byteArrayOf(0x02, 0x00, 0x00, 0x00))
+
+        // Cue 1 at 1000ms (500 ticks), BlockDuration = 2000 ticks (= 4000ms -> ends at 5000ms).
+        // Note: unscaled raw 2000 satisfies 1000 + 2000 <= 3500 (cue 2 start), so unscaled fallback would wrongly pick 2000ms!
+        val bg1 = ebmlElement(
+            0xA0L,
+            concat(
+                ebmlElement(0xA1L, concat(byteArrayOf(0x82.toByte()), uintBytes(500, 2), byteArrayOf(0), "First".toByteArray())),
+                ebmlElement(0x9BL, uintBytes(2000, 2)),
+            ),
+        )
+        // Non-target track Block inside BlockGroup (pre-filtered by track number)
+        val videoBg = ebmlElement(
+            0xA0L,
+            ebmlElement(0xA1L, concat(byteArrayOf(0x81.toByte()), uintBytes(600, 2), byteArrayOf(0), ByteArray(64))),
+        )
+        val cluster1 = unknownSizeCluster(
+            concat(ebmlElement(0xE7L, uintBytes(0, 1)), badVintBlock, videoBg, bg1),
+        )
+
+        // Sibling Cluster 2 starting at 1750 ticks (= 3500ms)
+        val sb2 = ebmlElement(
+            0xA3L,
+            concat(byteArrayOf(0x82.toByte()), uintBytes(0, 2), byteArrayOf(0), "Second".toByteArray()),
+        )
+        val cluster2 = ebmlElement(
+            0x1F43B675L,
+            concat(ebmlElement(0xE7L, uintBytes(1750, 2)), sb2),
+        )
+
+        val mkv = concat(
+            ebmlElement(0x1A45DFA3L, byteArrayOf()),
+            ebmlElement(0x18538067L, concat(infoEl, tracksEl, cluster1, cluster2)),
+        )
+        val cues = MatroskaDemuxer.extractTrack(ByteArrayInputStream(mkv), 2)
+        assertEquals(2, cues.size)
+        assertEquals(1000L, cues[0].timeMs)
+        assertEquals(4000L, cues[0].durationMs)
+        assertEquals("First", cues[0].raw)
+        assertEquals(3500L, cues[1].timeMs)
+        assertEquals("Second", cues[1].raw)
+    }
+
+    @Test fun bom_prefixed_formats_and_compact_vtt_header_parse_first_cue() {
+        val ass = "\uFEFF[Script Info]\nTitle: BOM\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi ASS"
+        assertEquals("BOM", AssFormat.read(ass).getScriptInfo("Title"))
+        assertEquals("Hi ASS", AssFormat.read(ass).events.single().text)
+
+        val vttNoBlank = "\uFEFFWEBVTT - Compact\n00:00:01.000 --> 00:00:02.000\nHi VTT\n"
+        val vttEv = VttFormat.read(vttNoBlank).events.single()
+        assertEquals("", vttEv.actor)
+        assertEquals("Hi VTT", vttEv.text)
+
+        val srt = "\uFEFF1\n00:00:01,000 --> 00:00:02,000\nHi SRT\n"
+        assertEquals("Hi SRT", SrtFormat.read(srt).events.single().text)
+
+        val lrc = "\uFEFF[00:01.00]First LRC\n[00:02.00]Second LRC\n"
+        assertTrue(LrcFormat.canRead(lrc))
+        assertEquals(listOf("First LRC", "Second LRC"), LrcFormat.read(lrc).events.map { it.text })
+
+        val sub = "\uFEFF{0}{25}First SUB\n"
+        assertTrue(MicroDvdFormat.canRead(sub))
+        assertEquals("First SUB", MicroDvdFormat.read(sub).events.single().text)
+
+        val tran = "\uFEFFSUB[0 N 00:00:01:00>00:00:02:00]\nHi Tran\n\nSUB[\n"
+        assertTrue(TranStationFormat.canRead(tran))
+        assertEquals("Hi Tran", TranStationFormat.read(tran).events.single().text)
+
+        val enc = "\uFEFF1 00:00:01;00 00:00:02;00 Hi Encore\n"
+        assertTrue(EncoreFormat.canRead(enc))
+        assertEquals("Hi Encore", EncoreFormat.read(enc).events.single().text)
+    }
+
+    @Test fun resampler_scales_style_scalex_and_nonzero_event_margins() {
+        val script = AssScript(
+            info = persistentListOf(AssInfo("PlayResX", "384"), AssInfo("PlayResY", "288")),
+            styles = persistentListOf(AssStyle(scaleX = 100.0, scaleY = 100.0)),
+            events = persistentListOf(
+                AssEvent(id = 1, margins = Margins(10, 0, 20), text = "Hi"),
+            ),
+        )
+        val res = ResolutionResampler.rescale(script, 384, 288, 1920, 1080)
+        assertEquals(133.33, res.styles.single().scaleX, 1e-6)
+        assertEquals(Margins(50, 0, 75), res.events.single().margins)
+    }
+
+    @Test fun subtime_uses_us_locale_digits_and_rounds_lrc_fractional_micros() {
+        val prev = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale("ar"))
+            val t = SubTime.ofMillis(1_500)
+            assertEquals("00:00:01,500", t.toSrtString())
+            assertEquals("[00:01.50]", t.toLrcString(LrcTimeFormat.XX))
+            assertEquals("0:00:01.50", t.toAssString(msPrecision = false))
+            assertEquals("0:00:01.500", t.toAssString(msPrecision = true))
+        } finally {
+            Locale.setDefault(prev)
+        }
+        // 0.0157 * 1_000_000 == 15699.999999999998 in IEEE-754
+        assertEquals(15_700L, SubTime.parseLrc("[00:00.0157]").micros)
     }
 }

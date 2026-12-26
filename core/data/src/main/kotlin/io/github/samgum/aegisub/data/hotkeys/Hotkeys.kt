@@ -52,9 +52,9 @@ data class KeyCombo(val ctrl: Boolean, val shift: Boolean, val alt: Boolean, val
         val UNBOUND_COMBO = KeyCombo(false, false, false, 0L)
 
         fun decode(s: String): KeyCombo? {
+            if (s == UNBOUND) return UNBOUND_COMBO
             val p = s.split("|")
             if (p.size != 4) return null
-            if (p.size == 1 && p[0] == UNBOUND) return UNBOUND_COMBO
             return KeyCombo(p[0] == "1", p[1] == "1", p[2] == "1", p[3].toLongOrNull() ?: return null)
         }
     }

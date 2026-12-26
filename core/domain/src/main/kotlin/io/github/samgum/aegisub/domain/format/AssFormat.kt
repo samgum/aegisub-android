@@ -51,7 +51,7 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
             pendingAttData.setLength(0)
         }
 
-        for (raw in text.lineSequence()) {
+        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
 
