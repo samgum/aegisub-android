@@ -42,8 +42,6 @@ object LyricScrollGenerator {
         CUSTOM("自定义分辨率", 1920, 1080),
     }
 
-    typealias Config = Settings
-
     data class Settings(
         val selectedOnly: Boolean = false,
         val sourceAction: SourceAction = SourceAction.COMMENT_HIDE,

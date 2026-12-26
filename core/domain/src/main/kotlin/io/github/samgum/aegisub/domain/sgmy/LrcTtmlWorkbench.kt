@@ -325,7 +325,7 @@ object LrcTtmlWorkbench {
             prevLine = lineNo
 
             // 检查行内 <mm:ss.xx> 逐字时间戳单调性与尾标时长
-            var wordPrev = strictMs
+            var wordPrev: Long = strictMs
             var scan = cl + 1
             while (scan < trimmed.length) {
                 val lt = trimmed.indexOf('<', scan)

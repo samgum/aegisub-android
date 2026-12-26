@@ -158,7 +158,7 @@ class SgmyFullParityTest {
         )
         val scrollRes = LyricScrollGenerator.generate(
             script,
-            LyricScrollGenerator.Config(
+            LyricScrollGenerator.Settings(
                 languageMode = LyricScrollGenerator.LanguageMode.BILINGUAL,
                 primaryStyle = "JP",
                 secondaryStyle = "CN",
