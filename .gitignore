@@ -15,6 +15,7 @@ captures/
 .navigation/
 
 # ===== Kotlin =====
+.kotlin/
 *.kotlin_metadata
 
 # ===== 本地构建产物 / 日志 =====
