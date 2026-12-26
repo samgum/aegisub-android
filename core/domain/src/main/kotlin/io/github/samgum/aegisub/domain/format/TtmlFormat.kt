@@ -1,7 +1,9 @@
 package io.github.samgum.aegisub.domain.format
 
 import io.github.samgum.aegisub.domain.edit.KaraokeSyllables
+import io.github.samgum.aegisub.domain.edit.ScriptInfoOps
 import io.github.samgum.aegisub.domain.model.AssEvent
+import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.time.SubTime
 import kotlinx.collections.immutable.toPersistentList
@@ -14,19 +16,22 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.roundToLong
 
 /**
- * TTML (Timed Text Markup Language) / DFXP 字幕与逐词歌词编解码
- * （完整复刻 samgum/Aegisub SGMY `subtitle_format_ttml.cpp` 并支持双向导出）：
+ * TTML (Timed Text Markup Language) / DFXP 字幕与 Apple Music 逐词歌词编解码
+ * （完整复刻 samgum/Aegisub SGMY `subtitle_format_ttml.cpp` 并支持富元数据双向导出）：
+ * - 支持带长 XML 声明 / 注释 / DOCTYPE 前导的 `canRead` 嗅探
  * - 支持时钟时间（`HH:MM:SS.mmm`、`MM:SS.mmm`、`SS.mmm`）与偏移时间（`ms`、`s`、`m`、`h`）
- * - 支持 `<p begin="..." end="..." dur="...">`、`<br/>` → `\N`
- * - 支持逐词 `<span begin="..." end="...">` 自动转换为 ASS `{\kf<cs>}` 扫词卡拉OK
- * - 支持 Apple Music `ttm:role="x-bg"` 和声背景人声自动拆分为并行事件行
- * - 支持无时间轴 `<p>`（`itunes:timing="None"`）纯歌词导入
+ * - 支持 `<head>` 中的 `<ttm:title>`、`<ttm:agent xml:id="...">` ↔ `AssEvent.actor`
+ * - 支持 `<iTunesMetadata>` 中的 `<translations>` 与 `<transliterations>` 按 `itunes:key` 关联导入
+ * - 支持 `<div itunes:songPart="...">` 段落标记
+ * - 支持 `<span ttm:role="x-bg">` 内嵌多层逐词 `<span>`（`hasTimedChildSpan` 递归展开）拆分为并行和声行
  *
  * @author 伤感咩吖
  */
 object TtmlFormat : SubtitleFormat {
     override val name = "ttml"
     override val extensions = listOf(".ttml", ".dfxp")
+
+    private val ROOT_TT_RE = Regex("""<(?:[a-zA-Z0-9_-]+:)?tt(?:\s|>|/)""")
 
     private data class TtmlSegment(
         val beginMs: Long,
@@ -39,12 +44,14 @@ object TtmlFormat : SubtitleFormat {
         val beginMs: Long,
         val endMs: Long,
         val text: String,
+        val actor: String = "",
+        val effect: String = "",
     )
 
     override fun canRead(content: String): Boolean {
         val trimmed = content.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         if (!trimmed.startsWith("<")) return false
-        return Regex("""<(?:[a-zA-Z0-9_]+:)?tt(?:\s|>)""").containsMatchIn(trimmed.take(1024))
+        return ROOT_TT_RE.containsMatchIn(trimmed.take(8192))
     }
 
     /** 解析 TTML 时钟或偏移时间为毫秒；非法返回 -1L。 */
@@ -124,6 +131,22 @@ object TtmlFormat : SubtitleFormat {
         }
     }
 
+    /** 检查 `<span ttm:role="x-bg" begin="...">` 内部是否还嵌套了带时间码的子 `<span>`。 */
+    private fun hasTimedChildSpan(parent: Element): Boolean {
+        val children = parent.childNodes
+        for (i in 0 until children.length) {
+            val child = children.item(i)
+            if (child.nodeType == Node.ELEMENT_NODE) {
+                val childEl = child as Element
+                if (localName(childEl) == "span" && attrByLocalName(childEl, "begin") != null) {
+                    return true
+                }
+                if (hasTimedChildSpan(childEl)) return true
+            }
+        }
+        return false
+    }
+
     private fun buildParagraphContent(
         parent: Node,
         plain: StringBuilder,
@@ -158,14 +181,20 @@ object TtmlFormat : SubtitleFormat {
                             val beginAttr = attrByLocalName(el, "begin")
                             val endAttr = attrByLocalName(el, "end")
                             val roleAttr = attrByLocalName(el, "role") ?: ""
+                            // x-translation / x-roman 行内辅助标注若直接嵌在 <p> 中，不混入主唱逐词链
+                            if (roleAttr == "x-translation" || roleAttr == "x-roman") continue
                             val isBg = bgVoice || roleAttr.startsWith("x-bg")
-                            val spanText = collectVisibleText(el)
-                            val spanBegin = if (beginAttr != null) parseTtmlTimeMs(beginAttr) else -1L
-                            val spanEnd = if (endAttr != null) parseTtmlTimeMs(endAttr) else -1L
-                            if (spanBegin >= 0L && spanText.isNotEmpty()) {
-                                segments += TtmlSegment(spanBegin, spanEnd, spanText, isBg)
-                            } else if (spanText.isNotEmpty()) {
+                            if (hasTimedChildSpan(el)) {
                                 buildParagraphContent(el, plain, segments, isBg)
+                            } else {
+                                val spanText = collectVisibleText(el)
+                                val spanBegin = if (beginAttr != null) parseTtmlTimeMs(beginAttr) else -1L
+                                val spanEnd = if (endAttr != null) parseTtmlTimeMs(endAttr) else -1L
+                                if (spanBegin >= 0L && spanText.isNotEmpty()) {
+                                    segments += TtmlSegment(spanBegin, spanEnd, spanText, isBg)
+                                } else if (spanText.isNotEmpty()) {
+                                    buildParagraphContent(el, plain, segments, isBg)
+                                }
                             }
                         }
                         else -> buildParagraphContent(el, plain, segments, bgVoice)
@@ -174,6 +203,12 @@ object TtmlFormat : SubtitleFormat {
             }
         }
     }
+
+    private data class AuxTextEntry(
+        val lang: String,
+        val kind: String, // "translation" | "transliteration"
+        val element: Element,
+    )
 
     override fun read(text: String, options: ReadOptions): AssScript {
         val factory = DocumentBuilderFactory.newInstance().apply {
@@ -186,9 +221,69 @@ object TtmlFormat : SubtitleFormat {
         val root = doc.documentElement ?: error("Invalid TTML: missing root element")
         require(localName(root) == "tt") { "Invalid TTML: root element is not <tt>" }
 
+        var titleValue: String? = null
+        val agentMap = LinkedHashMap<String, String>()
+        val auxByKey = LinkedHashMap<String, MutableList<AuxTextEntry>>()
+
+        fun parseHeadNode(node: Node) {
+            if (node.nodeType != Node.ELEMENT_NODE) return
+            val el = node as Element
+            when (localName(el)) {
+                "title" -> {
+                    val t = collectVisibleText(el).trim()
+                    if (t.isNotEmpty() && titleValue == null) titleValue = t
+                    return
+                }
+                "agent" -> {
+                    val id = attrByLocalName(el, "id")?.trim().orEmpty()
+                    if (id.isNotEmpty()) {
+                        var agentName = ""
+                        val ch = el.childNodes
+                        for (i in 0 until ch.length) {
+                            val c = ch.item(i)
+                            if (c.nodeType == Node.ELEMENT_NODE && localName(c) == "name") {
+                                val nm = collectVisibleText(c).trim()
+                                if (nm.isNotEmpty()) {
+                                    agentName = nm
+                                    break
+                                }
+                            }
+                        }
+                        if (agentName.isEmpty()) agentName = collectVisibleText(el).trim()
+                        agentMap[id] = agentName.ifEmpty { id }
+                    }
+                    return
+                }
+                "translation", "transliteration" -> {
+                    val kind = localName(el)
+                    val lang = attrByLocalName(el, "lang")?.trim().orEmpty()
+                    val ch = el.childNodes
+                    for (i in 0 until ch.length) {
+                        val c = ch.item(i)
+                        if (c.nodeType == Node.ELEMENT_NODE && localName(c) == "text") {
+                            val textEl = c as Element
+                            val forKey = attrByLocalName(textEl, "for")?.trim().orEmpty()
+                            if (forKey.isNotEmpty()) {
+                                auxByKey.getOrPut(forKey) { mutableListOf() } += AuxTextEntry(lang, kind, textEl)
+                            }
+                        }
+                    }
+                    return
+                }
+            }
+            val children = el.childNodes
+            for (i in 0 until children.length) parseHeadNode(children.item(i))
+        }
+
+        val rootChildren = root.childNodes
+        for (i in 0 until rootChildren.length) {
+            val child = rootChildren.item(i)
+            if (child.nodeType == Node.ELEMENT_NODE && localName(child) == "head") {
+                parseHeadNode(child)
+            }
+        }
+
         val paragraphs = mutableListOf<TtmlParagraph>()
-        val stack = ArrayDeque<Node>()
-        stack.addLast(root)
 
         fun karaokeCs(ms: Long): Long = (ms + 5L) / 10L
 
@@ -211,18 +306,46 @@ object TtmlFormat : SubtitleFormat {
             }
         }
 
-        while (stack.isNotEmpty()) {
-            val cur = stack.removeLast()
-            if (cur.nodeType != Node.ELEMENT_NODE) continue
-            val el = cur as Element
-            if (localName(el) == "p") {
+        fun renderAuxElement(el: Element, fallbackBegin: Long, fallbackEnd: Long): Pair<Pair<Long, Long>, String>? {
+            val plain = StringBuilder()
+            val segs = mutableListOf<TtmlSegment>()
+            buildParagraphContent(el, plain, segs)
+            val preamble = plain.toString().trimStart()
+            return if (segs.isNotEmpty()) {
+                val sorted = segs.sortedBy { it.beginMs }
+                val b = if (fallbackEnd > fallbackBegin) fallbackBegin else sorted.first().beginMs
+                val e = if (fallbackEnd > b) {
+                    fallbackEnd
+                } else {
+                    sorted.maxOf { if (it.endMs > it.beginMs) it.endMs else it.beginMs + 500L }.coerceAtLeast(b)
+                }
+                val txt = (preamble + buildKaraokeChain(sorted, b, e)).trim()
+                if (txt.isEmpty()) null else (b to e) to txt
+            } else {
+                val txt = preamble.trim()
+                if (txt.isEmpty()) null else (fallbackBegin to fallbackEnd) to txt
+            }
+        }
+
+        fun walkBody(node: Node, inheritedSongPart: String, inheritedAgent: String) {
+            if (node.nodeType != Node.ELEMENT_NODE) return
+            val el = node as Element
+            val tag = localName(el)
+            if (tag == "head") return
+
+            val curSongPart = attrByLocalName(el, "songPart")?.trim()?.takeIf { it.isNotEmpty() } ?: inheritedSongPart
+            val curAgentId = attrByLocalName(el, "agent")?.trim()?.takeIf { it.isNotEmpty() } ?: inheritedAgent
+
+            if (tag == "p") {
                 val beginAttr = attrByLocalName(el, "begin")
                 val endAttr = attrByLocalName(el, "end")
                 val durAttr = attrByLocalName(el, "dur")
+                val itunesKey = attrByLocalName(el, "key")?.trim().orEmpty()
+                val actorName = if (curAgentId.isNotEmpty()) (agentMap[curAgentId] ?: curAgentId) else ""
 
                 var beginMs = if (beginAttr != null) parseTtmlTimeMs(beginAttr) else -1L
                 val paragraphTimed = beginMs >= 0L
-                if (!paragraphTimed && beginAttr != null) continue
+                if (!paragraphTimed && beginAttr != null) return
                 if (!paragraphTimed) beginMs = 0L
 
                 var endMs = when {
@@ -256,25 +379,50 @@ object TtmlFormat : SubtitleFormat {
                         val harmonyStart = maxOf(beginMs, bgSegs.first().beginMs)
                         val harmonyEnd = maxOf(endMs, harmonyStart)
                         val harmonyText = buildKaraokeChain(bgSegs, harmonyStart, harmonyEnd).trim()
-                        if (leadText.isNotEmpty()) paragraphs += TtmlParagraph(beginMs, endMs, leadText)
-                        if (harmonyText.isNotEmpty()) paragraphs += TtmlParagraph(harmonyStart, harmonyEnd, harmonyText)
-                        continue
+                        if (leadText.isNotEmpty()) {
+                            paragraphs += TtmlParagraph(beginMs, endMs, leadText, actor = actorName, effect = curSongPart)
+                        }
+                        if (harmonyText.isNotEmpty()) {
+                            paragraphs += TtmlParagraph(harmonyStart, harmonyEnd, harmonyText, actor = actorName, effect = curSongPart)
+                        }
+                    } else {
+                        val fullText = (preamble + buildKaraokeChain(sortedSegs, beginMs, endMs)).trim()
+                        if (fullText.isNotEmpty()) {
+                            paragraphs += TtmlParagraph(beginMs, endMs, fullText, actor = actorName, effect = curSongPart)
+                        }
                     }
-
-                    val fullText = (preamble + buildKaraokeChain(sortedSegs, beginMs, endMs)).trim()
-                    if (fullText.isNotEmpty()) paragraphs += TtmlParagraph(beginMs, endMs, fullText)
                 } else {
                     val textBody = preamble.trim()
-                    if (textBody.isNotEmpty()) paragraphs += TtmlParagraph(beginMs, endMs, textBody)
+                    if (textBody.isNotEmpty()) {
+                        paragraphs += TtmlParagraph(beginMs, endMs, textBody, actor = actorName, effect = curSongPart)
+                    }
                 }
-                continue
+
+                // 展开该行关联的 <iTunesMetadata> 翻译与罗马音音译
+                if (itunesKey.isNotEmpty()) {
+                    for (aux in auxByKey[itunesKey].orEmpty()) {
+                        val rendered = renderAuxElement(aux.element, beginMs, endMs) ?: continue
+                        val (times, auxText) = rendered
+                        val eff = if (aux.lang.isNotEmpty()) "${aux.kind}:${aux.lang}" else aux.kind
+                        paragraphs += TtmlParagraph(
+                            beginMs = times.first,
+                            endMs = times.second,
+                            text = auxText,
+                            actor = actorName,
+                            effect = eff,
+                        )
+                    }
+                }
+                return
             }
 
             val children = el.childNodes
-            for (i in children.length - 1 downTo 0) {
-                stack.addLast(children.item(i))
+            for (i in 0 until children.length) {
+                walkBody(children.item(i), curSongPart, curAgentId)
             }
         }
+
+        walkBody(root, "", "")
 
         val sorted = paragraphs.sortedBy { it.beginMs }
         val events = sorted.mapIndexed { idx, p ->
@@ -283,10 +431,19 @@ object TtmlFormat : SubtitleFormat {
                 row = idx,
                 start = SubTime.ofMillis(p.beginMs.coerceAtLeast(0L)),
                 end = SubTime.ofMillis(p.endMs.coerceAtLeast(p.beginMs.coerceAtLeast(0L))),
+                actor = p.actor,
+                effect = p.effect,
                 text = p.text,
             )
         }
-        return AssScript.default().withEvents(events.toPersistentList())
+
+        val defaultScript = AssScript.default()
+        val finalInfo: List<AssInfo> = if (!titleValue.isNullOrEmpty()) {
+            ScriptInfoOps.set(defaultScript.info, "Title", titleValue!!)
+        } else {
+            defaultScript.info
+        }
+        return defaultScript.copy(info = finalInfo.toPersistentList()).withEvents(events.toPersistentList())
     }
 
     private fun formatTtmlClock(ms: Long): String {
@@ -304,35 +461,88 @@ object TtmlFormat : SubtitleFormat {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
 
+    private fun songPartOf(effect: String): String {
+        val trimmed = effect.trim()
+        if (trimmed.isEmpty()) return ""
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (lower == "fx" || lower == "karaoke" || lower == "x-bg" ||
+            lower.startsWith("translation") || lower.startsWith("transliteration") ||
+            lower.startsWith("template") || lower.startsWith("code")
+        ) {
+            return ""
+        }
+        return trimmed
+    }
+
     override fun write(script: AssScript, options: WriteOptions): String = buildString {
+        val dialogueEvents = script.events.filter { !it.comment }
+        val title = (script.getScriptInfo("Title") ?: script.getScriptInfo("ti"))?.trim().orEmpty()
+        val distinctActors = dialogueEvents.map { it.actor.trim() }.filter { it.isNotEmpty() }.distinct()
+        val actorToId = distinctActors.mapIndexed { idx, name -> name to "v${idx + 1}" }.toMap()
+
         appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
-        appendLine("""<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">""")
+        appendLine("""<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal">""")
+        if (title.isNotEmpty() || actorToId.isNotEmpty()) {
+            appendLine("  <head>")
+            appendLine("    <metadata>")
+            if (title.isNotEmpty()) {
+                appendLine("""      <ttm:title>${escapeXml(title)}</ttm:title>""")
+            }
+            for ((actorName, agentId) in actorToId) {
+                appendLine("""      <ttm:agent xml:id="$agentId" type="person"><ttm:name type="full">${escapeXml(actorName)}</ttm:name></ttm:agent>""")
+            }
+            appendLine("    </metadata>")
+            appendLine("  </head>")
+        }
         appendLine("  <body>")
-        appendLine("    <div>")
-        for (event in script.events) {
-            if (event.comment) continue
-            val startAttr = formatTtmlClock(event.start.millis)
-            val endAttr = formatTtmlClock(event.end.millis)
-            val syllables = KaraokeSyllables.parse(event.text)
-            if (syllables.isNotEmpty()) {
-                append("""      <p begin="$startAttr" end="$endAttr">""")
-                var cursorMs = event.start.millis
-                for (syl in syllables) {
-                    val durMs = syl.centiseconds * 10L
-                    val segEnd = (cursorMs + durMs).coerceAtMost(event.end.millis.coerceAtLeast(cursorMs))
-                    if (syl.text.isNotEmpty()) {
-                        val encoded = escapeXml(syl.strippedText).replace("\\N", "<br/>").replace("\\n", "<br/>")
-                        append("""<span begin="${formatTtmlClock(cursorMs)}" end="${formatTtmlClock(segEnd)}">$encoded</span>""")
-                    }
-                    cursorMs += durMs
-                }
-                appendLine("</p>")
+
+        // 按连续的 songPart 分组生成 <div itunes:songPart="..."> 或 <div>
+        val groups = mutableListOf<Pair<String, MutableList<AssEvent>>>()
+        for (ev in dialogueEvents) {
+            val part = songPartOf(ev.effect)
+            if (groups.isEmpty() || groups.last().first != part) {
+                groups += part to mutableListOf(ev)
             } else {
-                val body = escapeXml(event.strippedText).replace("\\N", "<br/>").replace("\\n", "<br/>")
-                appendLine("""      <p begin="$startAttr" end="$endAttr">$body</p>""")
+                groups.last().second += ev
             }
         }
-        appendLine("    </div>")
+        if (groups.isEmpty()) {
+            appendLine("    <div>")
+            appendLine("    </div>")
+        } else {
+            for ((part, evList) in groups) {
+                if (part.isNotEmpty()) {
+                    appendLine("""    <div itunes:songPart="${escapeXml(part)}">""")
+                } else {
+                    appendLine("    <div>")
+                }
+                for (event in evList) {
+                    val startAttr = formatTtmlClock(event.start.millis)
+                    val endAttr = formatTtmlClock(event.end.millis)
+                    val agentId = actorToId[event.actor.trim()]
+                    val agentAttr = if (agentId != null) """ ttm:agent="$agentId"""" else ""
+                    val syllables = if (options.stripTags) emptyList() else KaraokeSyllables.parse(event.text)
+                    if (syllables.isNotEmpty()) {
+                        append("""      <p begin="$startAttr" end="$endAttr"$agentAttr>""")
+                        var cursorMs = event.start.millis
+                        for (syl in syllables) {
+                            val durMs = syl.centiseconds * 10L
+                            val segEnd = (cursorMs + durMs).coerceAtMost(event.end.millis.coerceAtLeast(cursorMs))
+                            if (syl.text.isNotEmpty()) {
+                                val encoded = escapeXml(syl.strippedText).replace("\\N", "<br/>").replace("\\n", "<br/>")
+                                append("""<span begin="${formatTtmlClock(cursorMs)}" end="${formatTtmlClock(segEnd)}">$encoded</span>""")
+                            }
+                            cursorMs += durMs
+                        }
+                        appendLine("</p>")
+                    } else {
+                        val body = escapeXml(event.strippedText).replace("\\N", "<br/>").replace("\\n", "<br/>")
+                        appendLine("""      <p begin="$startAttr" end="$endAttr"$agentAttr>$body</p>""")
+                    }
+                }
+                appendLine("    </div>")
+            }
+        }
         appendLine("  </body>")
         appendLine("</tt>")
     }

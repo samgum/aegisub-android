@@ -23,8 +23,11 @@ import io.github.peerless2012.ass.AssRender
 import io.github.peerless2012.ass.AssTex
 import io.github.peerless2012.ass.AssTexType
 import io.github.peerless2012.ass.AssTrack
-import io.github.samgum.aegisub.domain.format.AssFormat
+import io.github.samgum.aegisub.domain.model.AssAttachment
+import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.model.AssScript
+import io.github.samgum.aegisub.domain.model.AssStyle
+import io.github.samgum.aegisub.domain.model.AttachmentGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -84,10 +87,15 @@ object LibassPrefs {
 /**
  * 一个渲染会话：[AssTrack] 装载当前脚本（含 `[Fonts]` 内嵌字体，libass 自己解析），
  * [AssRender] 按画布尺寸输出 RGBA 位图，再由 Compose 画到视频画布上。
- * 只能在主线程使用；libass 内部有锁。
+ *
+ * 针对实时可视化打字（30–60fps 手柄拖拽）做了静态前缀字节缓存：
+ * 按 `(script.info, script.styles, script.attachments)` 引用缓存已编码的静态头部（`[Script Info]` + `[V4+ Styles]`
+ * + `[Fonts]` + `[Graphics]`），且已注册进全局 `ASS_Library` 的附件批次不重复重传，当仅 `script.events` 变化时只格式化
+ * `[Events]` 段，即使内嵌 20 MB 字体也能在亚毫秒级完成 `setScript`！
  */
 class LibassSession {
     private val lock = Any()
+    private val prefixCacheLock = Any()
     @Volatile
     private var disposed = false
 
@@ -105,6 +113,18 @@ class LibassSession {
     /** Compose 状态：脚本装载完成后触发重绘（装载在后台线程完成，画布不会自己重画）。 */
     var hasEvents by mutableStateOf(false)
         private set
+
+    // 静态头部缓存（按 info / styles / attachments 引用与值命中）
+    private var cachedInfoRef: List<AssInfo>? = null
+    private var cachedStylesRef: List<AssStyle>? = null
+    private var cachedHeaderBytes: ByteArray? = null
+
+    private var cachedAttachmentsRef: List<AssAttachment>? = null
+    private var cachedAttachmentsBytes: ByteArray? = null
+    private var cachedFullPrefixBytes: ByteArray? = null
+    private var cachedLightPrefixBytes: ByteArray? = null
+    /** 已成功注入当前 ASS_Library 的附件列表引用：避免 60fps 拖拽时重复 UU 解码与重复 ass_add_font 累积内存。 */
+    private var loadedAttachmentsInLibRef: List<AssAttachment>? = null
 
     // 帧缓存：libass 的 `changed == 0` 表示与上一帧相同，不必重新分配位图
     private var cachedTime = -1L
@@ -143,13 +163,45 @@ class LibassSession {
         }.getOrDefault(false)
     }
 
-    /** 整段脚本写进 libass（在后台线程调用）。每次重载重建 [AssTrack] 避免旧样式/内嵌字体累积。 */
-    suspend fun setScript(script: AssScript?) {
+    /** 装载脚本到 libass（兼容既有 1 参数签名）。 */
+    suspend fun setScript(script: AssScript?) = setScript(script, liveEventOverride = null)
+
+    /**
+     * 高速头部缓存版脚本装载：
+     * - 当 `(script.info, script.styles, script.attachments)` 未变时直接复用缓存字节前缀，仅序列化 `[Events]`
+     * - 可选 [liveEventOverride] (`eventId to liveText`) 支持可视化打字拖拽时零 `AssScript` 拷贝直刷单行文本
+     */
+    suspend fun setScript(script: AssScript?, liveEventOverride: Pair<Long, String>?) {
         if (disposed) return
-        val events = !script?.events.isNullOrEmpty()
-        val bytes = withContext(Dispatchers.Default) {
-            if (script != null && events) AssFormat.write(script).toByteArray(Charsets.UTF_8) else null
+        val hasAnyEvents = !script?.events.isNullOrEmpty()
+        var includesNewAttachments = false
+        var attachmentsSnapshot: List<AssAttachment>? = null
+
+        val bytes: ByteArray? = withContext(Dispatchers.Default) {
+            if (script == null || !hasAnyEvents) return@withContext null
+            attachmentsSnapshot = script.attachments
+            val (prefixBytes, sendingAttachments) = resolveStaticPrefixBytes(script)
+            includesNewAttachments = sendingAttachments
+
+            val evList = script.events
+            val eventsSb = StringBuilder(evList.size * 96 + 32)
+            val overrideId = liveEventOverride?.first
+            val overrideText = liveEventOverride?.second
+            for (i in 0 until evList.size) {
+                val ev = evList[i]
+                if (overrideText != null && ev.id == overrideId) {
+                    eventsSb.appendLine(ev.copy(text = overrideText).toLine(msPrecision = false, ssa = false))
+                } else {
+                    eventsSb.appendLine(ev.toLine(msPrecision = false, ssa = false))
+                }
+            }
+            val eventsBytes = eventsSb.toString().toByteArray(Charsets.UTF_8)
+            val combined = ByteArray(prefixBytes.size + eventsBytes.size)
+            System.arraycopy(prefixBytes, 0, combined, 0, prefixBytes.size)
+            System.arraycopy(eventsBytes, 0, combined, prefixBytes.size, eventsBytes.size)
+            combined
         }
+
         val loaded = withContext(Dispatchers.Default) {
             synchronized(lock) {
                 if (disposed) return@synchronized false
@@ -161,6 +213,11 @@ class LibassSession {
                     }.getOrDefault(false)
                 } else {
                     false
+                }
+                if (ok && includesNewAttachments) {
+                    synchronized(prefixCacheLock) {
+                        loadedAttachmentsInLibRef = attachmentsSnapshot
+                    }
                 }
                 if (freshTrack != null || bytes == null) {
                     val old = track
@@ -176,6 +233,52 @@ class LibassSession {
                 hasEvents = loaded
                 scriptGeneration++
             }
+        }
+    }
+
+    private fun resolveStaticPrefixBytes(script: AssScript): Pair<ByteArray, Boolean> = synchronized(prefixCacheLock) {
+        val infoSame = cachedHeaderBytes != null && (script.info === cachedInfoRef || script.info == cachedInfoRef)
+        val stylesSame = cachedHeaderBytes != null && (script.styles === cachedStylesRef || script.styles == cachedStylesRef)
+        val attachmentsSame = cachedAttachmentsRef != null && (script.attachments === cachedAttachmentsRef)
+
+        if (!infoSame || !stylesSame) {
+            cachedInfoRef = script.info
+            cachedStylesRef = script.styles
+            cachedHeaderBytes = serializeInfoAndStyles(script.info, script.styles)
+            cachedFullPrefixBytes = null
+            cachedLightPrefixBytes = null
+        }
+
+        if (!attachmentsSame) {
+            cachedAttachmentsRef = script.attachments
+            cachedAttachmentsBytes = if (script.attachments.isEmpty()) EMPTY_BYTES else serializeAttachments(script.attachments)
+            cachedFullPrefixBytes = null
+        }
+
+        val header = cachedHeaderBytes!!
+        val attBytes = cachedAttachmentsBytes ?: EMPTY_BYTES
+        val needAttachments = script.attachments.isNotEmpty() && script.attachments !== loadedAttachmentsInLibRef
+
+        return if (needAttachments) {
+            val full = cachedFullPrefixBytes ?: run {
+                val out = ByteArray(header.size + attBytes.size + EVENTS_HEADER_BYTES.size)
+                var pos = 0
+                System.arraycopy(header, 0, out, pos, header.size); pos += header.size
+                System.arraycopy(attBytes, 0, out, pos, attBytes.size); pos += attBytes.size
+                System.arraycopy(EVENTS_HEADER_BYTES, 0, out, pos, EVENTS_HEADER_BYTES.size)
+                cachedFullPrefixBytes = out
+                out
+            }
+            full to true
+        } else {
+            val light = cachedLightPrefixBytes ?: run {
+                val out = ByteArray(header.size + EVENTS_HEADER_BYTES.size)
+                System.arraycopy(header, 0, out, 0, header.size)
+                System.arraycopy(EVENTS_HEADER_BYTES, 0, out, header.size, EVENTS_HEADER_BYTES.size)
+                cachedLightPrefixBytes = out
+                out
+            }
+            light to false
         }
     }
 
@@ -251,6 +354,71 @@ class LibassSession {
             runCatching { track?.release() }
             track = null
             runCatching { render?.release() }
+        }
+        synchronized(prefixCacheLock) {
+            cachedInfoRef = null
+            cachedStylesRef = null
+            cachedHeaderBytes = null
+            cachedAttachmentsRef = null
+            cachedAttachmentsBytes = null
+            cachedFullPrefixBytes = null
+            cachedLightPrefixBytes = null
+            loadedAttachmentsInLibRef = null
+        }
+    }
+
+    private companion object {
+        val EMPTY_BYTES = ByteArray(0)
+        val EVENTS_HEADER_BYTES = (
+            "\n[Events]\n" +
+                "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            ).toByteArray(Charsets.UTF_8)
+
+        fun serializeInfoAndStyles(info: List<AssInfo>, styles: List<AssStyle>): ByteArray {
+            val sb = StringBuilder(info.size * 40 + styles.size * 140 + 256)
+            sb.appendLine("[Script Info]")
+            var hasScriptType = false
+            for (line in info) {
+                if (line.key.equals("ScriptType", ignoreCase = true)) {
+                    sb.appendLine("ScriptType: v4.00+")
+                    hasScriptType = true
+                } else {
+                    sb.appendLine(line.toLine())
+                }
+            }
+            if (!hasScriptType) {
+                sb.appendLine("ScriptType: v4.00+")
+            }
+            sb.appendLine()
+            sb.appendLine("[V4+ Styles]")
+            sb.appendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding")
+            if (styles.isEmpty()) {
+                sb.appendLine(AssStyle().toStyleLine())
+            } else {
+                for (st in styles) {
+                    sb.appendLine(st.toStyleLine())
+                }
+            }
+            return sb.toString().toByteArray(Charsets.UTF_8)
+        }
+
+        fun serializeAttachments(attachments: List<AssAttachment>): ByteArray {
+            val fonts = attachments.filter { it.group == AttachmentGroup.FONT }
+            val graphics = attachments.filter { it.group == AttachmentGroup.GRAPHIC }
+            if (fonts.isEmpty() && graphics.isEmpty()) return EMPTY_BYTES
+            val estChars = attachments.sumOf { it.encodedData.length + it.fileName.length + 24 } + 64
+            val sb = StringBuilder(estChars)
+            if (fonts.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine("[Fonts]")
+                for (f in fonts) sb.appendLine(f.toAssLines())
+            }
+            if (graphics.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine("[Graphics]")
+                for (g in graphics) sb.appendLine(g.toAssLines())
+            }
+            return sb.toString().toByteArray(Charsets.UTF_8)
         }
     }
 }

@@ -1,9 +1,11 @@
 package io.github.samgum.aegisub.data.session
 
+import io.github.samgum.aegisub.domain.model.AssAttachment
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -27,23 +29,55 @@ interface ProjectSession {
     val canUndo: StateFlow<Boolean>
     val canRedo: StateFlow<Boolean>
 
+    /** 当前可撤销操作的人类可读描述（无可撤销步骤时为 null）。 */
+    val undoDescription: StateFlow<String?>
+        get() = MutableStateFlow(null)
+
+    /** 当前可重做操作的人类可读描述（无可重做步骤时为 null）。 */
+    val redoDescription: StateFlow<String?>
+        get() = MutableStateFlow(null)
+
     /** 对指定 id 的事件应用变换，产出新不可变脚本并入撤销栈（触发防抖回写）。 */
     fun editEvent(eventId: Long, transform: (AssEvent) -> AssEvent)
+
+    fun editEvent(eventId: Long, description: String, transform: (AssEvent) -> AssEvent) =
+        editEvent(eventId, transform)
 
     /** 对所有事件逐条应用变换，一次提交（一个撤销点，用于查找替换等批量编辑）。 */
     fun editAllEvents(transform: (AssEvent) -> AssEvent)
 
+    fun editAllEvents(description: String, transform: (AssEvent) -> AssEvent) =
+        editAllEvents(transform)
+
     /** 对整个事件列表应用任意变换（可增删、改顺序），一次提交（一个撤销点，用于删除空行/时间偏移等）。 */
     fun editEvents(transform: (List<AssEvent>) -> List<AssEvent>)
+
+    fun editEvents(description: String, transform: (List<AssEvent>) -> List<AssEvent>) =
+        editEvents(transform)
 
     /** 对整个样式列表应用任意变换（增删改），一次提交（一个撤销点，用于样式编辑器）。 */
     fun editStyles(transform: (List<AssStyle>) -> List<AssStyle>)
 
+    fun editStyles(description: String, transform: (List<AssStyle>) -> List<AssStyle>) =
+        editStyles(transform)
+
     /** 对整个 [Script Info] 键值列表应用任意变换（增删改），一次提交（一个撤销点，用于脚本属性编辑）。 */
     fun editInfo(transform: (List<AssInfo>) -> List<AssInfo>)
 
+    fun editInfo(description: String, transform: (List<AssInfo>) -> List<AssInfo>) =
+        editInfo(transform)
+
+    /** 对内嵌附件（`[Fonts]` / `[Graphics]`）列表应用变换，一次提交（一个撤销点）。 */
+    fun editAttachments(
+        description: String = "attachments",
+        transform: (List<AssAttachment>) -> List<AssAttachment>,
+    ) {}
+
     /** 对整个脚本应用任意变换（事件+样式+信息），一次提交（一个撤销点，用于分辨率重采样等整脚本操作）。 */
     fun editScript(transform: (AssScript) -> AssScript)
+
+    fun editScript(description: String, transform: (AssScript) -> AssScript) =
+        editScript(transform)
 
     /**
      * 用序列化内容覆盖当前脚本，作为一个新的撤销点入栈（用于「历史版本恢复」）。

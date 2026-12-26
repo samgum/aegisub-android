@@ -1,5 +1,7 @@
 package io.github.samgum.aegisub.domain.model
 
+import java.io.ByteArrayOutputStream
+import java.util.Locale
 import kotlin.math.min
 
 /**
@@ -23,7 +25,6 @@ data class AssAttachment(
         get() {
             if (group != AttachmentGroup.FONT || !fileName.endsWith(".ttf", ignoreCase = true)) return fileName
             val lastUnder = fileName.lastIndexOf('_')
-            // 只在最后一个下划线后全是数字（SSA 编码标记）时去除，避免把 "Sarasa_Gothic.ttf" 误截成 "Sarasa.ttf"
             if (lastUnder <= 0 || !fileName.substring(lastUnder + 1, fileName.length - 4).all { it.isDigit() }) return fileName
             return fileName.substring(0, lastUnder) + ".ttf"
         }
@@ -35,6 +36,10 @@ data class AssAttachment(
             return (cleanChars * 3) / 4
         }
 
+    /** 可读大小文本（B / KiB / MiB）。 */
+    val prettySize: String
+        get() = Companion.prettySize(approximateByteSize.toLong())
+
     fun decodeBytes(): ByteArray = AssUuCodec.decode(encodedData)
 
     fun toAssLines(): String = buildString {
@@ -44,18 +49,65 @@ data class AssAttachment(
     }
 
     companion object {
+        private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc", "pfb", "fon", "woff", "woff2")
+        private val UNSAFE_CHARS = setOf('<', '>', ':', '"', '/', '\\', '|', '?', '*')
+        private val WINDOWS_RESERVED_NAMES = setOf(
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        )
+
+        /** 校验附件文件名是否安全（禁止路径穿越、控制字符与非法文件名字符）。 */
+        fun isSafeFileName(fileName: String): Boolean {
+            if (fileName.isBlank() || fileName == "." || fileName == "..") return false
+            if (fileName.endsWith(' ') || fileName.endsWith('.')) return false
+            if (fileName.any { it.code < 0x20 || it in UNSAFE_CHARS }) return false
+            val stem = fileName.substringBefore('.').uppercase(Locale.ROOT)
+            return stem !in WINDOWS_RESERVED_NAMES
+        }
+
+        /** 将外部文件名净化为安全的单层附件名。 */
+        fun sanitizeFileName(rawFileName: String): String {
+            val base = rawFileName.substringAfterLast('/').substringAfterLast('\\').trim()
+            val cleaned = buildString(base.length) {
+                for (ch in base) {
+                    if (ch.code < 0x20 || ch in UNSAFE_CHARS) append('_') else append(ch)
+                }
+            }.trim(' ', '.')
+            if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") return "attachment.bin"
+            val stem = cleaned.substringBefore('.').uppercase(Locale.ROOT)
+            return if (stem in WINDOWS_RESERVED_NAMES) "_$cleaned" else cleaned
+        }
+
+        /** 按扩展名推断附件分组（字体 vs 图像）。 */
+        fun inferGroupFromFileName(fileName: String): AttachmentGroup {
+            val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return if (ext in FONT_EXTENSIONS) AttachmentGroup.FONT else AttachmentGroup.GRAPHIC
+        }
+
+        fun prettySize(bytes: Int): String = prettySize(bytes.toLong())
+
+        fun prettySize(bytes: Long): String {
+            val safe = bytes.coerceAtLeast(0L)
+            return when {
+                safe < 1024L -> "$safe B"
+                safe < 1024L * 1024L -> String.format(Locale.US, "%.1f KiB", safe / 1024.0)
+                else -> String.format(Locale.US, "%.2f MiB", safe / (1024.0 * 1024.0))
+            }
+        }
+
         fun fromBytes(rawFileName: String, group: AttachmentGroup, bytes: ByteArray): AssAttachment {
-            // 与 Aegisub AssAttachment(path, group) 一致：字体一律加 SSA 编码标记 "_0"（已带标记的除外）。
-            val alreadyMarked = rawFileName.dropLast(4).let { base ->
-                base.contains('_') && base.substringAfterLast('_').all { it.isDigit() } && base.substringAfterLast('_').isNotEmpty()
+            val cleanName = sanitizeFileName(rawFileName)
+            val alreadyMarked = cleanName.length > 4 && cleanName.dropLast(4).let { base ->
+                base.contains('_') && base.substringAfterLast('_').let { it.isNotEmpty() && it.all(Char::isDigit) }
             }
             val storedName = if (group == AttachmentGroup.FONT &&
-                rawFileName.endsWith(".ttf", ignoreCase = true) &&
+                cleanName.endsWith(".ttf", ignoreCase = true) &&
                 !alreadyMarked
             ) {
-                rawFileName.dropLast(4) + "_0" + rawFileName.takeLast(4)
+                cleanName.dropLast(4) + "_0" + cleanName.takeLast(4)
             } else {
-                rawFileName
+                cleanName
             }
             return AssAttachment(
                 fileName = storedName,
@@ -93,7 +145,6 @@ object AssUuCodec {
             for (i in 0 until outCount) {
                 sb.append((arr[i] + 33).toChar())
                 written++
-                // 与 libaegisub/ass/uuencode.cpp 完全一致：仅在还有后续完整 3 字节块时于第 80 列换行
                 if (insertLineBreaks && written == 80 && pos + 3 < bytes.size) {
                     written = 0
                     sb.append("\n")
@@ -106,7 +157,7 @@ object AssUuCodec {
 
     fun decode(encoded: String): ByteArray {
         if (encoded.isEmpty()) return ByteArray(0)
-        val out = java.io.ByteArrayOutputStream((encoded.length * 3) / 4 + 4)
+        val out = ByteArrayOutputStream((encoded.length * 3) / 4 + 4)
         var pos = 0
         val len = encoded.length
         val src = IntArray(4)

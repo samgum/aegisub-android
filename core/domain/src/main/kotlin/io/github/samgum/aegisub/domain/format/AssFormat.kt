@@ -3,18 +3,16 @@ package io.github.samgum.aegisub.domain.format
 import io.github.samgum.aegisub.domain.model.AssAttachment
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssInfo
+import io.github.samgum.aegisub.domain.model.AssInlineStringCodec
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
+import io.github.samgum.aegisub.domain.model.AssUuCodec
 import io.github.samgum.aegisub.domain.model.AttachmentGroup
 import kotlinx.collections.immutable.toPersistentList
 
 /**
- * ASS (V4+) / SSA (V4) 编解码（支持 `[Script Info]`、`[V4+ Styles]`、`[Events]` 以及 `[Fonts]` / `[Graphics]` 内嵌附件无损往返）。
- *
- * 解析要点（对齐 Aegisub `ass_parser.cpp`）：
- * - 附件段内的 UUEncoded 数据行先于段头判断：数据字符集（33..96）包含 `[` 与 `]`，一行 80 字符的数据完全可能以 `[` 开头、`]` 结尾。
- * - `[V4 Styles]` 的样式按 SSA v4 的 18 列布局解释（十进制颜色、SSA Alignment 编号），`Format:` 行存在时按字段名取值。
- * - 正文（Dialogue 第 10 列）不做 trim，首尾空格原样保留。
+ * ASS (V4+) / SSA (V4) 编解码（支持 `[Script Info]`、`[Aegisub Project Garbage]`、`[V4+ Styles]`、
+ * `[Fonts]` / `[Graphics]`、`[Events]` 自定义 `Format:` 列顺序及 `[Aegisub Extradata]` 无损往返）。
  *
  * @author 伤感咩吖
  */
@@ -25,13 +23,27 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
     override fun canRead(content: String): Boolean =
         content.contains("[Script Info]", ignoreCase = true)
 
-    private enum class Section { INFO, STYLES, STYLES_SSA, EVENTS, FONTS, GRAPHICS, OTHER }
+    private enum class Section {
+        INFO,
+        PROJECT_GARBAGE,
+        STYLES,
+        STYLES_SSA,
+        EVENTS,
+        FONTS,
+        GRAPHICS,
+        EXTRADATA,
+        OTHER,
+    }
+
+    private val extradataLineRe = Regex("""^Data:\s*(\d+),([^,]*),([eu])(.*)$""")
 
     override fun read(text: String, options: ReadOptions): AssScript {
         val info = mutableListOf<AssInfo>()
+        val properties = LinkedHashMap<String, String>()
         val styles = mutableListOf<AssStyle>()
-        val events = mutableListOf<AssEvent>()
+        val rawEvents = mutableListOf<Pair<AssEvent, List<Int>>>()
         val attachments = mutableListOf<AssAttachment>()
+        val extradataTable = LinkedHashMap<Int, Pair<String, String>>()
 
         var section = Section.INFO
         var eventIdx = 0L
@@ -39,6 +51,7 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         var pendingAttGroup: AttachmentGroup? = null
         val pendingAttData = StringBuilder()
         var styleFormatFields: List<String>? = null
+        var eventFormatFields: List<String>? = null
 
         fun flushAttachment() {
             val name = pendingAttName
@@ -52,26 +65,29 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         }
 
         for (raw in text.removePrefix("\uFEFF").lineSequence()) {
-            val line = raw.trim()
+            val sanitizedRaw = raw.replace('\u0000', '\uFFFD')
+            val line = sanitizedRaw.trim()
             if (line.isEmpty()) continue
 
             val knownSection = when (line.lowercase()) {
                 "[script info]" -> Section.INFO
+                "[aegisub project garbage]" -> Section.PROJECT_GARBAGE
                 "[v4+ styles]", "[v4 styles+]" -> Section.STYLES
                 "[v4 styles]" -> Section.STYLES_SSA
                 "[events]" -> Section.EVENTS
                 "[fonts]" -> Section.FONTS
                 "[graphics]" -> Section.GRAPHICS
+                "[aegisub extradata]" -> Section.EXTRADATA
                 else -> null
             }
             val inAttachmentSection = section == Section.FONTS || section == Section.GRAPHICS
             val isSectionHeader = line.startsWith("[") && line.endsWith("]") && line.length > 2
-            // 附件数据行可能形如 "[q!A...z]"：未知段头若符合 UUEncode 数据行格式则按数据处理；已知标准段头始终切换段落。
             val looksLikeUuData = line.length <= 80 && line.all { it.code in 33..96 }
 
             if (knownSection != null || (isSectionHeader && !(inAttachmentSection && pendingAttName != null && looksLikeUuData))) {
                 flushAttachment()
                 styleFormatFields = null
+                eventFormatFields = null
                 section = knownSection ?: Section.OTHER
                 continue
             }
@@ -96,7 +112,6 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
                             val parsed = runCatching {
                                 AssStyle.parse(line, ssa = section == Section.STYLES_SSA, formatFields = styleFormatFields)
                             }.getOrElse {
-                                // Format 行与实际列数不符时退回按位置解析，尽量不丢样式
                                 runCatching { AssStyle.parse(line, ssa = false, formatFields = null) }.getOrNull()
                             }
                             parsed?.let { styles += it }
@@ -105,18 +120,55 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
                 }
                 Section.EVENTS -> {
                     when {
+                        line.startsWith("Format:", ignoreCase = true) ->
+                            eventFormatFields = line.substringAfter(':').split(',').map { it.trim() }
                         line.startsWith("Dialogue:", ignoreCase = true) ||
-                            line.startsWith("Comment:", ignoreCase = true) ->
-                            runCatching { AssEvent.parse(raw) }
-                                .getOrNull()
-                                ?.let { events += it.copy(id = eventIdx++, row = events.size) }
+                            line.startsWith("Comment:", ignoreCase = true) -> {
+                            val parsed = runCatching {
+                                AssEvent.parseWithExtradataIds(sanitizedRaw, eventFormatFields)
+                            }.getOrElse {
+                                runCatching { AssEvent.parseWithExtradataIds(sanitizedRaw, null) }.getOrNull()
+                            }
+                            parsed?.let { (ev, extraIds) ->
+                                rawEvents += ev.copy(id = eventIdx++, row = rawEvents.size) to extraIds
+                            }
+                        }
                     }
                 }
                 Section.INFO -> {
                     if (AssInfo.isVerbatimLine(line)) {
-                        info += AssInfo.rawLine(raw.trimEnd('\r', '\n'))
+                        info += AssInfo.rawLine(sanitizedRaw.trimEnd('\r', '\n'))
+                    } else if (!line.startsWith("Collisions:", ignoreCase = true)) {
+                        AssInfo.parse(line)?.let { info += it }
                     } else {
                         AssInfo.parse(line)?.let { info += it }
+                    }
+                }
+                Section.PROJECT_GARBAGE -> {
+                    if (!line.startsWith(";")) {
+                        val colon = line.indexOf(':')
+                        if (colon > 0) {
+                            val k = line.substring(0, colon).trim()
+                            val v = line.substring(colon + 1).trimStart()
+                            if (k.isNotEmpty()) properties[k] = v
+                        }
+                    }
+                }
+                Section.EXTRADATA -> {
+                    val m = extradataLineRe.matchEntire(sanitizedRaw.trimEnd('\r', '\n').trimStart())
+                    if (m != null) {
+                        val id = m.groupValues[1].toIntOrNull()
+                        if (id != null) {
+                            val key = AssInlineStringCodec.decode(m.groupValues[2])
+                            val mode = m.groupValues[3]
+                            val payload = m.groupValues[4]
+                            val decodedValue = when (mode) {
+                                "e" -> AssInlineStringCodec.decode(payload)
+                                "u" -> AssUuCodec.decode(payload).toString(Charsets.UTF_8)
+                                else -> ""
+                            }
+                            extradataTable[id] = key to decodedValue
+                        }
                     }
                 }
                 Section.OTHER -> Unit
@@ -124,11 +176,29 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         }
         flushAttachment()
 
+        val resolvedEvents = if (extradataTable.isEmpty()) {
+            rawEvents.map { it.first }
+        } else {
+            rawEvents.map { (ev, ids) ->
+                if (ids.isEmpty()) {
+                    ev
+                } else {
+                    val map = LinkedHashMap<String, String>()
+                    for (extraId in ids) {
+                        val entry = extradataTable[extraId] ?: continue
+                        map[entry.first] = entry.second
+                    }
+                    if (map.isEmpty()) ev else ev.copy(extradata = map)
+                }
+            }
+        }
+
         return AssScript(
             info = info.toPersistentList(),
             styles = styles.toPersistentList(),
-            events = events.toPersistentList(),
+            events = resolvedEvents.toPersistentList(),
             attachments = attachments.toPersistentList(),
+            properties = if (properties.isEmpty()) emptyMap() else properties,
         )
     }
 
@@ -140,12 +210,21 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         val infoLines = script.info.toMutableList()
         val scriptTypeIdx = infoLines.indexOfFirst { it.key.equals("ScriptType", true) }
         if (scriptTypeIdx >= 0) {
-            // 以当前格式的类型为准，避免把 .ass 另存为 .ssa 后仍写着 v4.00+
             infoLines[scriptTypeIdx] = AssInfo("ScriptType", scriptType)
         } else {
             infoLines.add(0, AssInfo("ScriptType", scriptType))
         }
         infoLines.forEach { appendLine(it.toLine()) }
+
+        if (!ssaMode && script.properties.isNotEmpty()) {
+            appendLine()
+            appendLine("[Aegisub Project Garbage]")
+            for ((k, v) in script.properties) {
+                if (k.isNotBlank() && v.isNotEmpty()) {
+                    append(k.trim()).append(": ").appendLine(v)
+                }
+            }
+        }
         appendLine()
 
         appendLine(if (ssaMode) "[V4 Styles]" else "[V4+ Styles]")
@@ -158,7 +237,6 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
             appendLine(if (ssaMode) it.toSsaStyleLine() else it.toStyleLine())
         }
 
-        // 与 Aegisub 的写出顺序一致：[Fonts] / [Graphics] 位于 [Events] 之前
         val fonts = script.attachments.filter { it.group == AttachmentGroup.FONT }
         if (fonts.isNotEmpty()) {
             appendLine()
@@ -173,6 +251,18 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
             graphics.forEach { appendLine(it.toAssLines()) }
         }
 
+        val extradataPool = LinkedHashMap<Pair<String, String>, Int>()
+        val eventExtradataIds = Array<List<Int>>(script.events.size) { idx ->
+            val ev = script.events[idx]
+            if (ssaMode || ev.extradata.isEmpty()) {
+                emptyList()
+            } else {
+                ev.extradata.map { (k, v) ->
+                    extradataPool.getOrPut(k to v) { extradataPool.size }
+                }.sorted()
+            }
+        }
+
         appendLine()
         appendLine("[Events]")
         if (ssaMode) {
@@ -180,7 +270,26 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
         } else {
             appendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
         }
-        script.events.forEach { appendLine(it.toLine(msPrecision, ssa = ssaMode)) }
+        script.events.forEachIndexed { idx, ev ->
+            appendLine(ev.toLine(msPrecision, ssa = ssaMode, extradataIds = eventExtradataIds[idx]))
+        }
+
+        if (!ssaMode && extradataPool.isNotEmpty()) {
+            appendLine()
+            appendLine("[Aegisub Extradata]")
+            for ((pair, id) in extradataPool) {
+                val (key, value) = pair
+                val encodedKey = AssInlineStringCodec.encode(key)
+                val encodedVal = AssInlineStringCodec.encode(value)
+                val rawBytes = value.toByteArray(Charsets.UTF_8)
+                append("Data: ").append(id).append(',').append(encodedKey).append(',')
+                if (4L * rawBytes.size < 3L * encodedVal.toByteArray(Charsets.UTF_8).size) {
+                    append('u').appendLine(AssUuCodec.encode(rawBytes, insertLineBreaks = false))
+                } else {
+                    append('e').appendLine(encodedVal)
+                }
+            }
+        }
     }
 }
 

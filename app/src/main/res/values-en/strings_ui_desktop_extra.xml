@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== AttachmentsDialog: desktop Aegisub parity ===== -->
+    <string name="dsk_ex_att_embed_fonts">Embed Fonts…</string>
+    <string name="dsk_ex_att_embed_graphics">Embed Graphics…</string>
+    <string name="dsk_ex_att_select_all">Select All</string>
+    <string name="dsk_ex_att_clear_selection">Clear</string>
+    <string name="dsk_ex_att_selection_summary">%1$d / %2$d selected · Total %3$s</string>
+    <string name="dsk_ex_att_extract_selected">Extract Selected (%1$d)</string>
+    <string name="dsk_ex_att_delete_selected">Delete Selected (%1$d)</string>
+    <string name="dsk_ex_att_item_meta">%1$s · %2$s</string>
+    <string name="dsk_ex_att_status_embedded">Embedded %1$d file(s)</string>
+    <string name="dsk_ex_att_status_extracted_dir">Extracted %1$d attachment(s) to folder</string>
+
+    <!-- ===== FullPasteOverDialog: desktop Aegisub parity ===== -->
+    <string name="dsk_ex_paste_ass_detected">Detected %1$d ASS Dialogue/Comment line(s) — use presets below to paste over Times, Style, or All 11 fields</string>
+    <string name="dsk_ex_paste_preset_text_times">Text &amp; Times</string>
+
+    <!-- ===== DummyVideoDialog: desktop Aegisub parity ===== -->
+    <string name="dsk_ex_dummy_preset_qhd">2560×1440 (QHD)</string>
+    <string name="dsk_ex_dummy_preset_pal_wide">1024×576 (PAL Wide)</string>
+    <string name="dsk_ex_dummy_fps_label">FPS (e.g. 24000/1001)</string>
+    <string name="dsk_ex_dummy_fps_error">Enter a 1–240 decimal or fraction (e.g. 24000/1001)</string>
+    <string name="dsk_ex_dummy_unit_minutes">Minutes</string>
+    <string name="dsk_ex_dummy_unit_seconds">Seconds</string>
+    <string name="dsk_ex_dummy_unit_frames">Frames</string>
+    <string name="dsk_ex_dummy_duration_minutes">Duration (minutes)</string>
+    <string name="dsk_ex_dummy_duration_seconds">Duration (seconds)</string>
+    <string name="dsk_ex_dummy_duration_frames">Length (frames)</string>
+    <string name="dsk_ex_dummy_duration_error_time">Duration must be &gt; 0 and up to 10 hours</string>
+    <string name="dsk_ex_dummy_duration_error_frames">Enter a positive frame count (up to 10 hours)</string>
+    <string name="dsk_ex_dummy_resulting_duration">Resulting duration: %1$s (%2$d frames)</string>
+    <string name="dsk_ex_dummy_hex_color">Custom color (#RRGGBB)</string>
+    <string name="dsk_ex_dummy_hex_error">Enter a 6-digit hex color, e.g. #181E29</string>
+
+    <!-- ===== MkvImportDialog: auto-detected from opened video ===== -->
+    <string name="dsk_ex_mkv_auto_title">Embedded Subtitles &amp; Fonts Detected</string>
+    <string name="dsk_ex_mkv_auto_banner">Opened video \"%1$s\" contains embedded subtitle tracks or muxed fonts. Tap any text track below to import it, load embedded fonts only, or keep your current subtitles.</string>
+    <string name="dsk_ex_mkv_auto_banner_generic">Opened MKV/WebM video contains embedded subtitle tracks or muxed fonts. Tap any text track below to import it, load embedded fonts only, or keep your current subtitles.</string>
+    <string name="dsk_ex_mkv_keep_current">Keep current subtitles (do not overwrite)</string>
+    <string name="dsk_ex_mkv_load_fonts_only">Load embedded fonts only (%1$d)</string>
+</resources>

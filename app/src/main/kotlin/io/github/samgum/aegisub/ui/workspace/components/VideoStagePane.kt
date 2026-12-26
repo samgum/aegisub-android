@@ -114,6 +114,7 @@ fun VideoStagePane(
     onSpeedChange: (Float) -> Unit,
     onPosChange: (Int, Int) -> Unit,
     onMoveChange: (Int, Int, Int, Int) -> Unit,
+    onMoveChangeWithTimes: ((Int, Int, Int, Int, Int, Int) -> Unit)? = null,
     onRotationZChange: (Int) -> Unit,
     onRotation3dChange: (Int, Int) -> Unit,
     onOriginChange: (Int, Int) -> Unit,
@@ -313,13 +314,24 @@ fun VideoStagePane(
                     }
 
                     val libassSession = io.github.samgum.aegisub.feature.preview.components.rememberLibassSession()
-                    // 精确预览（libass）与可视化排版工具不能同时工作：拖动时切回内置近似渲染器，它知道当前行
-                    val typesettingActive = visualOverlayEnabled && activeEvent != null
-                    val libassOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled && libassSession != null && !typesettingActive
-                    // 脚本重载有防抖：连续输入时不必每敲一个字符就重新解析整段脚本
+                    var livePreviewText by remember(activeEvent?.id, activeEvent?.text) { mutableStateOf<String?>(null) }
+                    val libassOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled && libassSession != null
+                    // 正常打字 180ms 防抖；排版手柄实时拖拽时利用 LibassSession 头部前缀缓存做 ~24ms 帧级实时刷新
                     androidx.compose.runtime.LaunchedEffect(libassSession, script) {
                         io.github.samgum.aegisub.feature.preview.components.LibassPrefs.load(context.applicationContext)
-                        if (libassSession != null) { kotlinx.coroutines.delay(200); libassSession.setScript(script) }
+                        if (libassSession != null && livePreviewText == null) {
+                            kotlinx.coroutines.delay(180)
+                            libassSession.setScript(script)
+                        }
+                    }
+                    androidx.compose.runtime.LaunchedEffect(libassSession, script, activeEvent?.id, livePreviewText) {
+                        val s = libassSession ?: return@LaunchedEffect
+                        val ev = activeEvent
+                        val preview = livePreviewText
+                        if (ev != null && preview != null) {
+                            kotlinx.coroutines.delay(20)
+                            s.setScript(script, ev.id to preview)
+                        }
                     }
                     androidx.compose.runtime.LaunchedEffect(libassOn) { onExactPreviewActive(libassOn) }
                     if (libassOn && libassSession != null) {
@@ -328,14 +340,28 @@ fun VideoStagePane(
                             timeMs = playback.positionMs,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else SubtitleOverlay(
-                        renderInfos = renderInfos,
-                        modifier = Modifier.fillMaxSize(),
-                        // 外层 Box 已按视频宽高比定尺寸：字幕直接映射到整个容器
-                        videoAspectRatio = null,
-                        scriptWrapStyle = script.getScriptInfo("WrapStyle")?.toIntOrNull()?.coerceIn(0, 3) ?: 0,
-                        fontResolver = fontResolver,
-                    )
+                    } else {
+                        val effectiveRenderInfos = remember(renderInfos, script, activeEvent?.id, livePreviewText, playback.positionMs) {
+                            val ev = activeEvent
+                            val preview = livePreviewText
+                            if (ev != null && preview != null) {
+                                val tempScript = script.withEvents(
+                                    script.events.map { if (it.id == ev.id) it.copy(text = preview) else it },
+                                )
+                                io.github.samgum.aegisub.domain.preview.ActiveSubtitleResolver.renderInfosInDrawOrder(tempScript, playback.positionMs)
+                            } else {
+                                renderInfos
+                            }
+                        }
+                        SubtitleOverlay(
+                            renderInfos = effectiveRenderInfos,
+                            modifier = Modifier.fillMaxSize(),
+                            // 外层 Box 已按视频宽高比定尺寸：字幕直接映射到整个容器
+                            videoAspectRatio = null,
+                            scriptWrapStyle = script.getScriptInfo("WrapStyle")?.toIntOrNull()?.coerceIn(0, 3) ?: 0,
+                            fontResolver = fontResolver,
+                        )
+                    }
 
                     if (showSafeArea) {
                         SafeAreaGuideOverlay()
@@ -355,6 +381,9 @@ fun VideoStagePane(
                             currentVectorClip = VisualTags.getVectorClip(activeEvent.text)?.copy(inverse = inverseClipToggle),
                             onPosChange = onPosChange,
                             onMoveChange = onMoveChange,
+                            onMoveChangeWithTimes = onMoveChangeWithTimes,
+                            activeEventText = activeEvent.text,
+                            onLivePreviewTextChange = { livePreviewText = it },
                             onRotationZChange = onRotationZChange,
                             onRotation3dChange = onRotation3dChange,
                             onOriginChange = onOriginChange,

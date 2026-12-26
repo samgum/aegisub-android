@@ -135,6 +135,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     val snapshots by viewModel.snapshots.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val autoPromptMkv by viewModel.autoPromptMkvDialog.collectAsStateWithLifecycle()
     // 必须在组合阶段解析资源字符串，再把结果交给 snackbar
     val statusBannerMessage = statusBanner?.asString()
 
@@ -162,6 +163,15 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
         val msg = statusBannerMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearBanner()
+    }
+
+    LaunchedEffect(autoPromptMkv, uiState is WorkspaceUiState.Ready) {
+        if (autoPromptMkv && uiState is WorkspaceUiState.Ready) {
+            viewModel.consumeAutoPromptMkv()
+            if (activeDialog == null) {
+                activeDialog = WorkspaceDialogType.MKV_AUTO_PROMPT
+            }
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -474,8 +484,8 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onRecombine = { viewModel.joinTargetLines(WorkspaceViewModel.JoinMode.RECOMBINE) },
                         onMakeContinuousEnd = { viewModel.makeTimesContinuous(changeEnd = true) },
                         onMakeContinuousStart = { viewModel.makeTimesContinuous(changeEnd = false) },
-                        onShiftSelectionToVideo = viewModel::shiftSelectionToVideoTime,
-                        onSnapToScene = viewModel::snapActiveToScene,
+                        onShiftSelectionToVideo = viewModel::shiftSelectedToCurrentFrame,
+                        onSnapToScene = viewModel::snapSelectedToScene,
                         onCutLines = ::cutLinesToClipboard,
                         onCopyLines = ::copyLinesToClipboard,
                         onPasteLines = ::pasteLinesFromClipboard,
@@ -498,6 +508,8 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onOpenSettings = onOpenSettings,
                         onCycleTagMode = viewModel::cycleTagDisplayMode,
                         onOpenDialog = { activeDialog = it },
+                        onSnapToScene = viewModel::snapSelectedToScene,
+                        onShiftToCurrentFrame = viewModel::shiftSelectedToCurrentFrame,
                     )
                 }
 
@@ -523,6 +535,7 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onSpeedChange = viewModel::setSpeed,
                         onPosChange = viewModel::setEventPos,
                         onMoveChange = { x1, y1, x2, y2 -> viewModel.setEventMove(x1, y1, x2, y2) },
+                        onMoveChangeWithTimes = viewModel::setEventMoveWithTimes,
                         onRotationZChange = viewModel::setEventRotationZ,
                         onRotation3dChange = viewModel::setEventRotation3d,
                         onOriginChange = viewModel::setEventOrigin,
@@ -574,6 +587,17 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                         onCommitTimes = viewModel::updateEventTimes,
                         onCommitKaraokeText = viewModel::updateEventText,
                         modifier = mod,
+                        autoScroll = state.settings.audioAutoScroll,
+                        onAutoScrollChange = viewModel::setAudioAutoScroll,
+                        autoCommit = state.settings.autoCommitTiming,
+                        onAutoCommitChange = viewModel::setAutoCommitTiming,
+                        autoNextOnCommit = state.settings.autoNextOnCommit,
+                        onAutoNextOnCommitChange = viewModel::setAutoNextOnCommit,
+                        amplitudeScale = state.settings.audioAmplitudeScale,
+                        onAmplitudeScaleChange = viewModel::setAudioAmplitudeScale,
+                        onPlayStop = viewModel::stopMediaPlayback,
+                        onPlayToEnd = viewModel::playToEndOfMedia,
+                        onTimingCommittedAdvanceNext = viewModel::selectNextEvent,
                     )
                 }
 

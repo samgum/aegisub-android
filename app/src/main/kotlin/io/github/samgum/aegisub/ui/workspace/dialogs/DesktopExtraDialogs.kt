@@ -1,6 +1,9 @@
 package io.github.samgum.aegisub.ui.workspace.dialogs
 
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,7 +94,9 @@ import io.github.samgum.aegisub.ui.input.InputParse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * 桌面 Aegisub 全功能对话框集合：
@@ -247,6 +254,18 @@ internal fun FullPasteOverDialog(
     var raw by remember { mutableStateOf("") }
     var selectedFields by remember { mutableStateOf(PasteOverFields.PRESET_TEXT_ONLY) }
 
+    LaunchedEffect(Unit) {
+        if (raw.isBlank()) {
+            val clipText = clipboard.getText()?.text.orEmpty()
+            if (clipText.isNotBlank()) {
+                raw = clipText
+            }
+        }
+    }
+
+    val assLineCount = remember(raw) { countAssDialogueOrCommentLines(raw) }
+    val presetTextAndTimes = remember { PasteOverFields.PRESET_TEXT_ONLY + PasteOverFields.PRESET_TIMES_ONLY }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dlg_paste_over_title)) },
@@ -274,19 +293,27 @@ internal fun FullPasteOverDialog(
 
                 OutlinedTextField(
                     value = raw,
-                    onValueChange = { text ->
-                        raw = text
-                        if (text.lineSequence().any { it.trimStart().startsWith("Dialogue:", true) } &&
-                            selectedFields == PasteOverFields.PRESET_TEXT_ONLY
-                        ) {
-                            selectedFields = PasteOverFields.PRESET_TEXT_ONLY
-                        }
-                    },
+                    onValueChange = { text -> raw = text },
                     placeholder = { Text(stringResource(R.string.dlg_paste_over_placeholder)) },
                     minLines = 4,
                     maxLines = 7,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                if (assLineCount > 0 && selectedFields == PasteOverFields.PRESET_TEXT_ONLY) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dsk_ex_paste_ass_detected, assLineCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
 
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -301,6 +328,11 @@ internal fun FullPasteOverDialog(
                         selected = selectedFields == PasteOverFields.PRESET_TIMES_ONLY,
                         onClick = { selectedFields = PasteOverFields.PRESET_TIMES_ONLY },
                         label = { Text(stringResource(R.string.dlg_paste_over_preset_times)) },
+                    )
+                    FilterChip(
+                        selected = selectedFields == presetTextAndTimes,
+                        onClick = { selectedFields = presetTextAndTimes },
+                        label = { Text(stringResource(R.string.dsk_ex_paste_preset_text_times)) },
                     )
                     FilterChip(
                         selected = selectedFields == PasteOverFields.PRESET_STYLE_MARGINS,
@@ -799,41 +831,98 @@ internal fun AutomationManagerDialog(
     )
 }
 
+private fun countAssDialogueOrCommentLines(text: String): Int =
+    text.lineSequence().count { line ->
+        val probe = line.trimStart()
+        probe.startsWith("Dialogue:", ignoreCase = true) ||
+            probe.startsWith("Comment:", ignoreCase = true)
+    }
+
 @Composable
 internal fun AttachmentsDialog(
     attachments: List<AssAttachment>,
     onAddAttachment: (String, AttachmentGroup, ByteArray) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onDismiss: () -> Unit,
+    onEmbedMultiple: ((AttachmentGroup, List<Pair<String, ByteArray>>) -> Unit)? = null,
+    onDeleteBatch: ((Set<Int>) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingGroup by remember { mutableStateOf(AttachmentGroup.FONT) }
     var pendingExtract by remember { mutableStateOf<AssAttachment?>(null) }
+    var pendingBatchExtract by remember { mutableStateOf<List<AssAttachment>>(emptyList()) }
+    var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var ioError by remember { mutableStateOf<String?>(null) }
+    var ioStatus by remember { mutableStateOf<String?>(null) }
 
-    val openAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+    LaunchedEffect(attachments.size) {
+        if (selectedIndices.any { it !in attachments.indices }) {
+            selectedIndices = selectedIndices.filterTo(linkedSetOf()) { it in attachments.indices }
+        }
+    }
+
+    val validSelected = remember(selectedIndices, attachments.size) {
+        selectedIndices.filterTo(linkedSetOf()) { it in attachments.indices }
+    }
+    val totalSizeLabel = remember(attachments) {
+        AssAttachment.prettySize(attachments.sumOf { it.approximateByteSize.toLong() })
+    }
+
+    val openAttachmentsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             val group = pendingGroup
             ioError = null
+            ioStatus = null
             scope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        var resolvedName = if (group == AttachmentGroup.FONT) "embedded_font.ttf" else "graphic.png"
-                        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                                if (idx >= 0) resolvedName = cursor.getString(idx) ?: resolvedName
+                val (loaded, errors) = withContext(Dispatchers.IO) {
+                    val items = mutableListOf<Pair<String, ByteArray>>()
+                    val errs = mutableListOf<String>()
+                    uris.forEachIndexed { idx, uri ->
+                        runCatching {
+                            var resolvedName = if (group == AttachmentGroup.FONT) {
+                                "embedded_font_${idx + 1}.ttf"
+                            } else {
+                                "graphic_${idx + 1}.png"
                             }
+                            context.contentResolver.query(
+                                uri,
+                                arrayOf(OpenableColumns.DISPLAY_NAME),
+                                null,
+                                null,
+                                null,
+                            )?.use { cursor ->
+                                if (cursor.moveToFirst()) {
+                                    val colIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                    if (colIdx >= 0) {
+                                        resolvedName = cursor.getString(colIdx)?.takeIf { it.isNotBlank() } ?: resolvedName
+                                    }
+                                }
+                            }
+                            val safeName = AssAttachment.sanitizeFileName(resolvedName)
+                            val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                ?: error("Cannot open input stream: $safeName")
+                            safeName to raw
+                        }.onSuccess { (name, bytes) ->
+                            if (bytes.isNotEmpty()) items += (name to bytes)
+                        }.onFailure { err ->
+                            errs += (err.message ?: err.javaClass.simpleName)
                         }
-                        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: error("Cannot open input stream")
-                        resolvedName to raw
                     }
-                }.onSuccess { (name, bytes) ->
-                    if (bytes.isNotEmpty()) onAddAttachment(name, group, bytes)
-                }.onFailure { err ->
-                    ioError = err.message ?: err.javaClass.simpleName
+                    items to errs
+                }
+                if (loaded.isNotEmpty()) {
+                    if (onEmbedMultiple != null) {
+                        onEmbedMultiple(group, loaded)
+                    } else {
+                        loaded.forEach { (name, bytes) -> onAddAttachment(name, group, bytes) }
+                    }
+                    ioStatus = context.getString(R.string.dsk_ex_att_status_embedded, loaded.size)
+                }
+                if (errors.isNotEmpty()) {
+                    ioError = errors.joinToString("; ")
                 }
             }
         }
@@ -844,6 +933,7 @@ internal fun AttachmentsDialog(
         pendingExtract = null
         if (uri != null && att != null) {
             ioError = null
+            ioStatus = null
             scope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
@@ -859,6 +949,63 @@ internal fun AttachmentsDialog(
         }
     }
 
+    val extractFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri: Uri? ->
+        val batch = pendingBatchExtract
+        pendingBatchExtract = emptyList()
+        if (treeUri != null && batch.isNotEmpty()) {
+            ioError = null
+            ioStatus = null
+            scope.launch {
+                val (extractedCount, errors) = withContext(Dispatchers.IO) {
+                    val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                    if (treeDocId == null) {
+                        0 to listOf("Invalid folder URI")
+                    } else {
+                        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+                        var ok = 0
+                        val errs = mutableListOf<String>()
+                        val usedNames = HashSet<String>()
+                        for (att in batch) {
+                            runCatching {
+                                val baseSafe = AssAttachment.sanitizeFileName(att.displayFileName)
+                                val uniqueName = deduplicateExtractFileName(baseSafe, usedNames)
+                                val mime = guessAttachmentMimeType(uniqueName, att.group)
+                                val docUri = DocumentsContract.createDocument(
+                                    context.contentResolver,
+                                    parentDocUri,
+                                    mime,
+                                    uniqueName,
+                                ) ?: DocumentsContract.createDocument(
+                                    context.contentResolver,
+                                    parentDocUri,
+                                    "application/octet-stream",
+                                    uniqueName,
+                                ) ?: error("Cannot create document: $uniqueName")
+                                val bytes = att.decodeBytes()
+                                val stream = context.contentResolver.openOutputStream(docUri)
+                                    ?: error("Cannot open output stream: $uniqueName")
+                                stream.use { it.write(bytes) }
+                            }.onSuccess {
+                                ok++
+                            }.onFailure { err ->
+                                errs += (err.message ?: err.javaClass.simpleName)
+                            }
+                        }
+                        ok to errs
+                    }
+                }
+                if (extractedCount > 0) {
+                    ioStatus = context.getString(R.string.dsk_ex_att_status_extracted_dir, extractedCount)
+                }
+                if (errors.isNotEmpty()) {
+                    ioError = errors.joinToString("; ")
+                }
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dlg_attachments_title, attachments.size)) },
@@ -867,21 +1014,24 @@ internal fun AttachmentsDialog(
                 ioError?.let { err ->
                     Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                ioStatus?.let { msg ->
+                    Text(msg, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             pendingGroup = AttachmentGroup.FONT
-                            openAttachmentLauncher.launch(arrayOf("font/*", "*/*"))
+                            openAttachmentsLauncher.launch(arrayOf("font/*", "*/*"))
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.dlg_attachments_embed_font)) }
+                    ) { Text(stringResource(R.string.dsk_ex_att_embed_fonts)) }
                     FilledTonalButton(
                         onClick = {
                             pendingGroup = AttachmentGroup.GRAPHIC
-                            openAttachmentLauncher.launch(arrayOf("image/*"))
+                            openAttachmentsLauncher.launch(arrayOf("image/*"))
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.dlg_attachments_embed_graphic)) }
+                    ) { Text(stringResource(R.string.dsk_ex_att_embed_graphics)) }
                 }
 
                 if (attachments.isEmpty()) {
@@ -892,22 +1042,133 @@ internal fun AttachmentsDialog(
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                        items(attachments, key = { it.fileName }) { att ->
-                            val kb = (att.approximateByteSize / 1024).coerceAtLeast(1)
-                            val typeTag = if (att.group == AttachmentGroup.FONT) stringResource(R.string.dlg_attachments_tag_font) else stringResource(R.string.dlg_attachments_tag_graphic)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.dsk_ex_att_selection_summary,
+                                validSelected.size,
+                                attachments.size,
+                                totalSizeLabel,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                enabled = validSelected.size < attachments.size,
+                                onClick = { selectedIndices = attachments.indices.toSet() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp),
+                            ) {
+                                Text(stringResource(R.string.dsk_ex_att_select_all), style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(
+                                enabled = validSelected.isNotEmpty(),
+                                onClick = { selectedIndices = emptySet() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp),
+                            ) {
+                                Text(stringResource(R.string.dsk_ex_att_clear_selection), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+
+                    if (validSelected.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = {
+                                    pendingBatchExtract = validSelected.sorted().map { attachments[it] }
+                                    extractFolderLauncher.launch(null)
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    stringResource(R.string.dsk_ex_att_extract_selected, validSelected.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val targetSet = validSelected.toSet()
+                                    val namesDescending = targetSet.sortedDescending().map { attachments[it].fileName }
+                                    selectedIndices = emptySet()
+                                    if (onDeleteBatch != null) {
+                                        onDeleteBatch(targetSet)
+                                    } else {
+                                        namesDescending.forEach { name -> onRemoveAttachment(name) }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    stringResource(R.string.dsk_ex_att_delete_selected, validSelected.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                        itemsIndexed(attachments, key = { idx, att -> "${att.group}_${idx}_${att.fileName}" }) { idx, att ->
+                            val isChecked = idx in validSelected
+                            val typeTag = if (att.group == AttachmentGroup.FONT) {
+                                stringResource(R.string.dlg_attachments_tag_font)
+                            } else {
+                                stringResource(R.string.dlg_attachments_tag_graphic)
+                            }
+                            val toggleRow = {
+                                selectedIndices = if (isChecked) validSelected - idx else validSelected + idx
+                            }
                             ListItem(
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable(onClick = toggleRow),
+                                leadingContent = {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { checked ->
+                                            selectedIndices = if (checked) validSelected + idx else validSelected - idx
+                                        },
+                                    )
+                                },
                                 headlineContent = { Text(att.displayFileName, maxLines = 1) },
-                                supportingContent = { Text(stringResource(R.string.dlg_attachments_item_size, typeTag, kb)) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.dsk_ex_att_item_meta, typeTag, att.prettySize))
+                                },
                                 trailingContent = {
                                     Row {
                                         IconButton(onClick = {
                                             pendingExtract = att
-                                            extractLauncher.launch(att.displayFileName)
+                                            extractLauncher.launch(AssAttachment.sanitizeFileName(att.displayFileName))
                                         }) {
                                             Icon(Icons.Filled.FileDownload, contentDescription = stringResource(R.string.dlg_attachments_extract))
                                         }
-                                        IconButton(onClick = { onRemoveAttachment(att.fileName) }) {
+                                        IconButton(onClick = {
+                                            selectedIndices = validSelected.mapNotNullTo(linkedSetOf()) { sel ->
+                                                when {
+                                                    sel < idx -> sel
+                                                    sel == idx -> null
+                                                    else -> sel - 1
+                                                }
+                                            }
+                                            if (onDeleteBatch != null) {
+                                                onDeleteBatch(setOf(idx))
+                                            } else {
+                                                onRemoveAttachment(att.fileName)
+                                            }
+                                        }) {
                                             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.dlg_attachments_remove))
                                         }
                                     }
@@ -922,6 +1183,77 @@ internal fun AttachmentsDialog(
     )
 }
 
+private fun deduplicateExtractFileName(safeName: String, usedLowerNames: MutableSet<String>): String {
+    if (usedLowerNames.add(safeName.lowercase(Locale.ROOT))) return safeName
+    val dot = safeName.lastIndexOf('.')
+    val stem = if (dot > 0) safeName.substring(0, dot) else safeName
+    val ext = if (dot > 0) safeName.substring(dot) else ""
+    var counter = 1
+    while (true) {
+        val candidate = "${stem}_$counter$ext"
+        if (usedLowerNames.add(candidate.lowercase(Locale.ROOT))) return candidate
+        counter++
+    }
+}
+
+private fun guessAttachmentMimeType(fileName: String, group: AttachmentGroup): String {
+    val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    if (ext.isNotEmpty()) {
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+    }
+    return when (ext) {
+        "ttf" -> "font/ttf"
+        "otf" -> "font/otf"
+        "ttc" -> "font/collection"
+        "woff" -> "font/woff"
+        "woff2" -> "font/woff2"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "bmp" -> "image/bmp"
+        "webp" -> "image/webp"
+        else -> if (group == AttachmentGroup.FONT) "font/ttf" else "application/octet-stream"
+    }
+}
+
+private enum class DummyDurationUnit {
+    MINUTES,
+    SECONDS,
+    FRAMES,
+}
+
+private const val MAX_DUMMY_DURATION_MS = 10L * 60L * 60L * 1_000L
+
+private fun parseDummyFps(raw: String): Double? {
+    val cleaned = raw.trim().removeSuffix("fps").removeSuffix("FPS").trim()
+    if (cleaned.isEmpty()) return null
+    val value = if ('/' in cleaned) {
+        val parts = cleaned.split('/', limit = 2)
+        val num = parts[0].trim().replace(',', '.').toDoubleOrNull()
+        val den = parts[1].trim().replace(',', '.').toDoubleOrNull()
+        if (num == null || den == null || !num.isFinite() || !den.isFinite() || den <= 0.0) null
+        else num / den
+    } else {
+        cleaned.replace(',', '.').toDoubleOrNull()
+    }
+    return value?.takeIf { it.isFinite() && it in 1.0..240.0 }
+}
+
+private fun argbToHexRgb(argb: Int): String =
+    String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
+
+private fun parseHexRgbToArgb(raw: String): Int? {
+    val hex = raw.trim().removePrefix("#")
+    if (hex.length != 6) return null
+    if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+    return (0xFF000000.toInt() or hex.toInt(16))
+}
+
+private fun formatCompactDecimal(value: Double): String {
+    val formatted = String.format(Locale.US, "%.2f", value)
+    return if ('.' in formatted) formatted.trimEnd('0').trimEnd('.').ifEmpty { "0" } else formatted
+}
+
 @Composable
 internal fun DummyVideoDialog(
     playback: PlaybackState,
@@ -931,18 +1263,95 @@ internal fun DummyVideoDialog(
     var widthText by remember { mutableStateOf((playback.videoWidth.takeIf { it > 0 } ?: 1920).toString()) }
     var heightText by remember { mutableStateOf((playback.videoHeight.takeIf { it > 0 } ?: 1080).toString()) }
     var fpsText by remember { mutableStateOf((playback.fps.takeIf { it > 0f } ?: 23.976f).toString()) }
-    var durationMinutes by remember { mutableStateOf(((playback.durationMs / 60_000L).takeIf { it > 0L } ?: 10L).toString()) }
+
+    val initialDurationMs = playback.durationMs.takeIf { it > 0L } ?: 600_000L
+    var durationUnit by remember {
+        mutableStateOf(
+            if (initialDurationMs % 60_000L == 0L) DummyDurationUnit.MINUTES else DummyDurationUnit.SECONDS,
+        )
+    }
+    var durationInput by remember {
+        mutableStateOf(
+            if (initialDurationMs % 60_000L == 0L) {
+                (initialDurationMs / 60_000L).toString()
+            } else if (initialDurationMs % 1_000L == 0L) {
+                (initialDurationMs / 1_000L).toString()
+            } else {
+                formatCompactDecimal(initialDurationMs / 1_000.0)
+            },
+        )
+    }
+
+    var checkerboard by remember { mutableStateOf(playback.dummyCheckerboard) }
+    var colorArgb by remember { mutableIntStateOf(playback.dummyColorArgb) }
+    var hexColorInput by remember { mutableStateOf(argbToHexRgb(playback.dummyColorArgb)) }
+
     // 字段全部合法才允许启用画布；非法输入直接提示，而不是悄悄回退到默认值
     val widthValid = widthText.trim().toIntOrNull() in 64..7680
     val heightValid = heightText.trim().toIntOrNull() in 64..4320
-    val fpsValid = fpsText.trim().toFloatOrNull()?.let { it in 1f..240f } == true
-    val durationValid = durationMinutes.trim().toLongOrNull() in 1L..600L
-    var checkerboard by remember { mutableStateOf(playback.dummyCheckerboard) }
-    var colorArgb by remember { mutableIntStateOf(playback.dummyColorArgb) }
-    // 按钮原本已按合法性禁用，但用户看不到原因：给每个字段补上范围提示
+    val parsedFps = parseDummyFps(fpsText)
+    val fpsValid = parsedFps != null
+
+    val computedDurationMs: Long? = when (durationUnit) {
+        DummyDurationUnit.MINUTES -> {
+            durationInput.trim().replace(',', '.').toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it > 0.0 }
+                ?.let { (it * 60_000.0).roundToLong() }
+                ?.takeIf { it in 1L..MAX_DUMMY_DURATION_MS }
+        }
+        DummyDurationUnit.SECONDS -> {
+            durationInput.trim().replace(',', '.').toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it > 0.0 }
+                ?.let { (it * 1_000.0).roundToLong() }
+                ?.takeIf { it in 1L..MAX_DUMMY_DURATION_MS }
+        }
+        DummyDurationUnit.FRAMES -> {
+            val frames = durationInput.trim().toLongOrNull()
+            if (frames != null && frames >= 1L && parsedFps != null) {
+                ((frames * 1_000.0) / parsedFps).roundToLong().coerceAtLeast(1L)
+                    .takeIf { it <= MAX_DUMMY_DURATION_MS }
+            } else {
+                null
+            }
+        }
+    }
+    val durationValid = computedDurationMs != null
+    val resultingFrames: Long? = when {
+        parsedFps == null || computedDurationMs == null -> null
+        durationUnit == DummyDurationUnit.FRAMES -> durationInput.trim().toLongOrNull()
+        else -> ((computedDurationMs / 1_000.0) * parsedFps).roundToLong().coerceAtLeast(1L)
+    }
+    val colorValid = parseHexRgbToArgb(hexColorInput) != null
+
     val widthErr = stringResource(R.string.input_invalid_int_range, 64, 7680)
     val heightErr = stringResource(R.string.input_invalid_int_range, 64, 4320)
-    val durationErr = stringResource(R.string.input_invalid_int_range, 1, 600)
+    val durationErr = if (durationUnit == DummyDurationUnit.FRAMES) {
+        stringResource(R.string.dsk_ex_dummy_duration_error_frames)
+    } else {
+        stringResource(R.string.dsk_ex_dummy_duration_error_time)
+    }
+
+    fun switchDurationUnit(newUnit: DummyDurationUnit) {
+        if (newUnit == durationUnit) return
+        val currentMs = computedDurationMs
+        val fpsForConv = parsedFps ?: 23.976
+        if (currentMs != null) {
+            durationInput = when (newUnit) {
+                DummyDurationUnit.MINUTES -> {
+                    if (currentMs % 60_000L == 0L) (currentMs / 60_000L).toString()
+                    else formatCompactDecimal(currentMs / 60_000.0)
+                }
+                DummyDurationUnit.SECONDS -> {
+                    if (currentMs % 1_000L == 0L) (currentMs / 1_000L).toString()
+                    else formatCompactDecimal(currentMs / 1_000.0)
+                }
+                DummyDurationUnit.FRAMES -> {
+                    ((currentMs / 1_000.0) * fpsForConv).roundToLong().coerceAtLeast(1L).toString()
+                }
+            }
+        }
+        durationUnit = newUnit
+    }
 
     val colorChoices = remember {
         listOf(
@@ -965,8 +1374,10 @@ internal fun DummyVideoDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     listOf(
                         Triple("1080p", "1920", "1080"),
+                        Triple(stringResource(R.string.dsk_ex_dummy_preset_qhd), "2560", "1440"),
                         Triple("720p", "1280", "720"),
                         Triple("4K", "3840", "2160"),
+                        Triple(stringResource(R.string.dsk_ex_dummy_preset_pal_wide), "1024", "576"),
                         Triple(stringResource(R.string.dlg_dummy_preset_vertical), "1080", "1920"),
                         Triple("SD 640×480", "640", "480"),
                     ).forEach { (lbl, w, h) ->
@@ -1000,32 +1411,86 @@ internal fun DummyVideoDialog(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = fpsText,
-                        onValueChange = { fpsText = it },
-                        label = { Text(stringResource(R.string.dlg_dummy_fps)) },
-                        singleLine = true,
-                        isError = !fpsValid,
-                        supportingText = if (!fpsValid) ({ Text(stringResource(R.string.dlg_dummy_fps_error)) }) else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = durationMinutes,
-                        onValueChange = { durationMinutes = it },
-                        label = { Text(stringResource(R.string.dlg_dummy_duration)) },
-                        singleLine = true,
-                        isError = !durationValid,
-                        supportingText = if (!durationValid) ({ Text(durationErr) }) else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        modifier = Modifier.weight(1f),
-                    )
+                OutlinedTextField(
+                    value = fpsText,
+                    onValueChange = { fpsText = it },
+                    label = { Text(stringResource(R.string.dsk_ex_dummy_fps_label)) },
+                    singleLine = true,
+                    isError = !fpsValid,
+                    supportingText = if (!fpsValid) ({ Text(stringResource(R.string.dsk_ex_dummy_fps_error)) }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("24000/1001", "23.976", "24", "25", "30000/1001", "29.97", "50", "60000/1001", "60").forEach { f ->
+                        FilterChip(
+                            selected = fpsText.trim() == f,
+                            onClick = { fpsText = f },
+                            label = { Text(if ('/' in f) f else "${f}fps") },
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    listOf("23.976", "24", "25", "29.97", "59.94", "60").forEach { f ->
-                        FilterChip(selected = fpsText == f, onClick = { fpsText = f }, label = { Text("${f}fps") })
+                    FilterChip(
+                        selected = durationUnit == DummyDurationUnit.MINUTES,
+                        onClick = { switchDurationUnit(DummyDurationUnit.MINUTES) },
+                        label = { Text(stringResource(R.string.dsk_ex_dummy_unit_minutes)) },
+                    )
+                    FilterChip(
+                        selected = durationUnit == DummyDurationUnit.SECONDS,
+                        onClick = { switchDurationUnit(DummyDurationUnit.SECONDS) },
+                        label = { Text(stringResource(R.string.dsk_ex_dummy_unit_seconds)) },
+                    )
+                    FilterChip(
+                        selected = durationUnit == DummyDurationUnit.FRAMES,
+                        onClick = { switchDurationUnit(DummyDurationUnit.FRAMES) },
+                        label = { Text(stringResource(R.string.dsk_ex_dummy_unit_frames)) },
+                    )
+                }
+
+                OutlinedTextField(
+                    value = durationInput,
+                    onValueChange = { durationInput = it },
+                    label = {
+                        Text(
+                            stringResource(
+                                when (durationUnit) {
+                                    DummyDurationUnit.MINUTES -> R.string.dsk_ex_dummy_duration_minutes
+                                    DummyDurationUnit.SECONDS -> R.string.dsk_ex_dummy_duration_seconds
+                                    DummyDurationUnit.FRAMES -> R.string.dsk_ex_dummy_duration_frames
+                                },
+                            ),
+                        )
+                    },
+                    singleLine = true,
+                    isError = !durationValid,
+                    supportingText = if (!durationValid) ({ Text(durationErr) }) else null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (durationUnit == DummyDurationUnit.FRAMES) KeyboardType.Number else KeyboardType.Decimal,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (computedDurationMs != null && resultingFrames != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.dsk_ex_dummy_resulting_duration,
+                                SubTime.ofMillis(computedDurationMs).toAssString(false),
+                                resultingFrames,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
                     }
                 }
 
@@ -1038,7 +1503,10 @@ internal fun DummyVideoDialog(
                         Row(
                             Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { colorArgb = argb }
+                                .clickable {
+                                    colorArgb = argb
+                                    hexColorInput = argbToHexRgb(argb)
+                                }
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1059,18 +1527,43 @@ internal fun DummyVideoDialog(
                     }
                 }
 
+                OutlinedTextField(
+                    value = hexColorInput,
+                    onValueChange = { raw ->
+                        hexColorInput = raw
+                        parseHexRgbToArgb(raw)?.let { colorArgb = it }
+                    },
+                    label = { Text(stringResource(R.string.dsk_ex_dummy_hex_color)) },
+                    singleLine = true,
+                    isError = !colorValid,
+                    supportingText = if (!colorValid) ({ Text(stringResource(R.string.dsk_ex_dummy_hex_error)) }) else null,
+                    leadingIcon = {
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color(colorArgb))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 SgmyCheckRow(stringResource(R.string.dlg_dummy_checkerboard), checkerboard) { checkerboard = it }
             }
         },
         confirmButton = {
             Button(
-                enabled = widthValid && heightValid && fpsValid && durationValid,
+                enabled = widthValid && heightValid && fpsValid && durationValid && colorValid,
                 onClick = {
                     val w = widthText.trim().toIntOrNull() ?: 1920
                     val h = heightText.trim().toIntOrNull() ?: 1080
-                    val fps = fpsText.trim().toFloatOrNull() ?: 23.976f
-                    val mins = durationMinutes.trim().toLongOrNull() ?: 10L
-                    onApply(w, h, fps, mins * 60_000L, colorArgb, checkerboard)
+                    val fps = (parsedFps ?: 23.976).toFloat()
+                    val durMs = computedDurationMs ?: 600_000L
+                    val finalArgb = parseHexRgbToArgb(hexColorInput) ?: colorArgb
+                    onApply(w, h, fps, durMs, finalArgb, checkerboard)
                 },
             ) { Text(stringResource(R.string.dlg_dummy_apply)) }
         },

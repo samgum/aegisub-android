@@ -1,14 +1,18 @@
 package io.github.samgum.aegisub.domain.format.mkv
 
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.util.zip.Inflater
 
 /**
  * Matroska（MKV / WebM）字幕轨与附件抽取。
  *
  * 只解析 EBML 结构，不解码音视频：顺序读取 Segment，跳过 Cluster 里的视频 / 音频块，按轨道号收集字幕块。
- * - 字幕轨：`S_TEXT/UTF8`（SRT）、`S_TEXT/ASS` / `S_TEXT/SSA`、`S_TEXT/WEBVTT`；位图字幕（PGS / VobSub）只识别不转换。
+ * - 字幕轨：`S_TEXT/UTF8`（SRT）、`S_TEXT/ASS` / `S_TEXT/SSA`、`S_TEXT/WEBVTT`；携带完整 `CodecPrivate`（ASS `[Script Info]` + `[V4+ Styles]`）。
+ * - 内容编码：`ContentEncodings > ContentEncoding > ContentCompression` 支持 `CompAlgo = 0`（zlib 解压，单帧 16 MiB 防炸弹上限）
+ *   与 `CompAlgo = 3`（Header Stripping 头部补回），同时覆盖帧负载（Scope bit 1）与 `CodecPrivate`（Scope bit 2）。
  * - 附件：`Attachments > AttachedFile`（字体 / 图片），原样返回字节。
  * - 块拼接：无拼接 / Xiph / 固定尺寸 / EBML；`BlockDuration`；`TimestampScale`。
  *
@@ -18,6 +22,9 @@ import java.nio.ByteBuffer
  */
 object MatroskaDemuxer {
 
+    /** 单帧解压最大字节上限（16 MiB，防止畸形 zlib 压缩炸弹耗尽内存）。 */
+    const val MAX_DECOMPRESSED_FRAME_BYTES = 16 * 1024 * 1024
+
     /** 字幕轨信息。 */
     data class SubtitleTrack(
         val trackNumber: Int,
@@ -26,6 +33,7 @@ object MatroskaDemuxer {
         val codecId: String,
         val isDefault: Boolean,
         val isForced: Boolean,
+        val codecPrivate: ByteArray = ByteArray(0),
     ) {
         /** 是否可以转换为文本字幕。 */
         val isText: Boolean get() = codecId in TEXT_CODECS
@@ -42,6 +50,13 @@ object MatroskaDemuxer {
         val subtitleTracks: List<SubtitleTrack>,
         val attachments: List<Attachment>,
         val durationMs: Long,
+    )
+
+    private data class TrackCompression(
+        val order: Int,
+        val scope: Int,
+        val algo: Int,
+        val settings: ByteArray,
     )
 
     private val TEXT_CODECS = setOf("S_TEXT/UTF8", "S_TEXT/ASS", "S_TEXT/SSA", "S_TEXT/WEBVTT", "S_TEXT/USF", "S_TEXT/ASCII")
@@ -63,6 +78,15 @@ object MatroskaDemuxer {
     private const val ID_LANGUAGE = 0x22B59CL
     private const val ID_LANGUAGE_IETF = 0x22B59DL
     private const val ID_CODEC_ID = 0x86L
+    private const val ID_CODEC_PRIVATE = 0x63A2L
+    private const val ID_CONTENT_ENCODINGS = 0x6D80L
+    private const val ID_CONTENT_ENCODING = 0x6240L
+    private const val ID_CONTENT_ENCODING_ORDER = 0x5031L
+    private const val ID_CONTENT_ENCODING_SCOPE = 0x5032L
+    private const val ID_CONTENT_ENCODING_TYPE = 0x5033L
+    private const val ID_CONTENT_COMPRESSION = 0x5034L
+    private const val ID_CONTENT_COMP_ALGO = 0x4254L
+    private const val ID_CONTENT_COMP_SETTINGS = 0x4255L
     private const val ID_CUES = 0x1C53BB6BL
     private const val ID_ATTACHMENTS = 0x1941A469L
     private const val ID_ATTACHED_FILE = 0x61A7L
@@ -125,17 +149,6 @@ object MatroskaDemuxer {
                     position += r
                 }
             }
-        }
-
-        /** 读取无符号变长整数（返回 value 与消费字节数）。 */
-        fun readVint(): Pair<Long, Int> {
-            val first = readByte()
-            val len = vintLengthOf(first)
-            require(len in 1..8) { "Invalid vint length $len at $position" }
-            val keep = (1 shl (8 - len)) - 1
-            var value = (first and keep).toLong()
-            for (i in 1 until len) value = (value shl 8) or readByte().toLong()
-            return value to len
         }
 
         /** 首字节前导零个数 → vint 总长度（1..8；全 0 返回 9）。 */
@@ -203,6 +216,7 @@ object MatroskaDemuxer {
         var timestampScale = 1_000_000L
         var durationMs = 0L
         val tracks = mutableListOf<SubtitleTrack>()
+        val trackCompressions = HashMap<Int, List<TrackCompression>>()
         val attachments = mutableListOf<Attachment>()
         fun toMs(ticks: Long): Long = ticks * timestampScale / 1_000_000L
     }
@@ -237,7 +251,6 @@ object MatroskaDemuxer {
         return sorted.mapIndexed { i, (b, explicit) ->
             val start = b.timeMs
             val nextStart = sorted.getOrNull(i + 1)?.first?.timeMs
-            // 结束时间上限：下一块开始 / 文件结尾；有显式 BlockDuration（按 TimestampScale 换算）时优先保留（含重叠字幕）
             val limit = nextStart ?: st.durationMs.takeIf { it > start }
             val duration = explicit?.millis?.takeIf { it > 0 }
                 ?: limit?.let { it - start }
@@ -288,12 +301,120 @@ object MatroskaDemuxer {
         }
     }
 
+    private fun readContentEncodings(r: Reader, el: Element): List<TrackCompression> {
+        val encodings = mutableListOf<TrackCompression>()
+        while (r.position < el.end) {
+            val ce = r.nextElement() ?: break
+            if (ce.id != ID_CONTENT_ENCODING) {
+                ce.skipPayload(r)
+                continue
+            }
+            var order = 0
+            var scope = 1
+            var encType = 0
+            var compAlgo = 0
+            var compSettings = ByteArray(0)
+            var hasComp = false
+            while (r.position < ce.end) {
+                val sub = r.nextElement() ?: break
+                when (sub.id) {
+                    ID_CONTENT_ENCODING_ORDER -> order = r.readUint(sub.size.toInt()).toInt()
+                    ID_CONTENT_ENCODING_SCOPE -> scope = r.readUint(sub.size.toInt()).toInt()
+                    ID_CONTENT_ENCODING_TYPE -> encType = r.readUint(sub.size.toInt()).toInt()
+                    ID_CONTENT_COMPRESSION -> {
+                        hasComp = true
+                        while (r.position < sub.end) {
+                            val cc = r.nextElement() ?: break
+                            when (cc.id) {
+                                ID_CONTENT_COMP_ALGO -> compAlgo = r.readUint(cc.size.toInt()).toInt()
+                                ID_CONTENT_COMP_SETTINGS -> {
+                                    compSettings = if (cc.size in 1..MAX_DECOMPRESSED_FRAME_BYTES.toLong()) {
+                                        r.readBytes(cc.size.toInt())
+                                    } else {
+                                        cc.skipPayload(r)
+                                        ByteArray(0)
+                                    }
+                                }
+                                else -> cc.skipPayload(r)
+                            }
+                        }
+                    }
+                    else -> sub.skipPayload(r)
+                }
+            }
+            if (encType == 0 && hasComp) {
+                encodings += TrackCompression(order, scope, compAlgo, compSettings)
+            }
+        }
+        return encodings.sortedBy { it.order }
+    }
+
+    private fun decodeCompressedBytes(raw: ByteArray, encodings: List<TrackCompression>, requiredScopeBit: Int): ByteArray {
+        if (encodings.isEmpty()) return raw
+        var cur = raw
+        for (enc in encodings) {
+            if ((enc.scope and requiredScopeBit) == 0) continue
+            cur = when (enc.algo) {
+                0 -> inflateZlibWithCap(cur, MAX_DECOMPRESSED_FRAME_BYTES)
+                3 -> {
+                    if (enc.settings.isEmpty()) cur
+                    else {
+                        val total = enc.settings.size.toLong() + cur.size.toLong()
+                        require(total <= MAX_DECOMPRESSED_FRAME_BYTES.toLong()) {
+                            "Matroska header-stripped frame exceeds 16 MiB cap ($total bytes)"
+                        }
+                        val combined = ByteArray(total.toInt())
+                        System.arraycopy(enc.settings, 0, combined, 0, enc.settings.size)
+                        System.arraycopy(cur, 0, combined, enc.settings.size, cur.size)
+                        combined
+                    }
+                }
+                else -> cur
+            }
+        }
+        return cur
+    }
+
+    private fun inflateZlibWithCap(compressed: ByteArray, maxBytes: Int): ByteArray {
+        if (compressed.isEmpty()) return compressed
+        val inflater = Inflater()
+        return try {
+            inflater.setInput(compressed)
+            val out = ByteArrayOutputStream(minOf(maxBytes, maxOf(256, compressed.size * 4)))
+            val buf = ByteArray(8192)
+            var total = 0
+            var guardSteps = 0
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buf)
+                if (n > 0) {
+                    total += n
+                    require(total <= maxBytes) {
+                        "Matroska zlib-compressed frame exceeds ${maxBytes / (1024 * 1024)} MiB safety cap"
+                    }
+                    out.write(buf, 0, n)
+                } else if (inflater.needsInput() || inflater.needsDictionary() || ++guardSteps > 16) {
+                    break
+                }
+            }
+            out.toByteArray()
+        } finally {
+            inflater.end()
+        }
+    }
+
     private fun readTracks(r: Reader, el: Element, st: State) {
         while (r.position < el.end) {
             val c = r.nextElement() ?: break
             if (c.id != ID_TRACK_ENTRY) { c.skipPayload(r); continue }
-            var number = 0; var type = 0L; var name = ""; var lang = ""; var codec = ""
-            var isDefault = false; var isForced = false
+            var number = 0
+            var type = 0L
+            var name = ""
+            var lang = ""
+            var codec = ""
+            var isDefault = false
+            var isForced = false
+            var codecPrivate = ByteArray(0)
+            var encodings: List<TrackCompression> = emptyList()
             while (r.position < c.end) {
                 val t = r.nextElement() ?: break
                 when (t.id) {
@@ -304,11 +425,34 @@ object MatroskaDemuxer {
                     ID_NAME -> name = r.readString(t.size.toInt())
                     ID_LANGUAGE_IETF, ID_LANGUAGE -> lang = r.readString(t.size.toInt())
                     ID_CODEC_ID -> codec = r.readString(t.size.toInt())
+                    ID_CODEC_PRIVATE -> {
+                        codecPrivate = if (t.size in 1..MAX_DECOMPRESSED_FRAME_BYTES.toLong()) {
+                            r.readBytes(t.size.toInt())
+                        } else {
+                            t.skipPayload(r)
+                            ByteArray(0)
+                        }
+                    }
+                    ID_CONTENT_ENCODINGS -> encodings = readContentEncodings(r, t)
                     else -> t.skipPayload(r)
                 }
             }
             if (type == TRACK_TYPE_SUBTITLE) {
-                st.tracks += SubtitleTrack(number, name, lang.ifBlank { "eng" }, codec, isDefault, isForced)
+                if (encodings.isNotEmpty()) {
+                    st.trackCompressions[number] = encodings
+                    if (codecPrivate.isNotEmpty()) {
+                        codecPrivate = decodeCompressedBytes(codecPrivate, encodings, requiredScopeBit = 2)
+                    }
+                }
+                st.tracks += SubtitleTrack(
+                    trackNumber = number,
+                    name = name,
+                    language = lang.ifBlank { "eng" },
+                    codecId = codec,
+                    isDefault = isDefault,
+                    isForced = isForced,
+                    codecPrivate = codecPrivate,
+                )
             }
         }
     }
@@ -404,8 +548,14 @@ object MatroskaDemuxer {
         if (offset + 3 > payload.size) return null
         val relTime = (((payload[offset].toInt() and 0xFF) shl 8) or (payload[offset + 1].toInt() and 0xFF)).toShort().toInt()
         val flags = payload[offset + 2].toInt() and 0xFF
-        val frames = splitFrames(payload, offset + 3, (flags shr 1) and 0x03)
-        val text = frames.joinToString("\n") { String(it, Charsets.UTF_8) }.trimEnd('\r', '\n')
+        val rawFrames = splitFrames(payload, offset + 3, (flags shr 1) and 0x03)
+        val encodings = st.trackCompressions[track].orEmpty()
+        val decodedFrames = if (encodings.isEmpty()) {
+            rawFrames
+        } else {
+            rawFrames.map { decodeCompressedBytes(it, encodings, requiredScopeBit = 1) }
+        }
+        val text = decodedFrames.joinToString("\n") { String(it, Charsets.UTF_8) }.trimEnd('\r', '\n')
         return ParsedBlock(track, (clusterTimeMs + st.toMs(relTime.toLong())).coerceAtLeast(0L), text)
     }
 
@@ -470,10 +620,3 @@ object MatroskaDemuxer {
         return out
     }
 }
-
-
-
-
-
-
-

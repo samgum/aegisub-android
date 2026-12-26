@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== AttachmentsDialog: desktop Aegisub parity ===== -->
+    <string name="dsk_ex_att_embed_fonts">批量内嵌字体…</string>
+    <string name="dsk_ex_att_embed_graphics">批量内嵌图片…</string>
+    <string name="dsk_ex_att_select_all">全选</string>
+    <string name="dsk_ex_att_clear_selection">清空选择</string>
+    <string name="dsk_ex_att_selection_summary">已选 %1$d / %2$d 项 · 总计 %3$s</string>
+    <string name="dsk_ex_att_extract_selected">提取所选到文件夹 (%1$d)</string>
+    <string name="dsk_ex_att_delete_selected">删除所选 (%1$d)</string>
+    <string name="dsk_ex_att_item_meta">%1$s · %2$s</string>
+    <string name="dsk_ex_att_status_embedded">已内嵌 %1$d 个文件</string>
+    <string name="dsk_ex_att_status_extracted_dir">已提取 %1$d 个附件到所选文件夹</string>
+
+    <!-- ===== FullPasteOverDialog: desktop Aegisub parity ===== -->
+    <string name="dsk_ex_paste_ass_detected">已识别 %1$d 条 ASS Dialogue/Comment 行，可点击下方预设覆盖时间、样式或全部 11 个字段</string>
+    <string name="dsk_ex_paste_preset_text_times">文本与时间</string>
+
+    <!-- ===== DummyVideoDialog: desktop Aegisub parity ===== -->
+    <string name="dsk_ex_dummy_preset_qhd">2560×1440 (QHD)</string>
+    <string name="dsk_ex_dummy_preset_pal_wide">1024×576 (PAL Wide)</string>
+    <string name="dsk_ex_dummy_fps_label">帧率 FPS (如 24000/1001)</string>
+    <string name="dsk_ex_dummy_fps_error">请输入 1–240 的小数或分数（如 24000/1001）</string>
+    <string name="dsk_ex_dummy_unit_minutes">按分钟</string>
+    <string name="dsk_ex_dummy_unit_seconds">按秒数</string>
+    <string name="dsk_ex_dummy_unit_frames">按总帧数</string>
+    <string name="dsk_ex_dummy_duration_minutes">时长 (分钟)</string>
+    <string name="dsk_ex_dummy_duration_seconds">时长 (秒)</string>
+    <string name="dsk_ex_dummy_duration_frames">总帧数 (Frames)</string>
+    <string name="dsk_ex_dummy_duration_error_time">时长需大于 0 且不超过 10 小时</string>
+    <string name="dsk_ex_dummy_duration_error_frames">请输入正整数帧数（总时长不超过 10 小时）</string>
+    <string name="dsk_ex_dummy_resulting_duration">生成时长：%1$s（%2$d 帧）</string>
+    <string name="dsk_ex_dummy_hex_color">自定义颜色 (#RRGGBB)</string>
+    <string name="dsk_ex_dummy_hex_error">请输入 6 位十六进制颜色，例如 #181E29</string>
+
+    <!-- ===== MkvImportDialog: auto-detected from opened video ===== -->
+    <string name="dsk_ex_mkv_auto_title">检测到视频内封字幕与字体</string>
+    <string name="dsk_ex_mkv_auto_banner">所打开的视频「%1$s」包含内封字幕轨或字体附件。点击下方任一文本字幕轨即可一键导入，也可仅加载内封字体或保留当前字幕。</string>
+    <string name="dsk_ex_mkv_auto_banner_generic">所打开的 MKV/WebM 视频包含内封字幕轨或字体附件。点击下方任一文本字幕轨即可一键导入，也可仅加载内封字体或保留当前字幕。</string>
+    <string name="dsk_ex_mkv_keep_current">保留当前字幕（不覆盖）</string>
+    <string name="dsk_ex_mkv_load_fonts_only">仅加载内封字体（%1$d 个）</string>
+</resources>

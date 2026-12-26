@@ -35,6 +35,19 @@
     <string name="types_hud_scale">Scale %1$d%% × %2$d%%</string>
     <string name="types_hud_clip_rect">Clip (%1$d, %2$d) – (%3$d, %4$d)</string>
     <string name="types_hud_clip_vector">Polygon clip · %1$d vertices</string>
+    <string name="types_hud_clip_vector_bezier">Vector clip · %1$d anchors (%2$d curves)</string>
+
+    <string name="types_vec_drag">Drag</string>
+    <string name="types_vec_add_line">+Line</string>
+    <string name="types_vec_add_bezier">+Bezier</string>
+    <string name="types_vec_insert">Insert</string>
+    <string name="types_vec_delete">Delete</string>
+    <string name="types_vec_clear">Clear</string>
+
+    <string name="audio_commit_pending">Commit ✓</string>
+    <string name="audio_revert_pending">Revert ✕</string>
+    <string name="audio_karaoke_auto_split">Split</string>
+    <string name="audio_karaoke_reset">Merge</string>
 
     <string name="subtitle_no_text">(no text)</string>
 </resources>

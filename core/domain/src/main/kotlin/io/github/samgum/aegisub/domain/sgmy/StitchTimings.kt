@@ -7,6 +7,7 @@ import kotlin.math.roundToLong
 
 /**
  * 时间缝合器与同样式重叠检查器（完整复刻 samgum/Aegisub SGMY `DialogStitchTimings` 与 `BuildOverlapReport`）。
+ * 支持恒定帧率 (CFR) 与可变帧率 (VFR `timecodesMs`) 逐帧边界对齐。
  *
  * @author 伤感咩吖
  */
@@ -27,6 +28,7 @@ object StitchTimings {
         val maxGapMs: Long = 250L,
         val fps: Double = 0.0,
         val selectedIds: Set<Long> = emptySet(),
+        val timecodesMs: List<Long>? = null,
     )
 
     data class Result(
@@ -34,7 +36,22 @@ object StitchTimings {
         val changedCount: Int,
     )
 
-    fun apply(events: List<AssEvent>, config: Config): Result {
+    /** 二分查找首个时间码 `>= ms` 的帧下标（Aegisub 半开可见区间 `[start, end)` 的起始可见帧）。 */
+    private fun firstFrameAtOrAfter(tc: List<Long>, ms: Long): Int {
+        var lo = 0
+        var hi = tc.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (tc[mid] < ms) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    fun apply(
+        events: List<AssEvent>,
+        config: Config,
+        timecodesMs: List<Long>? = config.timecodesMs,
+    ): Result {
         if (config.maxGapMs < 0L) return Result(events, 0)
         val selectionOnly = config.selectedIds.isNotEmpty()
         val targetIndices = events.indices.filter { idx ->
@@ -44,7 +61,8 @@ object StitchTimings {
         if (targetIndices.size < 2) return Result(events, 0)
 
         val mutable = events.toMutableList()
-        val useFrames = config.unitMode == UnitMode.FRAMES && config.fps > 0.0
+        val vfr = timecodesMs?.takeIf { config.unitMode == UnitMode.FRAMES && it.size >= 2 }
+        val useCfrFrames = config.unitMode == UnitMode.FRAMES && vfr == null && config.fps > 0.0
         var changed = 0
 
         for (k in 1 until targetIndices.size) {
@@ -55,7 +73,20 @@ object StitchTimings {
             val gap = next.start.millis - prev.end.millis
             if (gap <= 0L || gap > config.maxGapMs) continue
 
-            if (useFrames) {
+            if (vfr != null) {
+                val prevEndFrame = firstFrameAtOrAfter(vfr, prev.end.millis) - 1
+                val nextStartFrame = firstFrameAtOrAfter(vfr, next.start.millis)
+                if (nextStartFrame <= prevEndFrame + 1) continue
+                if (config.anchor == Anchor.PREVIOUS_LINE_END) {
+                    val targetFrame = (prevEndFrame + 1).coerceIn(0, vfr.lastIndex)
+                    val snappedStart = vfr[targetFrame].coerceAtLeast(0L)
+                    mutable[nextIdx] = next.copy(start = SubTime.ofMillis(snappedStart))
+                } else {
+                    val targetFrame = nextStartFrame.coerceIn(0, vfr.lastIndex)
+                    val snappedEnd = vfr[targetFrame].coerceAtLeast(prev.start.millis)
+                    mutable[prevIdx] = prev.copy(end = SubTime.ofMillis(snappedEnd))
+                }
+            } else if (useCfrFrames) {
                 val frameMs = 1_000.0 / config.fps
                 val prevEndFrame = floor(prev.end.millis / frameMs).toLong() - 1L
                 val nextStartFrame = floor(next.start.millis / frameMs).toLong()

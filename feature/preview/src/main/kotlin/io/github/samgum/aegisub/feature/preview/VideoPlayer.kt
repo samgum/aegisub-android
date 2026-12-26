@@ -3,6 +3,18 @@ package io.github.samgum.aegisub.feature.preview
 import kotlinx.coroutines.flow.StateFlow
 
 /**
+ * 封装容器内嵌多音轨可选项（用于多语种/评论音轨 MKV/MP4 音轨枚举与切换）。
+ *
+ * @author 伤感咩吖
+ */
+data class MediaTrackChoice(
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val label: String,
+    val selected: Boolean,
+)
+
+/**
  * 播放器状态快照（支持真实音视频与桌面 Aegisub 虚拟视频 Dummy Video 时钟）。
  *
  * @author 伤感咩吖
@@ -23,6 +35,10 @@ data class PlaybackState(
     val dummyColorArgb: Int = 0xFF181E29.toInt(),
     /** 播放器错误（文件失效、授权被撤销、编码不支持）；null 表示正常。 */
     val errorMessage: String? = null,
+    /** 音频播放音量（0.0f..1.0f）。 */
+    val volume: Float = 1f,
+    /** 是否显式开启容器内嵌字幕轨渲染（默认关闭，防止与 LibassSubtitleOverlay 双重字幕叠印）。 */
+    val embeddedSubtitlesEnabled: Boolean = false,
 )
 
 /**
@@ -32,6 +48,10 @@ data class PlaybackState(
  */
 interface VideoPlayer {
     val state: StateFlow<PlaybackState>
+
+    val volume: Float
+        get() = state.value.volume
+
     fun setMedia(uri: String)
     fun openDummyVideo(
         width: Int = 1920,
@@ -55,4 +75,12 @@ interface VideoPlayer {
     }
 
     fun setHdrPreviewOptimize(enabled: Boolean) {}
+
+    fun setVolume(volume: Float) {}
+
+    fun getAudioTracks(): List<MediaTrackChoice> = emptyList()
+
+    fun selectAudioTrack(groupIndex: Int, trackIndex: Int) {}
+
+    fun setEmbeddedSubtitlesEnabled(enabled: Boolean) {}
 }

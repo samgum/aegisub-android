@@ -5,6 +5,7 @@ import io.github.samgum.aegisub.domain.model.AssColor
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
+import io.github.samgum.aegisub.domain.model.DialogueBlock
 import io.github.samgum.aegisub.domain.model.Margins
 import io.github.samgum.aegisub.domain.time.SubTime
 import java.util.Locale
@@ -15,11 +16,11 @@ import kotlin.math.roundToInt
 
 /**
  * 音乐滚动歌词生成器（完整复刻 samgum/Aegisub SGMY `DialogLyricScroll` / `apply_lyric_scroll`）：
- * - 支持全部行或选中行范围
+ * - 支持全部行或选中行范围，以及按 `primaryStyle` / `secondaryStyle` 精确筛选主副歌词轨
  * - 支持保留原字幕 / 注释隐藏原字幕（`MusicScroll Source`）/ 删除原字幕
- * - 支持单语 / 双语自动配对（相同起始时间或相邻译文样式自动合并为主副双行）
- * - 支持 7 档分辨率预设（脚本 PlayRes / 4K 2160p / 1080p / 720p / 1080×1920 竖屏 / 720×1280 竖屏 / 自定义）
- * - 支持三次缓出平滑滚动动画（`\move` + `\t(\alpha\1c\fscx\fscy)`）与静态驻留段，自动生成 `ScrollCurrent` / `ScrollDim` 样式
+ * - 支持单语 / 双语自动配对（相同起始时间、主副样式匹配或行内 `\N` 自动合并为主副双行）
+ * - 支持 `wrapAfter` 自定义换行字宽与 `cleanMotionConflicts` 自动剥离冲突定位/对齐标签
+ * - 支持 7 档分辨率预设与三次缓出平滑滚动动画（`\move` + `\t(\alpha\1c\fscx\fscy)`）
  *
  * @author 伤感咩吖
  */
@@ -40,6 +41,8 @@ object LyricScrollGenerator {
         VERTICAL_720P("竖屏 720×1280", 720, 1280),
         CUSTOM("自定义分辨率", 1920, 1080),
     }
+
+    typealias Config = Settings
 
     data class Settings(
         val selectedOnly: Boolean = false,
@@ -71,7 +74,17 @@ object LyricScrollGenerator {
         val primaryFont: String = "sans-serif",
         val secondaryFont: String = "sans-serif",
         val motionSteps: Int = 8,
+        /** 可选的主歌词样式过滤器（空串表示不限样式）。 */
+        val primaryStyle: String = "",
+        /** 可选的副歌词（译文）样式过滤器（双语模式下优先按主副样式配对）。 */
+        val secondaryStyle: String = "",
+        /** 手动指定每行最大字宽单位数（0 = 按画幅与字号自适应）。 */
+        val wrapAfter: Int = 0,
+        /** 保留行内标签 (`stripTags = false`) 时，自动剔除与滚动引擎冲突的 `\pos/\move/\an/\a/\org/\q` 标签。 */
+        val cleanMotionConflicts: Boolean = true,
     )
+
+    private val MOTION_CONFLICT_TAGS = setOf("pos", "move", "an", "a", "org", "q")
 
     private data class LyricRow(
         val startMs: Long,
@@ -103,8 +116,25 @@ object LyricScrollGenerator {
         HorizontalAlign.RIGHT -> 6
     }
 
+    private fun stripConflictingMotionTags(rawAss: String): String {
+        val blocks = DialogueBlock.parse(rawAss)
+        val filtered = blocks.mapNotNull { block ->
+            if (block is DialogueBlock.Override) {
+                val kept = block.tags.filterNot { it.name.lowercase() in MOTION_CONFLICT_TAGS }
+                if (kept.isEmpty() && block.prefix.isEmpty()) null else DialogueBlock.Override(kept, block.prefix)
+            } else {
+                block
+            }
+        }
+        return DialogueBlock.toText(filtered)
+    }
+
     private fun cleanLyricText(event: AssEvent, settings: Settings): String {
-        val raw = if (settings.stripTags) event.strippedText else event.text
+        val raw = when {
+            settings.stripTags -> event.strippedText
+            settings.cleanMotionConflicts -> stripConflictingMotionTags(event.text)
+            else -> event.text
+        }
         return if (settings.preserveLineBreaks) {
             raw.trim()
         } else {
@@ -162,6 +192,14 @@ object LyricScrollGenerator {
         var units = 0.0
         var i = 0
         while (i < text.length) {
+            if (text[i] == '{') {
+                val close = text.indexOf('}', i + 1)
+                if (close >= 0) {
+                    sb.append(text, i, close + 1)
+                    i = close + 1
+                    continue
+                }
+            }
             if (text.startsWith("\\N", i)) {
                 sb.append("\\N")
                 units = 0.0
@@ -199,10 +237,20 @@ object LyricScrollGenerator {
             script.events
         }
 
+        val pStyle = settings.primaryStyle.trim()
+        val sStyle = settings.secondaryStyle.trim()
+        val allowedStyles: Set<String>? = when {
+            pStyle.isEmpty() && sStyle.isEmpty() -> null
+            settings.languageMode == LanguageMode.BILINGUAL && sStyle.isNotEmpty() && pStyle.isNotEmpty() -> setOf(pStyle, sStyle)
+            pStyle.isNotEmpty() -> setOf(pStyle)
+            else -> null
+        }
+
         val sourceCandidates = baseEvents.filter { e ->
             val eligible = (!e.comment || e.effect == EFFECT_SOURCE) && e.effect != EFFECT_GENERATED
             val inScope = !settings.selectedOnly || selectedIds.isEmpty() || e.id in selectedIds
-            eligible && inScope && cleanLyricText(e, settings).isNotEmpty()
+            val styleOk = allowedStyles == null || e.style in allowedStyles
+            eligible && inScope && styleOk && cleanLyricText(e, settings).isNotEmpty()
         }.sortedBy { it.start.micros }
 
         if (sourceCandidates.isEmpty()) {
@@ -210,14 +258,50 @@ object LyricScrollGenerator {
         }
 
         val rows = mutableListOf<LyricRow>()
-        if (settings.languageMode == LanguageMode.BILINGUAL) {
+        val usedSourceIds = LinkedHashSet<Long>()
+
+        if (settings.languageMode == LanguageMode.BILINGUAL && pStyle.isNotEmpty() && sStyle.isNotEmpty() && pStyle != sStyle) {
+            val primaries = sourceCandidates.filter { it.style == pStyle }
+            val secondaries = sourceCandidates.filter { it.style == sStyle }.toMutableList()
+            for (pri in primaries) {
+                usedSourceIds += pri.id
+                val priText = cleanLyricText(pri, settings)
+                val matchIdx = secondaries.indexOfFirst { abs(it.start.millis - pri.start.millis) <= 150L }
+                if (matchIdx >= 0) {
+                    val sec = secondaries.removeAt(matchIdx)
+                    usedSourceIds += sec.id
+                    rows += LyricRow(
+                        startMs = pri.start.millis,
+                        endMs = maxOf(pri.end.millis, sec.end.millis),
+                        primary = priText,
+                        secondary = cleanLyricText(sec, settings),
+                        sourceEvent = pri,
+                    )
+                } else {
+                    rows += LyricRow(pri.start.millis, pri.end.millis, priText, "", pri)
+                }
+            }
+        } else if (settings.languageMode == LanguageMode.BILINGUAL) {
             var i = 0
             while (i < sourceCandidates.size) {
                 val cur = sourceCandidates[i]
+                usedSourceIds += cur.id
                 val curText = cleanLyricText(cur, settings)
                 val nxt = sourceCandidates.getOrNull(i + 1)
                 if (nxt != null && abs(nxt.start.millis - cur.start.millis) <= 120L) {
-                    rows += LyricRow(cur.start.millis, maxOf(cur.end.millis, nxt.end.millis), curText, cleanLyricText(nxt, settings), cur)
+                    usedSourceIds += nxt.id
+                    val (firstEv, secondEv) = if (sStyle.isNotEmpty() && cur.style == sStyle && nxt.style != sStyle) {
+                        nxt to cur
+                    } else {
+                        cur to nxt
+                    }
+                    rows += LyricRow(
+                        startMs = firstEv.start.millis,
+                        endMs = maxOf(firstEv.end.millis, secondEv.end.millis),
+                        primary = cleanLyricText(firstEv, settings),
+                        secondary = cleanLyricText(secondEv, settings),
+                        sourceEvent = firstEv,
+                    )
                     i += 2
                 } else if (curText.contains("\\N")) {
                     val parts = curText.split("\\N", limit = 2)
@@ -230,8 +314,13 @@ object LyricScrollGenerator {
             }
         } else {
             for (e in sourceCandidates) {
+                usedSourceIds += e.id
                 rows += LyricRow(e.start.millis, e.end.millis, cleanLyricText(e, settings), "", e)
             }
+        }
+
+        if (rows.isEmpty()) {
+            return Result(script.withEvents(baseEvents), 0, 0)
         }
 
         for (idx in rows.indices) {
@@ -258,10 +347,18 @@ object LyricScrollGenerator {
         val align = assAlignment(settings.horizontalAlign)
 
         val regionWidth = if (portrait) targetW * 0.84 else targetW * 0.72
-        val primaryWrapUnits = floor(regionWidth / (activeSize * 0.48).coerceAtLeast(1.0)).toInt().coerceAtLeast(8)
+        val primaryWrapUnits = if (settings.wrapAfter > 0) {
+            settings.wrapAfter
+        } else {
+            floor(regionWidth / (activeSize * 0.48).coerceAtLeast(1.0)).toInt().coerceAtLeast(8)
+        }
         val secondarySizeActive = (activeSize * 0.56).roundToInt().coerceAtLeast(12)
         val secondarySizeDim = (inactiveSize * 0.56).roundToInt().coerceAtLeast(10)
-        val secondaryWrapUnits = floor(regionWidth / (secondarySizeActive * 0.48).coerceAtLeast(1.0)).toInt().coerceAtLeast(10)
+        val secondaryWrapUnits = if (settings.wrapAfter > 0) {
+            (settings.wrapAfter * 1.4).roundToInt().coerceAtLeast(settings.wrapAfter)
+        } else {
+            floor(regionWidth / (secondarySizeActive * 0.48).coerceAtLeast(1.0)).toInt().coerceAtLeast(10)
+        }
         val rowPadding = (lineGap * 0.18).coerceAtLeast(12.0)
 
         fun rowVisualHeight(row: LyricRow, current: Boolean): Double {
@@ -402,15 +499,14 @@ object LyricScrollGenerator {
             }
         }
 
-        val sourceIdSet = sourceCandidates.map { it.id }.toSet()
         val processedBase = when (settings.sourceAction) {
             SourceAction.KEEP -> baseEvents.map {
-                if (it.id in sourceIdSet && it.effect == EFFECT_SOURCE) it.copy(comment = false, effect = "") else it
+                if (it.id in usedSourceIds && it.effect == EFFECT_SOURCE) it.copy(comment = false, effect = "") else it
             }
             SourceAction.COMMENT_HIDE -> baseEvents.map {
-                if (it.id in sourceIdSet) it.copy(comment = true, effect = EFFECT_SOURCE) else it
+                if (it.id in usedSourceIds) it.copy(comment = true, effect = EFFECT_SOURCE) else it
             }
-            SourceAction.DELETE -> baseEvents.filterNot { it.id in sourceIdSet }
+            SourceAction.DELETE -> baseEvents.filterNot { it.id in usedSourceIds }
         }
 
         val currentStyle = AssStyle(

@@ -29,7 +29,7 @@ enum class LayoutMode { AUTO, COMPACT, EXPANDED, DESKTOP_PRO }
 enum class TagDisplayMode { SHOW_TAGS, SIMPLIFY_TAGS, HIDE_TAGS }
 
 /**
- * 用户全局设置：含主题、导出精度、响应式布局、SGMY 溢出检测、打轴偏好与 AI 分析配置。
+ * 用户全局设置：含主题、导出精度、响应式布局、SGMY 溢出检测、打轴偏好、AI 分析配置、音频打轴台偏好与时间平移历史。
  *
  * @author 伤感咩吖
  */
@@ -64,4 +64,9 @@ data class UserSettings(
     val aiCacheSession: Boolean = true,
     /** 全局样式库（Style Storage，每条为序列化 `Style: ...` 行）。 */
     val styleStorageLines: List<String> = emptyList(),
+    /** 音频波形打轴台播放自动卷屏与振幅纵向缩放。 */
+    val audioAutoScroll: Boolean = true,
+    val audioAmplitudeScale: Float = 1.0f,
+    /** Shift Times 历史记录（JSON 数组字符串，跨重启持久化）。 */
+    val shiftHistoryJson: String = "[]",
 )

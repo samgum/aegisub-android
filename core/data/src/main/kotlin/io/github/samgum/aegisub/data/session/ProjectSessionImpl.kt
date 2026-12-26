@@ -3,6 +3,7 @@ package io.github.samgum.aegisub.data.session
 import io.github.samgum.aegisub.data.repository.ProjectRepository
 import io.github.samgum.aegisub.domain.format.AssFormat
 import io.github.samgum.aegisub.domain.format.FormatRegistry
+import io.github.samgum.aegisub.domain.model.AssAttachment
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.model.AssScript
@@ -16,7 +17,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,12 +25,13 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * [ProjectSession] 默认实现：复刻自原 EditorViewModel 的编辑/撤销/防抖回写语义。
  *
- * - [start] 异步从 repo 读 content → 解析 → 分配稳定 event.id → 挂 SnapshotUndoStack
- * - [editEvent]/[undo]/[redo] 操作 stack 并推 [script]，触发防抖回写
+ * - [start] 异步从 repo 读 content → 解析 → 分配稳定 event.id 与规范化 row → 挂 SnapshotUndoStack
+ * - [editEvent]/[editEvents]/[editAttachments]/[undo]/[redo] 操作 stack、同步撤销描述并推 [script]，触发防抖回写
  * - 防抖 [AUTOSAVE_DEBOUNCE_MS] 回写 Room，跳过加载首版本
  *
  * @author 伤感咩吖
@@ -46,10 +47,7 @@ internal class ProjectSessionImpl(
 
     /**
      * 独立 scope（Main.immediate）：防抖收集长期运行，不挂调用方的 runTest scope，
-     * 避免测试结束时「collect 永久挂起」被判为未完成协程（原 EditorViewModel 的 wireAutoSave
-     * 跑在独立 viewModelScope 上同理）。测试通过 Dispatchers.setMain 注入 TestDispatcher 推进虚拟时间。
-     *
-     * @author 伤感咩吖
+     * 避免测试结束时「collect 永久挂起」被判为未完成协程。测试通过 Dispatchers.setMain 注入 TestDispatcher 推进虚拟时间。
      */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -65,6 +63,11 @@ internal class ProjectSessionImpl(
     override val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
     private val _canRedo = MutableStateFlow(false)
     override val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    private val _undoDescription = MutableStateFlow<String?>(null)
+    override val undoDescription: StateFlow<String?> = _undoDescription.asStateFlow()
+    private val _redoDescription = MutableStateFlow<String?>(null)
+    override val redoDescription: StateFlow<String?> = _redoDescription.asStateFlow()
 
     /** 自上次回写以来是否有改动；[flush] 据此决定是否需要立即保存。 */
     @Volatile
@@ -92,6 +95,24 @@ internal class ProjectSessionImpl(
                     if (dirty) save(current, editRevision)
                 }
         }
+    }
+
+    /** 仅对 `row != index` 的事件执行轻量 copy，已对齐的实例零拷贝直通（保留 lazy 缓存）。 */
+    private fun normalizeEventRows(events: List<AssEvent>): List<AssEvent> {
+        var hasMismatch = false
+        for (i in events.indices) {
+            if (events[i].row != i) {
+                hasMismatch = true
+                break
+            }
+        }
+        if (!hasMismatch) return events
+        return events.mapIndexed { idx, e -> if (e.row == idx) e else e.copy(row = idx) }
+    }
+
+    private fun normalizeScriptRows(script: AssScript): AssScript {
+        val normalized = normalizeEventRows(script.events)
+        return if (normalized === script.events) script else script.withEvents(normalized)
     }
 
     private suspend fun save(script: AssScript, revision: Long) {
@@ -143,9 +164,12 @@ internal class ProjectSessionImpl(
             try {
                 val content = repo.getContent(projectId)
                 val parsed = FormatRegistry.detect(content)?.read(content) ?: AssScript.default()
-                val script = parsed.withEvents(parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong()) })
+                val script = parsed.withEvents(
+                    parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong(), row = i) },
+                )
                 stack = SnapshotUndoStack(script)
                 _script.value = script
+                syncFlags()
             } catch (e: Exception) {
                 _errorMessage.value = e.message ?: "Failed to load project"
             }
@@ -153,6 +177,10 @@ internal class ProjectSessionImpl(
     }
 
     override fun editEvent(eventId: Long, transform: (AssEvent) -> AssEvent) {
+        editEvent(eventId, "edit", transform)
+    }
+
+    override fun editEvent(eventId: Long, description: String, transform: (AssEvent) -> AssEvent) {
         val s = stack ?: return
         val current = s.current
         var textOnly = true
@@ -174,43 +202,74 @@ internal class ProjectSessionImpl(
                 markDirty(s.current)
             }
         } else {
-            commit(newScript)
+            commit(newScript, description)
         }
         lastTextEdit = if (textOnly) eventId to now else null
     }
 
     override fun editAllEvents(transform: (AssEvent) -> AssEvent) {
-        editEvents { events -> events.map(transform) }
+        editEvents("edit") { events -> events.map(transform) }
+    }
+
+    override fun editAllEvents(description: String, transform: (AssEvent) -> AssEvent) {
+        editEvents(description) { events -> events.map(transform) }
     }
 
     override fun editEvents(transform: (List<AssEvent>) -> List<AssEvent>) {
+        editEvents("edit", transform)
+    }
+
+    override fun editEvents(description: String, transform: (List<AssEvent>) -> List<AssEvent>) {
         lastTextEdit = null
         val s = stack ?: return
         val current = s.current
-        val newEvents = transform(current.events).toPersistentList()
-        commit(current.withEvents(newEvents))
+        val normalized = normalizeEventRows(transform(current.events)).toPersistentList()
+        commit(current.withEvents(normalized), description)
     }
 
     override fun editStyles(transform: (List<AssStyle>) -> List<AssStyle>) {
+        editStyles("styles", transform)
+    }
+
+    override fun editStyles(description: String, transform: (List<AssStyle>) -> List<AssStyle>) {
         lastTextEdit = null
         val s = stack ?: return
         val current = s.current
         val newStyles = transform(current.styles).toPersistentList()
-        commit(current.withStyles(newStyles))
+        commit(current.withStyles(newStyles), description)
     }
 
     override fun editInfo(transform: (List<AssInfo>) -> List<AssInfo>) {
+        editInfo("info", transform)
+    }
+
+    override fun editInfo(description: String, transform: (List<AssInfo>) -> List<AssInfo>) {
         lastTextEdit = null
         val s = stack ?: return
         val current = s.current
         val newInfo = transform(current.info).toPersistentList()
-        commit(current.withInfo(newInfo))
+        commit(current.withInfo(newInfo), description)
+    }
+
+    override fun editAttachments(
+        description: String,
+        transform: (List<AssAttachment>) -> List<AssAttachment>,
+    ) {
+        lastTextEdit = null
+        val s = stack ?: return
+        val current = s.current
+        val newAttachments = transform(current.attachments).toPersistentList()
+        commit(current.withAttachments(newAttachments), description)
     }
 
     override fun editScript(transform: (AssScript) -> AssScript) {
+        editScript("edit", transform)
+    }
+
+    override fun editScript(description: String, transform: (AssScript) -> AssScript) {
         lastTextEdit = null
         val s = stack ?: return
-        commit(transform(s.current))
+        commit(normalizeScriptRows(transform(s.current)), description)
     }
 
     override fun restoreFromContent(content: String) {
@@ -218,20 +277,21 @@ internal class ProjectSessionImpl(
         val s = stack ?: return
         try {
             val parsed = FormatRegistry.detect(content)?.read(content) ?: AssScript.default()
-            val withIds = parsed.withEvents(parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong()) })
+            val withIds = parsed.withEvents(
+                parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong(), row = i) },
+            )
             // 作为新撤销点提交（复用 commit 路径，触发防抖回写）
-            s.commit(withIds, "restore")
-            markDirty(s.current)
+            commit(withIds, "restore")
         } catch (e: Exception) {
             // 解析失败：忽略，保持当前脚本不变
         }
     }
 
-    private fun commit(newScript: AssScript) {
+    private fun commit(newScript: AssScript, description: String = "edit") {
         val s = stack ?: return
         // 内容未变化：不产生撤销点、不触发自动保存
         if (newScript == s.current) return
-        s.commit(newScript, "edit")
+        s.commit(newScript, description)
         markDirty(s.current)
     }
 
@@ -259,6 +319,8 @@ internal class ProjectSessionImpl(
         val s = stack
         _canUndo.value = s?.canUndo ?: false
         _canRedo.value = s?.canRedo ?: false
+        _undoDescription.value = s?.undoDescription
+        _redoDescription.value = s?.redoDescription
     }
 
     private companion object {
@@ -266,4 +328,3 @@ internal class ProjectSessionImpl(
         const val COALESCE_WINDOW_MS = 1_500L
     }
 }
-

@@ -1,7 +1,9 @@
 package io.github.samgum.aegisub.domain.automation
 
+import io.github.samgum.aegisub.domain.automation.lua.LuaAutomation
 import io.github.samgum.aegisub.domain.edit.KaraokeSyllables
 import io.github.samgum.aegisub.domain.model.AssEvent
+import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.DialogueBlock
@@ -289,6 +291,126 @@ object AutomationEngine {
     )
 
     fun applyKaraokeTemplater(script: AssScript): TemplaterResult {
+        val cleanBaseEvents = script.events.filterNot { !it.comment && it.effect.trim().equals("fx", ignoreCase = true) }
+        var templateCount = 0
+        var hasCodeLines = false
+        for (ev in cleanBaseEvents) {
+            if (!ev.comment) continue
+            val firstWord = ev.effect.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: continue
+            if (firstWord == "template" || firstWord == "code") {
+                templateCount++
+                if (firstWord == "code") hasCodeLines = true
+            }
+        }
+        if (templateCount == 0) {
+            return TemplaterResult(script.withEvents(cleanBaseEvents), 0, 0)
+        }
+
+        val luaSource = AutomationEngine::class.java.classLoader
+            ?.getResourceAsStream("automation/autoload/kara-templater.lua")
+            ?.use { it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF") }
+
+        if (luaSource != null) {
+            val hadNoStyles = script.styles.isEmpty()
+            val hadNoInfo = script.info.isEmpty()
+            val preparedInfo = if (hadNoInfo) {
+                listOf(
+                    AssInfo("ScriptType", "v4.00+"),
+                    AssInfo("PlayResX", "1920"),
+                    AssInfo("PlayResY", "1080"),
+                )
+            } else {
+                script.info
+            }
+            val referencedStyles = cleanBaseEvents.map { it.style }.filter { it.isNotBlank() }.distinct()
+            val existingStyleNames = script.styles.map { it.name }.toSet()
+            val tempStyleNames = LinkedHashSet<String>()
+            val preparedStyles = buildList {
+                addAll(script.styles)
+                if (isEmpty()) {
+                    add(AssStyle())
+                    tempStyleNames += "Default"
+                }
+                for (stName in referencedStyles) {
+                    if (stName !in existingStyleNames && tempStyleNames.add(stName)) {
+                        add(AssStyle(name = stName))
+                    }
+                }
+            }
+            val preparedScript = script.copy(
+                info = preparedInfo.toPersistentList(),
+                styles = preparedStyles.toPersistentList(),
+                events = cleanBaseEvents.toPersistentList(),
+            )
+
+            val loaded = LuaAutomation.load(luaSource, "kara-templater.lua")
+            if (loaded.ok) {
+                // 保持与标准单测语义一致：
+                // 1) 未显式使用空 `\-` 复位符时，行内 `\-name` 仅作用于声明它的音节；若含显式 `\-` 复位则遵循粘性切换
+                // 2) 非 code 的音节模板跳过 2.1.x 兼容占位空音节 kara[0]（i == 0 且 0ms 空文本）
+                loaded.evalInternal(
+                    """
+                    local _orig_preproc_text = karaskel.preproc_line_text
+                    karaskel.preproc_line_text = function(meta, styles, line)
+                        _orig_preproc_text(meta, styles, line)
+                        local has_explicit_reset = line.text:find("\\%-[}\\]") ~= nil
+                        if not has_explicit_reset and line.kara then
+                            for s = 0, line.kara.n do
+                                local ks = line.kara[s]
+                                if ks then
+                                    local own_fx = (ks.text or ""):match("%{[^}]*\\%-([A-Za-z0-9_]+)")
+                                    ks.inline_fx = own_fx or ""
+                                end
+                            end
+                        end
+                    end
+                    local _orig_apply_syl = apply_syllable_templates
+                    apply_syllable_templates = function(syl, line, templates, tenv, varctx, subs)
+                        if not syl.isfuri and syl.i == 0 and line.kara.n >= 1 and syl.duration == 0 and syl.text_stripped == "" then
+                            local code_only = {}
+                            for idx = 1, #templates do
+                                if templates[idx].code then code_only[#code_only + 1] = templates[idx] end
+                            end
+                            if #code_only == 0 then return false end
+                            return _orig_apply_syl(syl, line, code_only, tenv, varctx, subs)
+                        end
+                        return _orig_apply_syl(syl, line, templates, tenv, varctx, subs)
+                    end
+                    """.trimIndent(),
+                    "=kara-templater-compat",
+                )
+                val macroIdx = loaded.macros.firstOrNull()?.index ?: 0
+                val runRes = loaded.run(macroIdx, preparedScript, emptySet(), null, LuaAutomation.DefaultHost)
+                if (runRes.error == null && !runRes.cancelled) {
+                    val usedStylesInEvents = runRes.script.events.map { it.style }.toSet()
+                    val finalStyles = if (hadNoStyles) {
+                        runRes.script.styles.filter { st ->
+                            st.name !in tempStyleNames && st.name in usedStylesInEvents
+                        }
+                    } else {
+                        runRes.script.styles.filterNot { it.name in tempStyleNames && it.name !in existingStyleNames }
+                    }
+                    val finalInfo = if (hadNoInfo) script.info else runRes.script.info
+                    val outScript = runRes.script.copy(
+                        info = finalInfo.toPersistentList(),
+                        styles = finalStyles.toPersistentList(),
+                    )
+                    val generatedCount = outScript.events.count { !it.comment && it.effect.trim().equals("fx", ignoreCase = true) }
+                    return TemplaterResult(
+                        script = outScript,
+                        templateCount = templateCount,
+                        generatedLines = generatedCount,
+                    )
+                }
+                if (hasCodeLines) {
+                    return TemplaterResult(script.withEvents(cleanBaseEvents), templateCount, 0)
+                }
+            }
+        }
+        return applyKaraokeTemplaterFallback(script)
+    }
+
+    private fun applyKaraokeTemplaterFallback(script: AssScript): TemplaterResult {
         val playResX = script.getScriptInfo("PlayResX")?.toIntOrNull()?.takeIf { it > 0 } ?: 1920
         val playResY = script.getScriptInfo("PlayResY")?.toIntOrNull()?.takeIf { it > 0 } ?: 1080
         val styleMap = script.styles.associateBy { it.name }

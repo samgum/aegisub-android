@@ -6,56 +6,88 @@ import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /**
- * 变换帧率（复刻桌面 Aegisub 的导出过滤器 "Transform Framerate"，`src/export_framerate.cpp`）。
+ * 变换帧率（完整复刻桌面 Aegisub 导出过滤器 "Transform Framerate"，`src/export_framerate.cpp`）：
  *
- * 语义是**保持帧号不变**：字幕按 `fromFps` 打轴时第 N 帧开始，换成 `toFps` 的视频后仍是第 N 帧开始。
- * 因此时间按 `fromFps / toFps` 缩放（24fps → 25fps 时 24000ms 变为 23040ms，即第 576 帧），
- * 而不是把时长拉长。起始时间按厘秒截断，结束时间按厘秒向上取整（避免时长被压缩为 0）。
- *
- * 行内相对时间一并变换：`\fad`（结束侧按行尾换算）、`\move(x1,y1,x2,y2,t1,t2)`（t2 按行尾换算）、`\fade`、`\t`、`\k/\ko/\kf`。
+ * - 语义是**保持帧号不变**：字幕按输入帧率/时间码打轴时第 N 帧开始，变换到输出帧率/时间码后仍在第 N 帧开始。
+ * - 同时支持恒定帧率（CFR `fromFps` / `toFps`）与可变帧率（VFR `inputTimecodesMs` / `outputTimecodesMs`）任意组合转换，
+ *   以及 `reverse = true` 一键反向换算（如 VFR ⇄ CFR 双向同步）。
+ * - 起始时间按厘秒截断，结束时间按厘秒向上取整（避免时长被压缩为 0）；
+ *   行内相对时间一并变换：`\fad`、`\move(x1,y1,x2,y2,t1,t2)`、`\fade`、`\t`、`\k/\ko/\kf`。
  *
  * @author 伤感咩吖
  */
 object FramerateConverter {
-    fun rescale(events: List<AssEvent>, fromFps: Double, toFps: Double): List<AssEvent> {
+
+    fun rescale(events: List<AssEvent>, fromFps: Double, toFps: Double): List<AssEvent> =
+        rescale(events, fromFps, toFps, emptyList(), emptyList(), reverse = false)
+
+    fun rescale(
+        events: List<AssEvent>,
+        fromFps: Double,
+        toFps: Double,
+        inputTimecodesMs: List<Long> = emptyList(),
+        outputTimecodesMs: List<Long> = emptyList(),
+        reverse: Boolean = false,
+    ): List<AssEvent> {
         require(fromFps > 0.0) { "fromFps 必须为正数，当前 $fromFps" }
         require(toFps > 0.0) { "toFps 必须为正数，当前 $toFps" }
-        if (fromFps == toFps) return events
-        val factor = fromFps / toFps
+        if (events.isEmpty()) return events
+
+        val effInFps = if (reverse) toFps else fromFps
+        val effOutFps = if (reverse) fromFps else toFps
+        val effInTcs = if (reverse) outputTimecodesMs else inputTimecodesMs
+        val effOutTcs = if (reverse) inputTimecodesMs else outputTimecodesMs
+
+        val hasVfr = effInTcs.size >= 2 || effOutTcs.size >= 2
+        if (!hasVfr && effInFps == effOutFps) return events
+
+        val convertFn: (Long) -> Long = if (!hasVfr) {
+            val factor = effInFps / effOutFps
+            { ms: Long -> (ms * factor).toLong() }
+        } else {
+            { ms: Long ->
+                val frame = TimeShift.frameAtMs(ms, effInFps, effInTcs)
+                TimeShift.msAtFrame(frame, effOutFps, effOutTcs)
+            }
+        }
+
         return events.map { e ->
-            val newStart = truncCs(convertMs(e.start.millis, factor))
-            val newEnd = truncCs(convertMs(e.end.millis, factor) + 9)
+            val newStart = truncCs(convertFn(e.start.millis))
+            val newEnd = truncCs(convertFn(e.end.millis) + 9L)
             e.copy(
                 start = SubTime.ofMillis(newStart),
-                end = SubTime.ofMillis(maxOf(newEnd, newStart + 10)),
-                text = transformTags(e, newStart, newEnd, factor),
+                end = SubTime.ofMillis(maxOf(newEnd, newStart + 10L)),
+                text = transformTags(e, newStart, newEnd, convertFn),
             )
         }
     }
 
-    private fun convertMs(ms: Long, factor: Double): Long = (ms * factor).toLong()
-
-    private fun truncCs(ms: Long): Long = (ms / 10) * 10
+    private fun truncCs(ms: Long): Long = (ms / 10L) * 10L
 
     /** 与上游 `TransformTimeTags` 的 KARAOKE 分支一致：逐个 \k 累计换算。 */
-    private fun transformTags(e: AssEvent, newStart: Long, newEnd: Long, factor: Double): String {
+    private fun transformTags(
+        e: AssEvent,
+        newStart: Long,
+        newEnd: Long,
+        convertMs: (Long) -> Long,
+    ): String {
         if (!e.text.contains('\\')) return e.text
         val oldStart = e.start.millis
         var oldK = 0L
         var newK = 0L
 
         fun convStart(relMs: Long): Long {
-            val v = convertMs(truncCs(oldStart) + relMs, factor) - newStart
+            val v = convertMs(truncCs(oldStart) + relMs) - newStart
             return if (v == 0L && relMs != 0L) 1L else v
         }
 
-        fun convEnd(relMs: Long): Long = newEnd - convertMs(truncCs(e.end.millis) - relMs, factor)
+        fun convEnd(relMs: Long): Long = newEnd - convertMs(truncCs(e.end.millis) - relMs)
 
         val kRe = Regex("""\\(ko|[kK]f?)(\d+)""")
         var text = kRe.replace(e.text) { m ->
             val cs = m.groupValues[2].toLong()
-            val startCs = oldStart / 10 + oldK + cs
-            val value = (convertMs(startCs * 10, factor) - newStart) / 10 - newK
+            val startCs = oldStart / 10L + oldK + cs
+            val value = (convertMs(startCs * 10L) - newStart) / 10L - newK
             oldK += cs
             newK += value
             "\\" + m.groupValues[1] + value.coerceAtLeast(0L)

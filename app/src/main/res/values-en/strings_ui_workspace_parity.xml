@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== Menu & Toolbox Parity Entries (wsp_p_menu_* / wsp_p_toolbox_*) ===== -->
+    <string name="wsp_p_menu_lyrics_workbench">LRC / TTML Lyrics Workbench</string>
+    <string name="wsp_p_menu_collab">Real-Time Collaboration</string>
+    <string name="wsp_p_toolbox_snap_scene">Snap to Scene</string>
+    <string name="wsp_p_toolbox_shift_frame">Shift to Current Frame</string>
+
+    <!-- ===== WorkspaceViewModel Status Banners (wsp_p_vm_*) ===== -->
+    <string name="wsp_p_vm_mkv_fonts_imported">Embedded %1$d font attachments from MKV</string>
+    <string name="wsp_p_vm_shift_applied">Shifted subtitle timings (undoable)</string>
+    <string name="wsp_p_vm_attachments_embedded_batch">Embedded %1$d attachments</string>
+    <string name="wsp_p_vm_attachments_deleted_batch">Removed %1$d embedded attachments</string>
+    <string name="wsp_p_vm_kanji_interactive_applied">Applied Kanji karaoke timing to %1$d lines</string>
+
+    <!-- ===== SelectLinesDialog Desktop Parity (wsp_p_sel_*) ===== -->
+    <string name="wsp_p_sel_section_field">Field</string>
+    <string name="wsp_p_sel_field_text">Text (with tags)</string>
+    <string name="wsp_p_sel_field_stripped">Stripped text</string>
+    <string name="wsp_p_sel_field_style">Style</string>
+    <string name="wsp_p_sel_field_actor">Actor</string>
+    <string name="wsp_p_sel_field_effect">Effect</string>
+    <string name="wsp_p_sel_section_mode">Match mode</string>
+    <string name="wsp_p_sel_mode_contains">Contains</string>
+    <string name="wsp_p_sel_mode_exact">Exact match</string>
+    <string name="wsp_p_sel_mode_regex">RegExp</string>
+    <string name="wsp_p_sel_section_filter">Line types</string>
+    <string name="wsp_p_sel_filter_dialogues">Dialogues</string>
+    <string name="wsp_p_sel_filter_comments">Comments</string>
+    <string name="wsp_p_sel_filter_both">Both</string>
+    <string name="wsp_p_sel_section_action">Selection action</string>
+    <string name="wsp_p_sel_action_set">Set selection</string>
+    <string name="wsp_p_sel_action_add">Add to selection</string>
+    <string name="wsp_p_sel_action_sub">Subtract from selection</string>
+    <string name="wsp_p_sel_action_intersect">Intersect with selection</string>
+    <string name="wsp_p_sel_case_sensitive">Case sensitive</string>
+
+    <!-- ===== ShiftTimesDialog Desktop Parity (wsp_p_shift_*) ===== -->
+    <string name="wsp_p_shift_mode_time">Time (H:MM:SS.cc / ms)</string>
+    <string name="wsp_p_shift_mode_frames">Frames</string>
+    <string name="wsp_p_shift_input_time">Shift time (e.g. 0:00:01.50 or 500 ms)</string>
+    <string name="wsp_p_shift_input_frames">Shift frames (current %1$s fps)</string>
+    <string name="wsp_p_shift_scope_label">Affect rows</string>
+    <string name="wsp_p_shift_scope_all">All rows</string>
+    <string name="wsp_p_shift_scope_sel">Selected rows</string>
+    <string name="wsp_p_shift_scope_onward">Selection onward</string>
+    <string name="wsp_p_shift_inline_tags">Shift inline \\move / \\t / \\fad tag times</string>
+    <string name="wsp_p_shift_history_toggle">History (%1$d)</string>
+    <string name="wsp_p_shift_history_clear">Clear</string>
+    <string name="wsp_p_shift_history_item_frames">%1$s frames · %2$s · %3$s</string>
+    <string name="wsp_p_shift_history_item_ms">%1$s ms · %2$s · %3$s</string>
+
+    <!-- ===== KanjiTimerDialog Interactive & Batch Parity (wsp_p_kanji_*) ===== -->
+    <string name="wsp_p_kanji_batch_all">Batch Auto-Match All (%1$d pairs)</string>
+    <string name="wsp_p_kanji_interactive_header">Interactive Pair-by-Pair Linker (Line %1$d / %2$d · Accepted %3$d)</string>
+    <string name="wsp_p_kanji_no_pairs">No matching karaoke source/target line pairs found for the selected styles.</string>
+    <string name="wsp_p_kanji_row_source">Source syllables</string>
+    <string name="wsp_p_kanji_row_target">Target characters</string>
+    <string name="wsp_p_kanji_btn_src_dec">-Src</string>
+    <string name="wsp_p_kanji_btn_src_inc">+Src</string>
+    <string name="wsp_p_kanji_btn_dst_dec">-Dst</string>
+    <string name="wsp_p_kanji_btn_dst_inc">+Dst</string>
+    <string name="wsp_p_kanji_btn_link">Link</string>
+    <string name="wsp_p_kanji_btn_unlink">Unlink</string>
+    <string name="wsp_p_kanji_btn_auto_rest">Auto-Match Rest</string>
+    <string name="wsp_p_kanji_btn_accept_next">Accept Line &amp; Next</string>
+    <string name="wsp_p_kanji_btn_apply_accepted">Apply Accepted Lines (%1$d)</string>
+    <string name="wsp_p_kanji_preview_label">Output preview: %1$s</string>
+
+    <!-- ===== ScriptPropertiesDialog Desktop Parity (wsp_p_prop_*) ===== -->
+    <string name="wsp_p_prop_from_video">From video (%1$d×%2$d)</string>
+    <string name="wsp_p_prop_layout_res_x">LayoutResX</string>
+    <string name="wsp_p_prop_layout_res_y">LayoutResY</string>
+    <string name="wsp_p_prop_wrap_0">0 - Smart wrapping, top wider</string>
+    <string name="wsp_p_prop_wrap_1">1 - End-of-line word wrap</string>
+    <string name="wsp_p_prop_wrap_2">2 - No word wrap (\\n, \\N only)</string>
+    <string name="wsp_p_prop_wrap_3">3 - Smart wrapping, bottom wider</string>
+    <string name="wsp_p_prop_orig_editing">Original Editing</string>
+    <string name="wsp_p_prop_orig_timing">Original Timing</string>
+    <string name="wsp_p_prop_synch_point">Synch Point</string>
+    <string name="wsp_p_prop_updated_by">Script Updated By</string>
+    <string name="wsp_p_prop_update_details">Update Details</string>
+
+    <!-- ===== ResampleResolutionDialog Desktop Parity (wsp_p_res_*) ===== -->
+    <string name="wsp_p_res_src_section">Source Resolution</string>
+    <string name="wsp_p_res_from_script">From script (%1$s×%2$s)</string>
+    <string name="wsp_p_res_dst_section">Destination Resolution</string>
+    <string name="wsp_p_res_aspect_label">Aspect ratio handling</string>
+    <string name="wsp_p_res_aspect_stretch">Stretch</string>
+    <string name="wsp_p_res_aspect_add_border">Add borders</string>
+    <string name="wsp_p_res_aspect_rem_border">Remove borders</string>
+    <string name="wsp_p_res_aspect_manual">Manual</string>
+    <string name="wsp_p_res_margin_top">Top</string>
+    <string name="wsp_p_res_margin_bottom">Bottom</string>
+    <string name="wsp_p_res_margin_left">Left</string>
+    <string name="wsp_p_res_margin_right">Right</string>
+    <string name="wsp_p_res_color_matrix">YCbCr Matrix color conversion (Source → Dest)</string>
+    <string name="wsp_p_res_matrix_src">Source: %1$s</string>
+    <string name="wsp_p_res_matrix_dst">Dest: %1$s</string>
+
+    <!-- ===== FontsCollectorDialog Desktop Parity (wsp_p_fonts_*) ===== -->
+    <string name="wsp_p_fonts_scanning">Scanning /system/fonts and embedded [Fonts]…</string>
+    <string name="wsp_p_fonts_summary">Ready %1$d / %2$d · Embedded %3$d · Missing %4$d</string>
+    <string name="wsp_p_fonts_badge_embedded">OK · Embedded</string>
+    <string name="wsp_p_fonts_badge_system">OK · System</string>
+    <string name="wsp_p_fonts_badge_missing">MISSING</string>
+    <string name="wsp_p_fonts_glyphs">Used glyphs: %1$d chars</string>
+    <string name="wsp_p_fonts_export_zip">Export Matched Fonts .zip (%1$d)</string>
+    <string name="wsp_p_fonts_embed_system">Embed Matched System Fonts into [Fonts] (%1$d)</string>
+    <string name="wsp_p_fonts_zip_done">Exported %1$d font files to .zip</string>
+</resources>

@@ -5,7 +5,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 
 /**
- * ASS 文件容器：不可变。支持 `[Script Info]`、`[V4+ Styles]`、`[Events]` 以及 `[Fonts]` / `[Graphics]` 内嵌附件。
+ * ASS 文件容器：不可变。支持 `[Script Info]`、`[Aegisub Project Garbage]`、`[V4+ Styles]`、
+ * `[Fonts]` / `[Graphics]`、`[Events]` 以及 `[Aegisub Extradata]` 无损往返。
  *
  * @author 伤感咩吖
  */
@@ -24,6 +25,27 @@ data class AssScript(
     fun withStyles(newStyles: List<AssStyle>): AssScript = copy(styles = newStyles.toPersistentList())
     fun withInfo(newInfo: List<AssInfo>): AssScript = copy(info = newInfo.toPersistentList())
     fun withAttachments(newAttachments: List<AssAttachment>): AssScript = copy(attachments = newAttachments.toPersistentList())
+    fun withProperties(newProperties: Map<String, String>): AssScript = copy(properties = newProperties.toMap())
+
+    /** 添加内嵌字体或图像附件（自动净化文件名并在未指定分组时按扩展名推断）。 */
+    fun attachFile(
+        fileName: String,
+        bytes: ByteArray,
+        group: AttachmentGroup? = null,
+    ): AssScript {
+        val cleanName = AssAttachment.sanitizeFileName(fileName)
+        val resolvedGroup = group ?: AssAttachment.inferGroupFromFileName(cleanName)
+        val att = AssAttachment.fromBytes(cleanName, resolvedGroup, bytes)
+        return copy(attachments = (attachments + att).toPersistentList())
+    }
+
+    /** 按下标批量移除附件。 */
+    fun removeAttachments(indices: Set<Int>): AssScript {
+        if (indices.isEmpty()) return this
+        return copy(
+            attachments = attachments.filterIndexed { idx, _ -> idx !in indices }.toPersistentList(),
+        )
+    }
 
     companion object {
         fun default(): AssScript = AssScript(

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 /**
- * 用户设置仓储：读写持久化偏好（主题 / 导出精度 / 布局 / SGMY 溢出 / 打轴 / AI 分析 / 全局样式库）。
+ * 用户设置仓储：读写持久化偏好（主题 / 导出精度 / 布局 / SGMY 溢出 / 打轴 / AI 分析 / 全局样式库 / 音频打轴台 / 平移历史）。
  *
  * @author 伤感咩吖
  */
@@ -47,6 +47,9 @@ interface SettingsRepository {
         cacheSession: Boolean,
     ) {}
     suspend fun setStyleStorageLines(lines: List<String>) {}
+    suspend fun setAudioAutoScroll(enabled: Boolean) {}
+    suspend fun setAudioAmplitudeScale(scale: Float) {}
+    suspend fun setShiftHistoryJson(json: String) {}
 }
 
 /**
@@ -95,6 +98,11 @@ class DataStoreSettingsRepository(
                 ?.map { it.trim() }
                 ?.filter { it.startsWith("Style:", ignoreCase = true) }
                 ?: emptyList(),
+            audioAutoScroll = prefs[KEY_AUDIO_AUTO_SCROLL] ?: true,
+            audioAmplitudeScale = prefs[KEY_AUDIO_AMPLITUDE_SCALE]
+                ?.takeIf { it.isFinite() && it > 0f }
+                ?: 1.0f,
+            shiftHistoryJson = prefs[KEY_SHIFT_HISTORY_JSON] ?: "[]",
         )
     }.catch { emit(UserSettings()) } // 偏好文件损坏时回退默认值，而不是让异常冒泡到 ViewModel 作用域
 
@@ -178,6 +186,19 @@ class DataStoreSettingsRepository(
         store.edit { it[KEY_STYLE_STORAGE] = lines.joinToString("\n") }
     }
 
+    override suspend fun setAudioAutoScroll(enabled: Boolean) {
+        store.edit { it[KEY_AUDIO_AUTO_SCROLL] = enabled }
+    }
+
+    override suspend fun setAudioAmplitudeScale(scale: Float) {
+        if (!scale.isFinite()) return
+        store.edit { it[KEY_AUDIO_AMPLITUDE_SCALE] = scale.coerceIn(0.1f, 10.0f) }
+    }
+
+    override suspend fun setShiftHistoryJson(json: String) {
+        store.edit { it[KEY_SHIFT_HISTORY_JSON] = json }
+    }
+
     private companion object {
         val KEY_THEME = stringPreferencesKey("theme_mode")
         val KEY_PRECISION = stringPreferencesKey("export_precision")
@@ -202,6 +223,8 @@ class DataStoreSettingsRepository(
         val KEY_AI_THINKING = booleanPreferencesKey("ai_thinking")
         val KEY_AI_CACHE = booleanPreferencesKey("ai_cache_session")
         val KEY_STYLE_STORAGE = stringPreferencesKey("style_storage_lines")
+        val KEY_AUDIO_AUTO_SCROLL = booleanPreferencesKey("audio_auto_scroll")
+        val KEY_AUDIO_AMPLITUDE_SCALE = floatPreferencesKey("audio_amplitude_scale")
+        val KEY_SHIFT_HISTORY_JSON = stringPreferencesKey("shift_history_json")
     }
 }
-

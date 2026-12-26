@@ -40,6 +40,21 @@
     <string name="types_hud_scale">缩放 %1$d%% × %2$d%%</string>
     <string name="types_hud_clip_rect">裁剪 (%1$d, %2$d) – (%3$d, %4$d)</string>
     <string name="types_hud_clip_vector">多边形裁剪 · %1$d 顶点</string>
+    <string name="types_hud_clip_vector_bezier">矢量裁剪 · %1$d 锚点 (%2$d 曲线)</string>
+
+    <!-- 矢量裁剪子工具 -->
+    <string name="types_vec_drag">拖动</string>
+    <string name="types_vec_add_line">+折线</string>
+    <string name="types_vec_add_bezier">+贝塞尔</string>
+    <string name="types_vec_insert">插入</string>
+    <string name="types_vec_delete">删除</string>
+    <string name="types_vec_clear">清空</string>
+
+    <!-- 音频打轴待提交与卡拉OK音节栏 -->
+    <string name="audio_commit_pending">提交 ✓</string>
+    <string name="audio_revert_pending">还原 ✕</string>
+    <string name="audio_karaoke_auto_split">切分</string>
+    <string name="audio_karaoke_reset">合并</string>
 
     <!-- 字幕列表 -->
     <string name="subtitle_no_text">（无文本）</string>

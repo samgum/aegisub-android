@@ -1,26 +1,32 @@
 package io.github.samgum.aegisub.domain.edit
 
 import io.github.samgum.aegisub.domain.automation.AutomationEngine
+import io.github.samgum.aegisub.domain.format.Ebu3264Format
 import io.github.samgum.aegisub.domain.format.SubtitleFormat
 import io.github.samgum.aegisub.domain.format.WriteOptions
 import io.github.samgum.aegisub.domain.model.AssEvent
+import io.github.samgum.aegisub.domain.model.AssOverrideTag
 import io.github.samgum.aegisub.domain.model.AssScript
+import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.DialogueBlock
 import io.github.samgum.aegisub.domain.model.Margins
 import io.github.samgum.aegisub.domain.text.FindReplace
 import io.github.samgum.aegisub.domain.time.SubTime
+import kotlinx.collections.immutable.toPersistentList
+import java.nio.charset.Charset
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
  * 桌面 Aegisub 完整工程操作补完模块（1:1 复刻上游 Aegisub 核心对话框逻辑）：
- * 1. [PasteOverFields]：`DialogPasteOver` 11 字段独立勾选粘贴覆盖（支持完整 ASS Dialogue 行或纯文本）
+ * 1. [PasteOverFields]：`DialogPasteOver` 11 字段独立勾选粘贴覆盖（支持完整 ASS Dialogue 行或纯文本，严格保留首尾空格）
  * 2. [FullTimingProcessor]：`DialogTimingProcessor` 完整四合一时间后处理器（样式过滤 + 防碰撞前后导 + 相邻连轴偏置 + 四阈值关键帧吸附）
  * 3. [SortSelectedLines]：`Sort Selected Lines` 原位仅排序选中行（未选中行保持原行位不动）
  * 4. [TextImportProcessor]：`DialogTextImport` 纯文本台词说话人分隔符（如 `Alice: 台词`）与注释前缀解析
  * 5. [TimecodesIo]：Aegisub VFR `# timecode format v1 / v2` 时间码文件读写与帧号↔毫秒精确互转
  * 6. [FindReplaceStepper]：`DialogSearchReplace` 逐条查找下一个、单步替换、字段选择与跳过 `{...}` 标签选项
- * 7. [ExportPipeline]：`DialogExport` 导出滤镜流水线（卡拉OK模板展开 / 清理标签 / 帧率变换 / 去标签）与多字符集编码输出
+ * 7. [ExportPipeline]：`DialogExport` 导出滤镜流水线（卡拉OK模板展开 / 清理标签 / 修复样式 `Fix Styles` / CFR & VFR 帧率变换 / 去标签）与多字符集编码输出
  *
  * @author 伤感咩吖
  */
@@ -53,8 +59,14 @@ object PasteOverFields {
     ): List<AssEvent> {
         if (orderedTargetIds.isEmpty() || clipboardLines.isEmpty() || selectedFields.isEmpty()) return events
         val parsedDonors = clipboardLines.map { raw ->
-            val trimmed = raw.trim()
-            runCatching { AssEvent.parse(trimmed) }.getOrElse { AssEvent(text = raw) }
+            // 仅剥离行尾回车换行符，绝不对整行调用 .trim() 以免抹掉台词首尾有意保留的空格！
+            val lineNoCrLf = raw.trimEnd('\r', '\n')
+            val probe = lineNoCrLf.trimStart()
+            if (probe.startsWith("Dialogue:", ignoreCase = true) || probe.startsWith("Comment:", ignoreCase = true)) {
+                runCatching { AssEvent.parse(lineNoCrLf) }.getOrElse { AssEvent(text = lineNoCrLf) }
+            } else {
+                AssEvent(text = lineNoCrLf)
+            }
         }
         val donorMap: Map<Long, AssEvent> = orderedTargetIds.zip(parsedDonors).toMap()
 
@@ -168,8 +180,8 @@ object FullTimingProcessor {
             val sortedKfs = config.keyframesMs.sorted()
             for (cur in sortedIdx) {
                 nearestKeyframe(starts[cur], sortedKfs)?.let { kf ->
-                    val beforeDist = kf - starts[cur] // 字幕在关键帧之前开始
-                    val afterDist = starts[cur] - kf  // 字幕在关键帧之后开始
+                    val beforeDist = kf - starts[cur]
+                    val afterDist = starts[cur] - kf
                     if ((beforeDist >= 0L && beforeDist <= config.startsBeforeKfMs) ||
                         (afterDist > 0L && afterDist <= config.startsAfterKfMs)
                     ) {
@@ -213,7 +225,6 @@ object FullTimingProcessor {
 object SortSelectedLines {
     /** 仅对 [selectedIds] 命中的槽位做稳定排序，未选中的行保留在原本下标位置不动（复刻 `grid/sort/.../selected`）。 */
     fun apply(events: List<AssEvent>, selectedIds: Set<Long>, key: SortKey, order: SortOrder = SortOrder.ASCENDING): List<AssEvent> {
-        // 与桌面 Aegisub 一致：少于 2 行选中时不做任何事（全脚本排序走 SortLines）
         if (selectedIds.size < 2) return events
         val positions = events.indices.filter { events[it].id in selectedIds }
         if (positions.size < 2) return events
@@ -334,7 +345,6 @@ object FindReplaceStepper {
         val startIdx = events.indexOfFirst { it.id == afterEventId }.let { if (it < 0) 0 else (it + 1) % events.size }
         for (offset in events.indices) {
             val ev = events[(startIdx + offset) % events.size]
-            // "跳过标签" 字段与 replaceInEvent 一样按纯文本块分别匹配，保证"找到即可替换"
             val hay = if (field == TargetField.STRIPPED_TEXT) {
                 DialogueBlock.parse(ev.text).filterIsInstance<DialogueBlock.Plain>().joinToString("\n") { it.text }
             } else extractField(ev, field)
@@ -394,7 +404,71 @@ object ExportPipeline {
         val transformFramerate: Boolean = false,
         val fromFps: Double = 23.976,
         val toFps: Double = 25.0,
+        val inputTimecodesMs: List<Long> = emptyList(),
+        val outputTimecodesMs: List<Long> = emptyList(),
+        val reverseFramerate: Boolean = false,
+        val fixStyles: Boolean = false,
     )
+
+    /**
+     * 复刻桌面 Aegisub 导出滤镜 `Fix Styles`（`src/export_fixstyle.cpp`）：
+     * - 确保样式表非空（为空时补入 `Default`）并修正非法 `alignment` / 字号 / 描边值；
+     * - 将事件行与行内 `\r<Style>` 中大小写不一致的样式名规范化为定义名，未定义样式自动回退到 `Default`（或首个已定义样式）。
+     */
+    fun fixStyles(script: AssScript): AssScript {
+        val sanitizedStyles = (if (script.styles.isEmpty()) listOf(AssStyle()) else script.styles).map { st ->
+            st.copy(
+                name = st.name.trim().ifEmpty { "Default" },
+                font = st.font.trim().ifEmpty { "Arial" },
+                fontSize = if (st.fontSize > 0.0) st.fontSize else 48.0,
+                outlineWidth = st.outlineWidth.coerceAtLeast(0.0),
+                shadowWidth = st.shadowWidth.coerceAtLeast(0.0),
+                alignment = if (st.alignment in 1..9) st.alignment else 2,
+            )
+        }.distinctBy { it.name.lowercase(Locale.ROOT) }
+
+        val exactNames = sanitizedStyles.map { it.name }.toSet()
+        val lowerToCanonical = sanitizedStyles.associate { it.name.lowercase(Locale.ROOT) to it.name }
+        val fallbackStyle = lowerToCanonical["default"] ?: sanitizedStyles.first().name
+
+        fun resolveStyleName(rawName: String): String {
+            val trimmed = rawName.trim()
+            if (trimmed in exactNames) return trimmed
+            return lowerToCanonical[trimmed.lowercase(Locale.ROOT)] ?: fallbackStyle
+        }
+
+        val fixedEvents = script.events.map { ev ->
+            val fixedEventStyle = resolveStyleName(ev.style)
+            val fixedText = if (ev.text.contains("\\r")) {
+                val blocks = DialogueBlock.parse(ev.text).map { blk ->
+                    if (blk !is DialogueBlock.Override) {
+                        blk
+                    } else {
+                        val fixedTags = blk.tags.map { tag ->
+                            if (tag.name == "r" && tag.rawValue.isNotBlank()) {
+                                val target = tag.rawValue.trim()
+                                val canonical = if (target in exactNames) target else lowerToCanonical[target.lowercase(Locale.ROOT)]
+                                AssOverrideTag("r", canonical ?: "")
+                            } else {
+                                tag
+                            }
+                        }
+                        blk.copy(tags = fixedTags)
+                    }
+                }
+                DialogueBlock.toText(blocks)
+            } else {
+                ev.text
+            }
+            if (fixedEventStyle == ev.style && fixedText == ev.text) ev
+            else ev.copy(style = fixedEventStyle, text = fixedText)
+        }
+
+        return script.copy(
+            styles = sanitizedStyles.toPersistentList(),
+            events = fixedEvents.toPersistentList(),
+        )
+    }
 
     fun runExport(
         script: AssScript,
@@ -407,18 +481,38 @@ object ExportPipeline {
         if (filters.applyKaraokeTemplates) {
             working = AutomationEngine.applyKaraokeTemplater(working).script
         }
+        if (filters.fixStyles) {
+            working = fixStyles(working)
+        }
         if (filters.cleanTags) {
             working = working.withEvents(AutomationEngine.cleanTags(working.events).first)
         }
         if (filters.stripAllTags) {
             working = working.withEvents(AutomationEngine.stripTags(working.events, emptySet()).first)
         }
-        if (filters.transformFramerate && filters.fromFps > 0.0 && filters.toFps > 0.0) {
-            working = working.withEvents(FramerateConverter.rescale(working.events, filters.fromFps, filters.toFps))
+        if (filters.transformFramerate) {
+            val hasVfr = filters.inputTimecodesMs.size >= 2 || filters.outputTimecodesMs.size >= 2
+            if (hasVfr || (filters.fromFps > 0.0 && filters.toFps > 0.0)) {
+                working = working.withEvents(
+                    FramerateConverter.rescale(
+                        events = working.events,
+                        fromFps = filters.fromFps.takeIf { it > 0.0 } ?: 23.976,
+                        toFps = filters.toFps.takeIf { it > 0.0 } ?: 25.0,
+                        inputTimecodesMs = filters.inputTimecodesMs,
+                        outputTimecodesMs = filters.outputTimecodesMs,
+                        reverse = filters.reverseFramerate,
+                    ),
+                )
+            }
+        }
+
+        // 二进制 EBU STL 格式直接输出原始字节流，避免经过文本字符集编码破坏 0x80..0xFF 控制码
+        if (format === Ebu3264Format) {
+            return Ebu3264Format.writeBytes(working, writeOptions)
         }
 
         val text = format.write(working, writeOptions)
-        val cs = runCatching { java.nio.charset.Charset.forName(exportCharset.charsetName) }
+        val cs = runCatching { Charset.forName(exportCharset.charsetName) }
             .getOrDefault(Charsets.UTF_8)
         val bodyBytes = text.toByteArray(cs)
         return if (exportCharset.withUtf8Bom) {

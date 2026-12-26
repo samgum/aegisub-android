@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== Menu & Toolbox Parity Entries (wsp_p_menu_* / wsp_p_toolbox_*) ===== -->
+    <string name="wsp_p_menu_lyrics_workbench">LRC / TTML 歌词工作台</string>
+    <string name="wsp_p_menu_collab">实时多人协同编辑</string>
+    <string name="wsp_p_toolbox_snap_scene">对齐当前镜头关键帧</string>
+    <string name="wsp_p_toolbox_shift_frame">平移至当前视频帧</string>
+
+    <!-- ===== WorkspaceViewModel Status Banners (wsp_p_vm_*) ===== -->
+    <string name="wsp_p_vm_mkv_fonts_imported">已从 MKV 内嵌 %1$d 个字体附件</string>
+    <string name="wsp_p_vm_shift_applied">已完成时间轴平移（可撤销）</string>
+    <string name="wsp_p_vm_attachments_embedded_batch">已批量内嵌 %1$d 个附件</string>
+    <string name="wsp_p_vm_attachments_deleted_batch">已移除 %1$d 个内嵌附件</string>
+    <string name="wsp_p_vm_kanji_interactive_applied">已应用 %1$d 行汉字卡拉OK计时</string>
+
+    <!-- ===== SelectLinesDialog Desktop Parity (wsp_p_sel_*) ===== -->
+    <string name="wsp_p_sel_section_field">匹配字段</string>
+    <string name="wsp_p_sel_field_text">原文（含标签）</string>
+    <string name="wsp_p_sel_field_stripped">纯文本（去标签）</string>
+    <string name="wsp_p_sel_field_style">样式 (Style)</string>
+    <string name="wsp_p_sel_field_actor">说话人 (Actor)</string>
+    <string name="wsp_p_sel_field_effect">特效 (Effect)</string>
+    <string name="wsp_p_sel_section_mode">匹配方式</string>
+    <string name="wsp_p_sel_mode_contains">包含子串</string>
+    <string name="wsp_p_sel_mode_exact">完全相等</string>
+    <string name="wsp_p_sel_mode_regex">正则表达式</string>
+    <string name="wsp_p_sel_section_filter">行类型范围</string>
+    <string name="wsp_p_sel_filter_dialogues">仅对白行</string>
+    <string name="wsp_p_sel_filter_comments">仅注释行</string>
+    <string name="wsp_p_sel_filter_both">对白与注释</string>
+    <string name="wsp_p_sel_section_action">选区动作</string>
+    <string name="wsp_p_sel_action_set">设为新选区</string>
+    <string name="wsp_p_sel_action_add">并入当前选区</string>
+    <string name="wsp_p_sel_action_sub">从选区剔除</string>
+    <string name="wsp_p_sel_action_intersect">与选区求交集</string>
+    <string name="wsp_p_sel_case_sensitive">区分大小写</string>
+
+    <!-- ===== ShiftTimesDialog Desktop Parity (wsp_p_shift_*) ===== -->
+    <string name="wsp_p_shift_mode_time">按时间 (H:MM:SS.cc / ms)</string>
+    <string name="wsp_p_shift_mode_frames">按帧数 (Frames)</string>
+    <string name="wsp_p_shift_input_time">平移时间（如 0:00:01.50 或 500 毫秒）</string>
+    <string name="wsp_p_shift_input_frames">平移帧数（当前 %1$s fps）</string>
+    <string name="wsp_p_shift_scope_label">作用行范围</string>
+    <string name="wsp_p_shift_scope_all">全部行</string>
+    <string name="wsp_p_shift_scope_sel">仅选中行</string>
+    <string name="wsp_p_shift_scope_onward">选中行及后续</string>
+    <string name="wsp_p_shift_inline_tags">同步平移行内 \\move / \\t / \\fad 时间参数</string>
+    <string name="wsp_p_shift_history_toggle">历史记录 (%1$d)</string>
+    <string name="wsp_p_shift_history_clear">清空</string>
+    <string name="wsp_p_shift_history_item_frames">%1$s 帧 · %2$s · %3$s</string>
+    <string name="wsp_p_shift_history_item_ms">%1$s ms · %2$s · %3$s</string>
+
+    <!-- ===== KanjiTimerDialog Interactive & Batch Parity (wsp_p_kanji_*) ===== -->
+    <string name="wsp_p_kanji_batch_all">一键批量自动配对全部 (%1$d 对)</string>
+    <string name="wsp_p_kanji_interactive_header">交互式逐组链接器（第 %1$d / %2$d 行 · 已确认 %3$d 行）</string>
+    <string name="wsp_p_kanji_no_pairs">当前所选源样式与目标样式之间未找到带 {\\k/\\kf/\\ko} 的可配对行。</string>
+    <string name="wsp_p_kanji_row_source">源卡拉OK音节</string>
+    <string name="wsp_p_kanji_row_target">目标汉字 / 译文</string>
+    <string name="wsp_p_kanji_btn_src_dec">-源</string>
+    <string name="wsp_p_kanji_btn_src_inc">+源</string>
+    <string name="wsp_p_kanji_btn_dst_dec">-目标</string>
+    <string name="wsp_p_kanji_btn_dst_inc">+目标</string>
+    <string name="wsp_p_kanji_btn_link">配对 (Link)</string>
+    <string name="wsp_p_kanji_btn_unlink">拆回 (Unlink)</string>
+    <string name="wsp_p_kanji_btn_auto_rest">自动匹配剩余</string>
+    <string name="wsp_p_kanji_btn_accept_next">确认本行并下一行</string>
+    <string name="wsp_p_kanji_btn_apply_accepted">应用已确认行 (%1$d)</string>
+    <string name="wsp_p_kanji_preview_label">本行输出预览：%1$s</string>
+
+    <!-- ===== ScriptPropertiesDialog Desktop Parity (wsp_p_prop_*) ===== -->
+    <string name="wsp_p_prop_from_video">取自视频 (%1$d×%2$d)</string>
+    <string name="wsp_p_prop_layout_res_x">排版参考宽 LayoutResX</string>
+    <string name="wsp_p_prop_layout_res_y">排版参考高 LayoutResY</string>
+    <string name="wsp_p_prop_wrap_0">0 - 智能换行（上行偏宽）</string>
+    <string name="wsp_p_prop_wrap_1">1 - 行尾按词换行（仅 \\N 强制）</string>
+    <string name="wsp_p_prop_wrap_2">2 - 不自动换行（仅 \\n 与 \\N）</string>
+    <string name="wsp_p_prop_wrap_3">3 - 智能换行（下行偏宽）</string>
+    <string name="wsp_p_prop_orig_editing">原始校对 (Original Editing)</string>
+    <string name="wsp_p_prop_orig_timing">原始打轴 (Original Timing)</string>
+    <string name="wsp_p_prop_synch_point">同步起点 (Synch Point)</string>
+    <string name="wsp_p_prop_updated_by">脚本更新者 (Script Updated By)</string>
+    <string name="wsp_p_prop_update_details">更新说明 (Update Details)</string>
+
+    <!-- ===== ResampleResolutionDialog Desktop Parity (wsp_p_res_*) ===== -->
+    <string name="wsp_p_res_src_section">源分辨率</string>
+    <string name="wsp_p_res_from_script">取自脚本 (%1$s×%2$s)</string>
+    <string name="wsp_p_res_dst_section">目标分辨率</string>
+    <string name="wsp_p_res_aspect_label">画幅宽高比适配</string>
+    <string name="wsp_p_res_aspect_stretch">拉伸 (Stretch)</string>
+    <string name="wsp_p_res_aspect_add_border">加黑边 (Add borders)</string>
+    <string name="wsp_p_res_aspect_rem_border">裁黑边 (Remove borders)</string>
+    <string name="wsp_p_res_aspect_manual">手动边距 (Manual)</string>
+    <string name="wsp_p_res_margin_top">上边距</string>
+    <string name="wsp_p_res_margin_bottom">下边距</string>
+    <string name="wsp_p_res_margin_left">左边距</string>
+    <string name="wsp_p_res_margin_right">右边距</string>
+    <string name="wsp_p_res_color_matrix">YCbCr 色彩矩阵转换（源 → 目标）</string>
+    <string name="wsp_p_res_matrix_src">源矩阵：%1$s</string>
+    <string name="wsp_p_res_matrix_dst">目标矩阵：%1$s</string>
+
+    <!-- ===== FontsCollectorDialog Desktop Parity (wsp_p_fonts_*) ===== -->
+    <string name="wsp_p_fonts_scanning">正在扫描系统字库 /system/fonts 与内嵌 [Fonts]…</string>
+    <string name="wsp_p_fonts_summary">已就绪 %1$d / %2$d · 内嵌 %3$d · 缺失 %4$d</string>
+    <string name="wsp_p_fonts_badge_embedded">正常 · 已内嵌</string>
+    <string name="wsp_p_fonts_badge_system">正常 · 系统字库</string>
+    <string name="wsp_p_fonts_badge_missing">缺失 (MISSING)</string>
+    <string name="wsp_p_fonts_glyphs">使用字形数：%1$d 个字符</string>
+    <string name="wsp_p_fonts_export_zip">导出匹配字体 .zip (%1$d)</string>
+    <string name="wsp_p_fonts_embed_system">将系统匹配字体嵌入 [Fonts] (%1$d)</string>
+    <string name="wsp_p_fonts_zip_done">已打包导出 %1$d 个字体文件 (.zip)</string>
+</resources>

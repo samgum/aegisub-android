@@ -30,7 +30,9 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
@@ -114,6 +116,7 @@ enum class WorkspaceDialogType {
     SGMY_FIX_COMMON_ERRORS,
     SGMY_LYRIC_SCROLL,
     MKV_IMPORT,
+    MKV_AUTO_PROMPT,
     /** 为选中的字幕行设置 `{\fn}` 字体（列出系统字体与脚本内嵌字体）。 */
     FONT_PICKER,
     LUA_AUTOMATION,
@@ -124,6 +127,8 @@ enum class WorkspaceDialogType {
     SGMY_STITCH_TIMINGS,
     SGMY_STYLE_OVERLAP,
     SGMY_AI_ANALYSIS,
+    SGMY_LYRICS_WORKBENCH,
+    SGMY_COLLAB,
 }
 
 /**
@@ -164,15 +169,15 @@ fun DesktopMenuAndToolbar(
     onJoinKeepFirst: () -> Unit,
     onJoinKaraoke: () -> Unit,
     onRecombine: () -> Unit,
-    onMakeContinuousEnd: () -> Unit,
-    onMakeContinuousStart: () -> Unit,
-    onShiftSelectionToVideo: () -> Unit,
-    onSnapToScene: () -> Unit,
-    onCutLines: () -> Unit,
-    onCopyLines: () -> Unit,
-    onPasteLines: () -> Unit,
-    onSelectAll: () -> Unit,
-    onDeleteEmpty: () -> Unit,
+    onMakeContinuousEnd: () -> Unit = {},
+    onMakeContinuousStart: () -> Unit = {},
+    onShiftSelectionToVideo: () -> Unit = {},
+    onSnapToScene: () -> Unit = {},
+    onCutLines: () -> Unit = {},
+    onCopyLines: () -> Unit = {},
+    onPasteLines: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
+    onDeleteEmpty: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) {
@@ -306,6 +311,7 @@ fun DesktopMenuAndToolbar(
                 MenuDropdownButton(stringResource(R.string.menu_tools)) { dismiss ->
                     ShortcutMenuItem(stringResource(R.string.menu_fix_common_errors), "Ctrl+Shift+F") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS) }
                     ShortcutMenuItem(stringResource(R.string.menu_lyric_scroll), "Ctrl+Shift+L") { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) }
+                    ShortcutMenuItem(stringResource(R.string.wsp_p_menu_lyrics_workbench)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_LYRICS_WORKBENCH) }
                     HorizontalDivider()
                     ShortcutMenuItem(stringResource(R.string.menu_chinese_convert)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT) }
                     ShortcutMenuItem(stringResource(R.string.menu_text_cleanup)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_TEXT_CLEANUP) }
@@ -313,6 +319,7 @@ fun DesktopMenuAndToolbar(
                     ShortcutMenuItem(stringResource(R.string.menu_furigana)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_FURIGANA) }
                     HorizontalDivider()
                     ShortcutMenuItem(stringResource(R.string.menu_ai_analysis)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS) }
+                    ShortcutMenuItem(stringResource(R.string.wsp_p_menu_collab)) { dismiss(); onOpenDialog(WorkspaceDialogType.SGMY_COLLAB) }
                 }
 
                 MenuDropdownButton(stringResource(R.string.menu_view)) { dismiss ->
@@ -393,11 +400,17 @@ fun DesktopMenuAndToolbar(
                     ToolbarIconBtn(Icons.Filled.MusicNote, stringResource(R.string.menu_tb_lyric_scroll), tintPrimary = true) {
                         onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL)
                     }
+                    ToolbarIconBtn(Icons.Filled.LibraryMusic, stringResource(R.string.wsp_p_menu_lyrics_workbench), tintPrimary = true) {
+                        onOpenDialog(WorkspaceDialogType.SGMY_LYRICS_WORKBENCH)
+                    }
                     ToolbarIconBtn(Icons.Filled.Spellcheck, stringResource(R.string.menu_tb_cjk_tools)) {
                         onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT)
                     }
                     ToolbarIconBtn(Icons.Filled.AutoAwesome, stringResource(R.string.menu_tb_ai_assistant), tintPrimary = true) {
                         onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS)
+                    }
+                    ToolbarIconBtn(Icons.Filled.Groups, stringResource(R.string.wsp_p_menu_collab), tintPrimary = true) {
+                        onOpenDialog(WorkspaceDialogType.SGMY_COLLAB)
                     }
                 }
 
@@ -439,6 +452,8 @@ fun CompactStudioTopBar(
     onOpenSettings: () -> Unit,
     onCycleTagMode: () -> Unit,
     onOpenDialog: (WorkspaceDialogType) -> Unit,
+    onSnapToScene: () -> Unit = {},
+    onShiftToCurrentFrame: () -> Unit = {},
 ) {
     var toolboxOpen by remember { mutableStateOf(false) }
 
@@ -483,6 +498,8 @@ fun CompactStudioTopBar(
             onOpenSettings = { toolboxOpen = false; onOpenSettings() },
             onCycleTagMode = { onCycleTagMode() },
             onOpenDialog = { type -> toolboxOpen = false; onOpenDialog(type) },
+            onSnapToScene = { toolboxOpen = false; onSnapToScene() },
+            onShiftToCurrentFrame = { toolboxOpen = false; onShiftToCurrentFrame() },
         )
     }
 }
@@ -499,6 +516,8 @@ fun StudioToolboxSheet(
     onOpenSettings: () -> Unit,
     onCycleTagMode: () -> Unit,
     onOpenDialog: (WorkspaceDialogType) -> Unit,
+    onSnapToScene: () -> Unit = {},
+    onShiftToCurrentFrame: () -> Unit = {},
 ) {
     val libassCtx = LocalContext.current
     LaunchedEffect(Unit) {
@@ -541,6 +560,10 @@ fun StudioToolboxSheet(
                 stringResource(R.string.menu_toolbox_karaoke_gen) to { onOpenDialog(WorkspaceDialogType.KARAOKE_GENERATOR) },
                 stringResource(R.string.menu_toolbox_kanji_timer) to { onOpenDialog(WorkspaceDialogType.KANJI_TIMER) },
             )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.wsp_p_menu_lyrics_workbench) to { onOpenDialog(WorkspaceDialogType.SGMY_LYRICS_WORKBENCH) },
+                stringResource(R.string.wsp_p_menu_collab) to { onOpenDialog(WorkspaceDialogType.SGMY_COLLAB) },
+            )
 
             ToolboxGroupTitle(stringResource(R.string.menu_grp_proofreading))
             ToolboxTwoColumnRow(
@@ -560,6 +583,10 @@ fun StudioToolboxSheet(
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_find_replace) to { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) },
                 stringResource(R.string.menu_toolbox_shift_times) to { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.wsp_p_toolbox_snap_scene) to onSnapToScene,
+                stringResource(R.string.wsp_p_toolbox_shift_frame) to onShiftToCurrentFrame,
             )
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_timing_post) to { onOpenDialog(WorkspaceDialogType.TIMING_POST_PROCESS) },

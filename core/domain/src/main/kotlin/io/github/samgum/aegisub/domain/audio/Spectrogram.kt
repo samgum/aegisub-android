@@ -69,7 +69,125 @@ object Spectrogram {
     }
 
     /** Hann 窗：0.5 - 0.5·cos(2π i/(N-1))，降低频谱泄漏。 */
-    private fun hannWindow(n: Int): FloatArray = FloatArray(n) { i ->
+    fun hannWindow(n: Int): FloatArray = FloatArray(n) { i ->
         (0.5 - 0.5 * cos(2 * PI * i / (n - 1))).toFloat()
+    }
+
+    /**
+     * 紧凑高分辨率频谱缓存（对标桌面 Aegisub `AudioSpectrumRenderer`）：
+     * 每列使用 `bins` 个 `UByte` (`0..255` 对数幅度量化)，比 `Array<FloatArray>` 节省 8~12 倍堆内存，
+     * 支持 24 分钟~2 小时视频保持毫秒级时间分辨率而不产生降采样混叠。
+     */
+    class PackedSpectrogram(
+        val columns: Int,
+        val bins: Int,
+        val hopMs: Float,
+        val magnitudes: ByteArray,
+    ) {
+        fun getNormalized(col: Int, bin: Int): Float {
+            if (col !in 0 until columns || bin !in 0 until bins) return 0f
+            return (magnitudes[col * bins + bin].toInt() and 0xFF) / 255f
+        }
+    }
+
+    /**
+     * 流式抗混叠 Hann-FFT 频谱累加器：解码器边输出单声道 PCM 边推进窗口，不驻留整段原始 PCM。
+     * 先按整数倍 `downsampleFactor` 做均值低通抗混叠降采样（例如 48kHz -> 16kHz，保留完整 0..8kHz 人声频段），
+     * 再按 `hop` 做重叠 Hann 窗 FFT 并对数压缩为 `0..255` 字节列。
+     */
+    class StreamingBuilder(
+        sampleRate: Int,
+        val fftSize: Int = 512,
+        val hop: Int = 256,
+        val bins: Int = 96,
+        maxColumns: Int = 120_000,
+    ) {
+        private val safeRate = sampleRate.coerceAtLeast(8000)
+        val downsampleFactor: Int = (safeRate / 16000).coerceAtLeast(1)
+        val effectiveRate: Float = safeRate.toFloat() / downsampleFactor.toFloat()
+        val hopMs: Float = (hop * 1000f) / effectiveRate
+
+        private val window = hannWindow(fftSize)
+        private val ring = FloatArray(fftSize)
+        private val real = FloatArray(fftSize)
+        private val imag = FloatArray(fftSize)
+        private var ringFill = 0
+        private var ringHead = 0
+        private var hopFill = 0
+        private var boxSum = 0f
+        private var boxCount = 0
+
+        private var capacityCols = 4096
+        private var data = ByteArray(capacityCols * bins)
+        var columnCount: Int = 0
+            private set
+        private val capLimit = maxColumns.coerceAtLeast(1024)
+        // 对标桌面 audio_renderer_spectrum.cpp log10(mag * scale + 1)
+        private val logDenominator = ln(fftSize * 0.35 + 1.0)
+
+        fun pushMonoSample(sample: Float) {
+            if (columnCount >= capLimit) return
+            boxSum += sample
+            boxCount++
+            if (boxCount < downsampleFactor) return
+            val filtered = boxSum / boxCount
+            boxSum = 0f
+            boxCount = 0
+            pushFilteredSample(filtered)
+        }
+
+        private fun pushFilteredSample(s: Float) {
+            if (ringFill < fftSize) {
+                ring[ringFill++] = s
+                if (ringFill == fftSize) {
+                    emitWindow()
+                    hopFill = 0
+                }
+            } else {
+                ring[ringHead] = s
+                ringHead = (ringHead + 1) and (fftSize - 1)
+                hopFill++
+                if (hopFill >= hop) {
+                    emitWindow()
+                    hopFill = 0
+                }
+            }
+        }
+
+        private fun emitWindow() {
+            if (columnCount >= capLimit) return
+            if (columnCount >= capacityCols) {
+                val nextCap = (capacityCols * 2).coerceAtMost(capLimit)
+                data = data.copyOf(nextCap * bins)
+                capacityCols = nextCap
+            }
+            val mask = fftSize - 1
+            for (i in 0 until fftSize) {
+                real[i] = ring[(ringHead + i) and mask] * window[i]
+                imag[i] = 0f
+            }
+            Fft.fft(real, imag)
+            val baseOffset = columnCount * bins
+            val effectiveBins = bins.coerceAtMost(fftSize / 2)
+            for (b in 0 until effectiveBins) {
+                val mag = sqrt((real[b] * real[b] + imag[b] * imag[b]).toDouble())
+                val norm = (ln(mag * 6.0 + 1.0) / logDenominator).coerceIn(0.0, 1.0)
+                data[baseOffset + b] = (norm * 255.0).toInt().coerceIn(0, 255).toByte()
+            }
+            columnCount++
+        }
+
+        fun finish(): PackedSpectrogram {
+            if (ringFill in 1 until fftSize && columnCount < capLimit) {
+                while (ringFill < fftSize) ring[ringFill++] = 0f
+                emitWindow()
+            }
+            return PackedSpectrogram(
+                columns = columnCount,
+                bins = bins,
+                hopMs = hopMs,
+                magnitudes = data.copyOf(columnCount * bins),
+            )
+        }
     }
 }

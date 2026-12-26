@@ -2,6 +2,7 @@ package io.github.samgum.aegisub.ui.workspace.dialogs
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +22,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,13 +41,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.domain.automation.lua.LuaAutomation
 import io.github.samgum.aegisub.domain.format.mkv.MatroskaDemuxer
 import io.github.samgum.aegisub.ui.workspace.WorkspaceViewModel
+import java.util.Locale
 
 /**
  * "从 MKV 导入字幕轨与附件" 对话框。
@@ -58,21 +64,54 @@ internal fun MkvImportDialog(
     onImportTrack: (Int) -> Unit,
     onImportAttachments: () -> Unit,
     onDismiss: () -> Unit,
+    autoDetectedFromVideo: Boolean = false,
+    onImportFontsOnly: (() -> Unit)? = null,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onLoadInfo(uri.toString())
     }
+    val info = state.info
+    val fontAttachmentCount = remember(info) {
+        info?.attachments?.count { it.isFontAttachment() } ?: 0
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.auto_mkv_title)) },
+        title = {
+            Text(
+                stringResource(
+                    if (autoDetectedFromVideo) R.string.dsk_ex_mkv_auto_title else R.string.auto_mkv_title,
+                ),
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.auto_mkv_intro), style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picker.launch(arrayOf("video/x-matroska", "video/webm", "video/*", "*/*")) }) {
-                        Text(stringResource(R.string.auto_mkv_pick))
+                if (autoDetectedFromVideo) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val bannerText = if (!state.fileName.isNullOrBlank()) {
+                            stringResource(R.string.dsk_ex_mkv_auto_banner, state.fileName)
+                        } else {
+                            stringResource(R.string.dsk_ex_mkv_auto_banner_generic)
+                        }
+                        Text(
+                            text = bannerText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(12.dp),
+                        )
                     }
-                    state.fileName?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterVertically)) }
+                } else {
+                    Text(stringResource(R.string.auto_mkv_intro), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { picker.launch(arrayOf("video/x-matroska", "video/webm", "video/*", "*/*")) }) {
+                            Text(stringResource(R.string.auto_mkv_pick))
+                        }
+                        state.fileName?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.align(Alignment.CenterVertically)) }
+                    }
                 }
                 if (state.loading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,14 +120,17 @@ internal fun MkvImportDialog(
                     }
                 }
                 state.error?.let { Text(stringResource(R.string.auto_mkv_error, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                val info = state.info
                 if (info != null) {
                     HorizontalDivider()
                     Text(stringResource(R.string.auto_mkv_tracks, info.subtitleTracks.size), style = MaterialTheme.typography.titleSmall)
                     if (info.subtitleTracks.isEmpty()) Text(stringResource(R.string.auto_mkv_no_tracks), style = MaterialTheme.typography.bodySmall)
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
                         items(info.subtitleTracks, key = { it.trackNumber }) { track ->
+                            val canImport = track.isText && !state.loading
                             ListItem(
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable(enabled = canImport) { onImportTrack(track.trackNumber) },
                                 headlineContent = {
                                     Text(track.name.ifBlank { stringResource(R.string.auto_mkv_track_unnamed, track.trackNumber) })
                                 },
@@ -99,7 +141,7 @@ internal fun MkvImportDialog(
                                     )
                                 },
                                 trailingContent = {
-                                    Button(onClick = { onImportTrack(track.trackNumber) }, enabled = track.isText && !state.loading) {
+                                    Button(onClick = { onImportTrack(track.trackNumber) }, enabled = canImport) {
                                         Text(stringResource(R.string.auto_mkv_import))
                                     }
                                 },
@@ -111,14 +153,66 @@ internal fun MkvImportDialog(
                         Text(stringResource(R.string.auto_mkv_attachments, info.attachments.size), style = MaterialTheme.typography.titleSmall)
                         Text(info.attachments.joinToString(", ") { it.fileName }, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(4.dp))
-                        OutlinedButton(onClick = onImportAttachments, enabled = !state.loading) { Text(stringResource(R.string.auto_mkv_embed)) }
+                        if (autoDetectedFromVideo && fontAttachmentCount > 0) {
+                            FilledTonalButton(
+                                onClick = { (onImportFontsOnly ?: onImportAttachments)() },
+                                enabled = !state.loading,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.dsk_ex_mkv_load_fonts_only, fontAttachmentCount))
+                            }
+                            if (info.attachments.size > fontAttachmentCount) {
+                                OutlinedButton(
+                                    onClick = onImportAttachments,
+                                    enabled = !state.loading,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(R.string.auto_mkv_embed))
+                                }
+                            }
+                        } else {
+                            OutlinedButton(onClick = onImportAttachments, enabled = !state.loading) {
+                                Text(stringResource(R.string.auto_mkv_embed))
+                            }
+                        }
+                    }
+                    if (autoDetectedFromVideo) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                stringResource(R.string.dsk_ex_mkv_keep_current),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                     Text(stringResource(R.string.auto_mkv_replaces_events), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.auto_close)) } },
+        confirmButton = {
+            if (autoDetectedFromVideo) {
+                FilledTonalButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.dsk_ex_mkv_keep_current))
+                }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.auto_close)) }
+            }
+        },
     )
+}
+
+private fun MatroskaDemuxer.Attachment.isFontAttachment(): Boolean {
+    val lower = fileName.lowercase(Locale.ROOT)
+    return mimeType.contains("font", ignoreCase = true) ||
+        lower.endsWith(".ttf") ||
+        lower.endsWith(".otf") ||
+        lower.endsWith(".ttc") ||
+        lower.endsWith(".woff") ||
+        lower.endsWith(".woff2") ||
+        lower.endsWith(".pfb") ||
+        lower.endsWith(".fon")
 }
 
 /**

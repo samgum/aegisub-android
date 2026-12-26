@@ -11,11 +11,20 @@ import io.github.samgum.aegisub.domain.model.AssScript
 /** 导出时间精度。 */
 enum class TimePrecision { TWO_MS, THREE_MS, AUTO }
 
-data class ReadOptions(val detectEncoding: Boolean = true)
+data class ReadOptions(
+    val detectEncoding: Boolean = true,
+    val fps: Double? = null,
+    val actorSeparator: String = "",
+    val commentStarter: String = "",
+    val includeBlankLines: Boolean = false,
+)
 
 data class WriteOptions(
     val timePrecision: TimePrecision = TimePrecision.AUTO,
     val stripTags: Boolean = false,
+    val fps: Double? = null,
+    val actorSeparator: String = "",
+    val commentStarter: String = "",
 )
 
 /** 字幕格式编解码器接口。 */

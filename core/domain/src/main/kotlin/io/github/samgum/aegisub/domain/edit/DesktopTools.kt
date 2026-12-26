@@ -1,17 +1,27 @@
 package io.github.samgum.aegisub.domain.edit
 
+import io.github.samgum.aegisub.domain.model.AssAttachment
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.model.AssScript
+import io.github.samgum.aegisub.domain.model.AssStyle
+import io.github.samgum.aegisub.domain.model.AttachmentGroup
 import io.github.samgum.aegisub.domain.model.DialogueBlock
+import io.github.samgum.aegisub.domain.time.SubTime
+import kotlinx.collections.immutable.toPersistentList
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
  * 桌面 Aegisub 进阶工程工具集：
- * 1. [SelectLines]：按条件批量选择行（`Subtitle -> Select Lines...`）
- * 2. [KanjiTimer]：卡拉OK汉字计时复制器（`Timing -> Kanji Timer...`）
- * 3. [KeyframesIo]：Aegisub `# keyframe format v1` 关键帧读写与时间吸附（`Snap to Keyframes`）
- * 4. [FontsCollectorAnalyzer]：脚本引用字体清单统计（`File -> Fonts Collector...`）
+ * 1. [SelectLines]：按条件批量选择行（`Subtitle -> Select Lines...`，含正则合法性校验与非法正则反选保护）
+ * 2. [KanjiTimer]：卡拉OK汉字计时复制器（`Timing -> Kanji Timer...`，驱动 [KaraokeMatcher] 日语假名锚定前瞻匹配）
+ * 3. [KeyframesIo] / [snapToScene] / [shiftToCurrentFrame]：Aegisub `# keyframe format v1` 关键帧读写、吸附、场景对齐与当前帧平移
+ * 4. [FontsCollectorAnalyzer]：脚本引用字体清单分析（追踪 `\r<Style>`、`(fontName, bold, italic)`、已用码点、内嵌核验、`.zip` 打包与 `[Fonts]` 嵌入）
  *
  * @author 伤感咩吖
  */
@@ -32,17 +42,29 @@ object SelectLines {
         val action: Action = Action.SET,
     )
 
+    @JvmOverloads
+    fun isValidRegex(pattern: String, caseSensitive: Boolean = false): Boolean =
+        runCatching {
+            if (caseSensitive) Regex(pattern) else Regex(pattern, RegexOption.IGNORE_CASE)
+        }.isSuccess
+
     fun evaluate(
         events: List<AssEvent>,
         currentSelectedIds: Set<Long>,
         criteria: Criteria,
     ): Set<Long> {
-        val regex = if (criteria.matchMode == MatchMode.REGEX && criteria.pattern.isNotEmpty()) {
+        val compiledRegex: Regex? = if (criteria.matchMode == MatchMode.REGEX) {
             runCatching {
                 if (criteria.caseSensitive) Regex(criteria.pattern)
                 else Regex(criteria.pattern, RegexOption.IGNORE_CASE)
-            }.getOrNull()
-        } else null
+            }.getOrNull() ?: return when (criteria.action) {
+                // 非法正则表达式绝不能在 invertMatch = true 时误命中全部行！
+                Action.SET, Action.INTERSECT -> emptySet()
+                Action.ADD, Action.SUBTRACT -> currentSelectedIds
+            }
+        } else {
+            null
+        }
 
         val matched = events.asSequence().filter { e ->
             when (criteria.commentFilter) {
@@ -61,7 +83,7 @@ object SelectLines {
             val rawHit = when (criteria.matchMode) {
                 MatchMode.CONTAINS -> hay.contains(criteria.pattern, ignoreCase = !criteria.caseSensitive)
                 MatchMode.EXACT -> hay.equals(criteria.pattern, ignoreCase = !criteria.caseSensitive)
-                MatchMode.REGEX -> regex?.containsMatchIn(hay) ?: false
+                MatchMode.REGEX -> compiledRegex!!.containsMatchIn(hay)
             }
             if (criteria.invertMatch) !rawHit else rawHit
         }.map { it.id }.toSet()
@@ -77,7 +99,7 @@ object SelectLines {
 
 /**
  * 汉字计时器（复刻桌面 Aegisub `DialogKanjiTimer`）：
- * 将源样式（如罗马音/原文）已打好 `{\k}`/`{\kf}` 的音节时长按比例或分组映射到目标译文/汉字行。
+ * 基于 [KaraokeMatcher] 将源样式（如罗马音/原文）已打好 `{\k}`/`{\kf}`/`{\ko}` 的音节精确锚定并投射到目标汉字/译文行。
  */
 object KanjiTimer {
 
@@ -89,40 +111,17 @@ object KanjiTimer {
         val previewKaraokeText: String,
     )
 
-    /** 把一条源卡拉OK行的音节切分按均匀字符分组投射到目标纯文本。 */
-    fun projectKaraokeToTarget(sourceKaraokeText: String, targetPlainText: String): String {
-        val syllables = KaraokeSyllables.parse(sourceKaraokeText)
-        val cleanTarget = targetPlainText.trim()
-        if (syllables.isEmpty() || cleanTarget.isEmpty()) return targetPlainText
+    /** 使用 [KaraokeMatcher] 日语假名前瞻插值算法将源卡拉OK行投射到目标纯文本（无假名时自动均匀分组插值）。 */
+    fun projectKaraokeToTarget(sourceKaraokeText: String, targetPlainText: String): String =
+        KaraokeMatcher.matchKaraoke(sourceKaraokeText, targetPlainText)
 
-        val nonEmptySyls = syllables.filter { it.centiseconds > 0 }
-        if (nonEmptySyls.isEmpty()) return targetPlainText
-
-        val chars = cleanTarget.toList()
-        if (chars.size <= nonEmptySyls.size) {
-            // 目标字数 <= 音节数：把多个音节合并分配给每个目标字
-            return buildString {
-                for (cIdx in chars.indices) {
-                    val sStart = (cIdx * nonEmptySyls.size) / chars.size
-                    val sEnd = (((cIdx + 1) * nonEmptySyls.size) / chars.size).coerceAtLeast(sStart + 1)
-                    val sumCs = nonEmptySyls.subList(sStart, sEnd.coerceAtMost(nonEmptySyls.size)).sumOf { it.centiseconds }
-                    val tag = nonEmptySyls[sStart].tag
-                    append("{\\$tag$sumCs}").append(chars[cIdx])
-                }
-            }
-        } else {
-            // 目标字数 > 音节数：每个音节覆盖若干字符
-            return buildString {
-                for (sIdx in nonEmptySyls.indices) {
-                    val cStart = (sIdx * chars.size) / nonEmptySyls.size
-                    val cEnd = if (sIdx == nonEmptySyls.lastIndex) chars.size else ((sIdx + 1) * chars.size) / nonEmptySyls.size
-                    val slice = if (cEnd > cStart) cleanTarget.substring(cStart, cEnd) else ""
-                    val syl = nonEmptySyls[sIdx]
-                    append("{\\${syl.tag}${syl.centiseconds}}").append(slice)
-                }
-            }
-        }
-    }
+    /** 启动单行交互式分组链接会话（供 `KanjiTimer` 界面微调配对分组）。 */
+    fun startInteractiveSession(
+        sourceKaraokeText: String,
+        targetPlainText: String,
+        autoMatch: Boolean = true,
+    ): KaraokeMatcher.InteractiveState =
+        KaraokeMatcher.startInteractive(sourceKaraokeText, targetPlainText, autoMatch = autoMatch)
 
     /** 按源样式与目标样式自动配对（相同起始时间或按行序一一对应）并批量应用汉字计时。 */
     fun applyByStyles(
@@ -149,6 +148,81 @@ object KanjiTimer {
         }
         return mut.toList() to applied
     }
+}
+
+/**
+ * 仿桌面 Aegisub `Timing -> Snap Selection to Scene`（`time_snap_scene`）：
+ * 将选中行的起止时间对齐到包围当前视频位置 [currentMs] 的前后两个关键帧镜头边界（支持 CFR `fps` 与 VFR `timecodesMs`）。
+ */
+@JvmOverloads
+fun snapToScene(
+    events: List<AssEvent>,
+    selectedIds: Set<Long>,
+    currentMs: Long,
+    keyframesFrames: List<Int>,
+    fps: Double = 23.976,
+    timecodesMs: List<Long> = emptyList(),
+): List<AssEvent> {
+    if (selectedIds.isEmpty() || keyframesFrames.isEmpty() || events.isEmpty()) return events
+    val safeFps = if (fps > 0.0) fps else 23.976
+    val sortedKfs = keyframesFrames.filter { it >= 0 }.distinct().sorted()
+    if (sortedKfs.isEmpty()) return events
+
+    val curFrame = TimeShift.frameAtMs(currentMs, safeFps, timecodesMs)
+    val startKf = sortedKfs.lastOrNull { it <= curFrame } ?: 0
+    val endKf = sortedKfs.firstOrNull { it > curFrame }
+
+    val sceneStartMs = TimeShift.msAtFrame(startKf, safeFps, timecodesMs)
+    val sceneEndMs: Long? = when {
+        endKf != null -> TimeShift.msAtFrame(endKf, safeFps, timecodesMs)
+        timecodesMs.size >= 2 && timecodesMs.last() > sceneStartMs -> timecodesMs.last()
+        else -> null
+    }
+
+    return events.map { ev ->
+        if (ev.id !in selectedIds) return@map ev
+        val newStart = SubTime.ofMillis(sceneStartMs)
+        val newEnd = SubTime.ofMillis((sceneEndMs ?: ev.end.millis).coerceAtLeast(sceneStartMs))
+        ev.copy(start = newStart, end = newEnd)
+    }
+}
+
+/**
+ * 仿桌面 Aegisub `Timing -> Shift Selection to Current Frame`（`time_shift_start_video` / `time_shift_end_video`）：
+ * 计算首个选中行的起点（`alignStart = true`）或终点（`alignStart = false`）与当前视频帧边界的差值，并整体联动平移全部选中行。
+ */
+@JvmOverloads
+fun shiftToCurrentFrame(
+    events: List<AssEvent>,
+    selectedIds: Set<Long>,
+    currentMs: Long,
+    alignStart: Boolean = true,
+    fps: Double = 23.976,
+    timecodesMs: List<Long> = emptyList(),
+): List<AssEvent> {
+    if (selectedIds.isEmpty() || events.isEmpty()) return events
+    val anchorEvent = events.firstOrNull { it.id in selectedIds } ?: return events
+    val safeFps = if (fps > 0.0) fps else 23.976
+    val curFrame = TimeShift.frameAtMs(currentMs, safeFps, timecodesMs)
+    val targetBoundaryMs = if (alignStart) {
+        TimeShift.msAtFrame(curFrame, safeFps, timecodesMs)
+    } else {
+        // ASS 半开区间 [Start, End)：当前帧为最后可见帧时，End 对齐到下一帧的起始时间
+        TimeShift.msAtFrame(curFrame + 1, safeFps, timecodesMs)
+    }
+    val deltaMs = if (alignStart) {
+        targetBoundaryMs - anchorEvent.start.millis
+    } else {
+        targetBoundaryMs - anchorEvent.end.millis
+    }
+    if (deltaMs == 0L) return events
+    return TimeShift.apply(
+        events = events,
+        deltaMs = deltaMs,
+        target = ShiftTarget.BOTH,
+        scope = TimeShift.Scope.SELECTED_ROWS,
+        selectedIds = selectedIds,
+    )
 }
 
 /**
@@ -184,12 +258,36 @@ object KeyframesIo {
         return (directMs + converted).distinct().sorted()
     }
 
+    /** 解析关键帧文本为原始帧号升序列表。 */
+    fun parseKeyframesFrames(content: String, fps: Double = 23.976): List<Int> {
+        val safeFps = if (fps > 0.0) fps else 23.976
+        var fileFps = safeFps
+        val frames = mutableListOf<Int>()
+        for (raw in content.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            if (line.startsWith("fps", ignoreCase = true)) {
+                line.substring(3).trim().toDoubleOrNull()?.takeIf { it > 0.0 }?.let { fileFps = it }
+                continue
+            }
+            if (line.endsWith("ms", ignoreCase = true)) {
+                val ms = line.dropLast(2).trim().toLongOrNull()
+                if (ms != null && ms >= 0L) {
+                    frames += ((ms * fileFps) / 1_000.0).roundToLong().toInt()
+                }
+                continue
+            }
+            line.toIntOrNull()?.takeIf { it >= 0 }?.let { frames += it }
+        }
+        return frames.distinct().sorted()
+    }
+
     /** 导出为标准 Aegisub `# keyframe format v1` 文本。 */
     fun writeKeyframesV1(keyframesMs: List<Long>, fps: Double = 23.976): String {
         val safeFps = if (fps > 0.0) fps else 23.976
         return buildString {
             appendLine("# keyframe format v1")
-            appendLine("fps %.3f".format(java.util.Locale.US, safeFps))
+            appendLine("fps %.3f".format(Locale.US, safeFps))
             keyframesMs.sorted().map { ((it * safeFps) / 1_000.0).roundToLong() }.distinct().forEach { f ->
                 appendLine(f)
             }
@@ -214,13 +312,39 @@ object KeyframesIo {
         }
         return best
     }
+
+    @JvmOverloads
+    fun snapToScene(
+        events: List<AssEvent>,
+        selectedIds: Set<Long>,
+        currentMs: Long,
+        keyframesFrames: List<Int>,
+        fps: Double = 23.976,
+        timecodesMs: List<Long> = emptyList(),
+    ): List<AssEvent> = io.github.samgum.aegisub.domain.edit.snapToScene(
+        events = events,
+        selectedIds = selectedIds,
+        currentMs = currentMs,
+        keyframesFrames = keyframesFrames,
+        fps = fps,
+        timecodesMs = timecodesMs,
+    )
 }
 
 /**
- * 字体检查与收集分析器（复刻桌面 Aegisub `Fonts Collector` 核心诊断逻辑）：
- * 扫描全部样式与行内 `\fn` 标签，输出每个字体的使用次数、涉及样式与示例行号。
+ * 字体检查与收集分析器（完整复刻桌面 Aegisub `Fonts Collector` / `font_file_lister.cpp`）：
+ * - 仅收集实际被非注释字幕行引用的样式（含行内 `\r<StyleName>` 局部切换样式）与行内 `\fn` 字体
+ * - 跟踪完整 `(fontName, bold, italic)` 变体状态及每个字体实际渲染的 Unicode 码点集合 [FontUsage.usedCodePoints]
+ * - 自动检测脚本 `[Fonts]` 段中是否已内嵌对应字体（同时匹配文件名词干与 SFNT/TTF/OTF `name` 表家族名）
+ * - 提供 [buildFontsZip] 打包字体压缩包与 [embedFonts] 批量嵌入 `[Fonts]` 附件。
  */
 object FontsCollectorAnalyzer {
+
+    data class FontVariant(
+        val fontName: String,
+        val bold: Boolean,
+        val italic: Boolean,
+    )
 
     data class FontUsage(
         val fontName: String,
@@ -228,36 +352,226 @@ object FontsCollectorAnalyzer {
         val inlineOverrideCount: Int,
         val activeDialogueCount: Int,
         val sampleRows: List<Int>,
+        val variants: Set<FontVariant> = emptySet(),
+        val usedCodePoints: Set<Int> = emptySet(),
+        val isEmbedded: Boolean = false,
     )
 
-    fun analyze(script: AssScript): List<FontUsage> {
-        val styleMap = script.styles.associateBy { it.name }
-        val stylesPerFont = mutableMapOf<String, MutableSet<String>>()
-        val inlineCount = mutableMapOf<String, Int>()
-        val dialogueCount = mutableMapOf<String, Int>()
-        val samples = mutableMapOf<String, MutableList<Int>>()
+    private fun normalizeFontKey(name: String): String =
+        name.trim().removePrefix("@").lowercase(Locale.ROOT)
+            .replace(" ", "")
+            .replace("_", "")
+            .replace("-", "")
 
-        for (st in script.styles) {
-            val fn = st.font.trim().ifEmpty { "Arial" }
-            stylesPerFont.getOrPut(fn) { linkedSetOf() } += st.name
+    /** 从 TTF / OTF / TTC SFNT 二进制头部提取 `name` 表中的字体家族名与全名（纯 JVM 无外部依赖）。 */
+    internal fun extractSfntNames(bytes: ByteArray): Set<String> {
+        if (bytes.size < 16) return emptySet()
+        val names = LinkedHashSet<String>()
+        val buf = ByteBuffer.wrap(bytes)
+
+        fun parseSingleSfnt(baseOffset: Int) {
+            if (baseOffset < 0 || baseOffset + 12 > bytes.size) return
+            val sfntVer = buf.getInt(baseOffset)
+            // 0x00010000 (TrueType), 'OTTO' (0x4F54544F), 'true' (0x74727565)
+            if (sfntVer != 0x00010000 && sfntVer != 0x4F54544F && sfntVer != 0x74727565) return
+            val numTables = buf.getShort(baseOffset + 4).toInt() and 0xFFFF
+            if (numTables > 256 || baseOffset + 12 + numTables * 16 > bytes.size) return
+
+            var nameTableOffset = -1
+            var nameTableLen = 0
+            for (t in 0 until numTables) {
+                val entryOff = baseOffset + 12 + t * 16
+                val tag = buf.getInt(entryOff)
+                if (tag == 0x6E616D65) { // 'name'
+                    nameTableOffset = buf.getInt(entryOff + 8)
+                    nameTableLen = buf.getInt(entryOff + 12)
+                    break
+                }
+            }
+            if (nameTableOffset < 0 || nameTableLen < 6 || nameTableOffset + 6 > bytes.size) return
+            val count = (buf.getShort(nameTableOffset + 2).toInt() and 0xFFFF).coerceAtMost(512)
+            val stringStorageOffset = nameTableOffset + (buf.getShort(nameTableOffset + 4).toInt() and 0xFFFF)
+            for (i in 0 until count) {
+                val recOff = nameTableOffset + 6 + i * 12
+                if (recOff + 12 > bytes.size) break
+                val platformId = buf.getShort(recOff).toInt() and 0xFFFF
+                val nameId = buf.getShort(recOff + 6).toInt() and 0xFFFF
+                // nameId 1=Family, 4=Full Name, 6=PostScript, 16=Typographic Family
+                if (nameId != 1 && nameId != 4 && nameId != 6 && nameId != 16) continue
+                val len = buf.getShort(recOff + 8).toInt() and 0xFFFF
+                val strOff = stringStorageOffset + (buf.getShort(recOff + 10).toInt() and 0xFFFF)
+                if (len <= 0 || strOff < 0 || strOff + len > bytes.size) continue
+                val decoded = when (platformId) {
+                    0, 3 -> String(bytes, strOff, len, Charsets.UTF_16BE)
+                    1 -> String(bytes, strOff, len, Charsets.ISO_8859_1)
+                    else -> continue
+                }.trim('\u0000', ' ')
+                if (decoded.isNotEmpty()) names += decoded
+            }
+        }
+
+        val magic = buf.getInt(0)
+        if (magic == 0x74746366 && bytes.size >= 16) { // 'ttcf' TrueType Collection
+            val numFonts = (buf.getInt(8)).coerceIn(0, 64)
+            for (f in 0 until numFonts) {
+                val offPos = 12 + f * 4
+                if (offPos + 4 <= bytes.size) parseSingleSfnt(buf.getInt(offPos))
+            }
+        } else {
+            parseSingleSfnt(0)
+        }
+        return names
+    }
+
+    private fun collectEmbeddedFontKeys(script: AssScript): Set<String> {
+        val keys = HashSet<String>()
+        for (att in script.attachments) {
+            if (att.group != AttachmentGroup.FONT) continue
+            val stem = att.displayFileName.substringBeforeLast('.')
+            keys += normalizeFontKey(stem)
+            keys += normalizeFontKey(att.fileName.substringBeforeLast('.'))
+            val rawBytes = runCatching { att.decodeBytes() }.getOrNull()
+            if (rawBytes != null && rawBytes.isNotEmpty()) {
+                for (nm in extractSfntNames(rawBytes)) {
+                    keys += normalizeFontKey(nm)
+                }
+            }
+        }
+        return keys
+    }
+
+    private fun stripAssEscapesForGlyphScan(plain: String): String = buildString(plain.length) {
+        var i = 0
+        while (i < plain.length) {
+            val c = plain[i]
+            if (c == '\\' && i + 1 < plain.length) {
+                val nx = plain[i + 1]
+                if (nx == 'N' || nx == 'n' || nx == 'h') {
+                    i += 2
+                    continue
+                }
+            }
+            if (!c.isWhitespace() && c.code >= 0x20) append(c)
+            i++
+        }
+    }
+
+    @JvmOverloads
+    fun analyze(script: AssScript, includeUnusedStyles: Boolean = false): List<FontUsage> {
+        val styleMap = script.styles.associateBy { it.name }
+        val stylesPerFont = LinkedHashMap<String, MutableSet<String>>()
+        val inlineCount = LinkedHashMap<String, Int>()
+        val dialogueCount = LinkedHashMap<String, Int>()
+        val samples = LinkedHashMap<String, MutableList<Int>>()
+        val variantsPerFont = LinkedHashMap<String, MutableSet<FontVariant>>()
+        val codePointsPerFont = LinkedHashMap<String, MutableSet<Int>>()
+        val embeddedKeys = collectEmbeddedFontKeys(script)
+
+        if (includeUnusedStyles) {
+            for (st in script.styles) {
+                val fn = st.font.trim().removePrefix("@").ifEmpty { "Arial" }
+                stylesPerFont.getOrPut(fn) { linkedSetOf() } += st.name
+                variantsPerFont.getOrPut(fn) { linkedSetOf() } += FontVariant(fn, st.bold, st.italic)
+            }
         }
 
         script.events.forEachIndexed { idx, ev ->
             if (ev.comment) return@forEachIndexed
-            val baseFont = (styleMap[ev.style]?.font ?: "Arial").trim().ifEmpty { "Arial" }
-            val usedHere = linkedSetOf(baseFont)
-            for (block in DialogueBlock.parse(ev.text)) {
-                if (block is DialogueBlock.Override) {
-                    for (tag in block.tags) {
-                        if (tag.name == "fn" && tag.rawValue.isNotBlank()) {
-                            val fn = tag.rawValue.trim().removePrefix("@")
-                            usedHere += fn
-                            inlineCount[fn] = (inlineCount[fn] ?: 0) + 1
+
+            val baseStyle = styleMap[ev.style] ?: AssStyle(name = ev.style)
+            var activeStyle = baseStyle
+            var activeStyleName: String? = if (ev.style in styleMap) ev.style else null
+            var curFont = baseStyle.font.trim().removePrefix("@").ifEmpty { "Arial" }
+            var curBold = baseStyle.bold
+            var curItalic = baseStyle.italic
+            var hasCustomFnOverride = false
+
+            val usedFontsOnLine = LinkedHashSet<String>()
+            val blocks = DialogueBlock.parse(ev.text)
+
+            // 即使空行文本也记录该行所引用样式的字体（对齐桌面 Fonts Collector 对活动行的样式引用判定）
+            if (activeStyleName != null) {
+                stylesPerFont.getOrPut(curFont) { linkedSetOf() } += activeStyleName
+            }
+            usedFontsOnLine += curFont
+            variantsPerFont.getOrPut(curFont) { linkedSetOf() } += FontVariant(curFont, curBold, curItalic)
+
+            for (block in blocks) {
+                when (block) {
+                    is DialogueBlock.Override -> {
+                        for (tag in block.tags) {
+                            val v = tag.rawValue.trim()
+                            when (tag.name.lowercase(Locale.ROOT)) {
+                                "r" -> {
+                                    val targetStyleName = v.ifEmpty { ev.style }
+                                    val targetStyle = styleMap[targetStyleName] ?: baseStyle
+                                    activeStyle = targetStyle
+                                    activeStyleName = if (targetStyleName in styleMap) targetStyleName else null
+                                    curFont = targetStyle.font.trim().removePrefix("@").ifEmpty { "Arial" }
+                                    curBold = targetStyle.bold
+                                    curItalic = targetStyle.italic
+                                    hasCustomFnOverride = false
+                                    if (activeStyleName != null) {
+                                        stylesPerFont.getOrPut(curFont) { linkedSetOf() } += activeStyleName!!
+                                    }
+                                    usedFontsOnLine += curFont
+                                    variantsPerFont.getOrPut(curFont) { linkedSetOf() } += FontVariant(curFont, curBold, curItalic)
+                                }
+                                "fn" -> {
+                                    val fn = v.removePrefix("@").trim()
+                                    if (fn.isNotEmpty()) {
+                                        curFont = fn
+                                        hasCustomFnOverride = true
+                                        inlineCount[fn] = (inlineCount[fn] ?: 0) + 1
+                                        usedFontsOnLine += fn
+                                    } else {
+                                        curFont = activeStyle.font.trim().removePrefix("@").ifEmpty { "Arial" }
+                                        hasCustomFnOverride = false
+                                    }
+                                    variantsPerFont.getOrPut(curFont) { linkedSetOf() } += FontVariant(curFont, curBold, curItalic)
+                                }
+                                "b" -> {
+                                    curBold = when {
+                                        v.isEmpty() -> activeStyle.bold
+                                        v == "0" -> false
+                                        v == "1" -> true
+                                        else -> (v.toIntOrNull() ?: 0) >= 600
+                                    }
+                                    variantsPerFont.getOrPut(curFont) { linkedSetOf() } += FontVariant(curFont, curBold, curItalic)
+                                }
+                                "i" -> {
+                                    curItalic = when {
+                                        v.isEmpty() -> activeStyle.italic
+                                        v == "0" -> false
+                                        else -> v == "1" || (v.toIntOrNull() ?: 0) > 0
+                                    }
+                                    variantsPerFont.getOrPut(curFont) { linkedSetOf() } += FontVariant(curFont, curBold, curItalic)
+                                }
+                            }
                         }
                     }
+                    is DialogueBlock.Plain -> {
+                        val glyphChars = stripAssEscapesForGlyphScan(block.text)
+                        if (glyphChars.isNotEmpty()) {
+                            usedFontsOnLine += curFont
+                            variantsPerFont.getOrPut(curFont) { linkedSetOf() } += FontVariant(curFont, curBold, curItalic)
+                            if (!hasCustomFnOverride && activeStyleName != null) {
+                                stylesPerFont.getOrPut(curFont) { linkedSetOf() } += activeStyleName!!
+                            }
+                            val cpSet = codePointsPerFont.getOrPut(curFont) { LinkedHashSet() }
+                            var p = 0
+                            while (p < glyphChars.length) {
+                                val cp = glyphChars.codePointAt(p)
+                                cpSet += cp
+                                p += Character.charCount(cp)
+                            }
+                        }
+                    }
+                    else -> Unit // Comment 与 \p Drawing 矢量绘图不计入字体字形码点
                 }
             }
-            for (fn in usedHere) {
+
+            for (fn in usedFontsOnLine) {
                 dialogueCount[fn] = (dialogueCount[fn] ?: 0) + 1
                 val list = samples.getOrPut(fn) { mutableListOf() }
                 if (list.size < 6) list += (idx + 1)
@@ -266,13 +580,57 @@ object FontsCollectorAnalyzer {
 
         val allFonts = (stylesPerFont.keys + inlineCount.keys + dialogueCount.keys).distinct().sorted()
         return allFonts.map { fn ->
+            val normKey = normalizeFontKey(fn)
             FontUsage(
                 fontName = fn,
                 usedInStyles = stylesPerFont[fn]?.toList().orEmpty(),
                 inlineOverrideCount = inlineCount[fn] ?: 0,
                 activeDialogueCount = dialogueCount[fn] ?: 0,
                 sampleRows = samples[fn].orEmpty(),
+                variants = variantsPerFont[fn]?.toSet().orEmpty(),
+                usedCodePoints = codePointsPerFont[fn]?.toSet().orEmpty(),
+                isEmbedded = normKey in embeddedKeys,
             )
         }
+    }
+
+    /** 将收集到的字体文件打包为标准 `.zip` 字节流（复刻 `Fonts Collector -> Create a Zip Archive`）。 */
+    fun buildFontsZip(files: List<Pair<String, ByteArray>>): ByteArray {
+        val baos = ByteArrayOutputStream()
+        val usedEntryNames = HashSet<String>()
+        ZipOutputStream(baos).use { zos ->
+            for ((rawName, data) in files) {
+                val baseClean = AssAttachment.sanitizeFileName(rawName)
+                var entryName = baseClean
+                var suffix = 1
+                while (!usedEntryNames.add(entryName.lowercase(Locale.ROOT))) {
+                    val dot = baseClean.lastIndexOf('.')
+                    entryName = if (dot > 0) {
+                        "${baseClean.substring(0, dot)}_$suffix${baseClean.substring(dot)}"
+                    } else {
+                        "${baseClean}_$suffix"
+                    }
+                    suffix++
+                }
+                val entry = ZipEntry(entryName)
+                zos.putNextEntry(entry)
+                zos.write(data)
+                zos.closeEntry()
+            }
+        }
+        return baos.toByteArray()
+    }
+
+    /** 将给定字体文件批量嵌入脚本 `[Fonts]` 附件段（同名旧字体附件自动去重更新）。 */
+    fun embedFonts(script: AssScript, files: List<Pair<String, ByteArray>>): AssScript {
+        if (files.isEmpty()) return script
+        val newFontAttachments = files.map { (name, bytes) ->
+            AssAttachment.fromBytes(name, AttachmentGroup.FONT, bytes)
+        }
+        val incomingNames = newFontAttachments.map { it.displayFileName.lowercase(Locale.ROOT) }.toSet()
+        val retained = script.attachments.filterNot { att ->
+            att.group == AttachmentGroup.FONT && att.displayFileName.lowercase(Locale.ROOT) in incomingNames
+        }
+        return script.withAttachments((retained + newFontAttachments).toPersistentList())
     }
 }

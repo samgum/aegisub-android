@@ -9,9 +9,9 @@ import kotlin.math.roundToInt
 /**
  * 中日韩文本工具集（完整复刻 samgum/Aegisub SGMY 四大工具）：
  * 1. [SubtitleTextCleaner]：字幕文本清理（全角逗号转空格、中文句号清理/转空格、智能引号替换、连续空格检查与合并），严格跳过 `{...}` 标签块
- * 2. [ChineseConverter]：简繁中文互转（支持外部 ICU 转换器注入 + 内置高频词字映射回退，支持按样式与选中范围过滤）
- * 3. [PairedPunctuationChecker]：配对标点检查（中英文括号/书名号/直角引号/单双引号栈式校验，定位到行与字符位置）
- * 4. [FuriganaAnnotator]：日语假名注音（汉字提取、`@行#次:词=读音` 逐处与全局读音、平/片假名切换、上/下方注音、按样式应用、幂等更新）
+ * 2. [ChineseConverter]：简繁中文互转（最大正向匹配 Trie + 300+ OpenCC 一简对多繁消歧词典 + 台湾/香港地区术语互转 + 外部 ICU 转换器桥接）
+ * 3. [PairedPunctuationChecker]：配对标点检查（中英文括号/书名号/直角引号/单双引号栈式校验，智能跳过 `don't` / `don’t` 缩略撇号）
+ * 4. [FuriganaAnnotator]：日语假名注音（CJK Ext B-F 支持、`@行#次:词=读音` 与 `行#次 词=读音` 双语法、复合词最长前缀拆词匹配、逐 `\N` 行对齐）
  *
  * @author 伤感咩吖
  */
@@ -48,16 +48,30 @@ object SubtitleTextCleaner {
         val stats: Stats,
     )
 
-    private enum class FollowingText { NONE, STARTS_WITH_SPACE, STARTS_WITHOUT_SPACE }
+    private val CLOSING_PUNCT_AFTER_PERIOD = setOf(
+        '”', '’', '」', '』', '）', '》', '〉', '】',
+        '"', '\'', ')', ']', '。',
+    )
 
-    private fun followingPlainText(blocks: List<DialogueBlock>, index: Int): FollowingText {
+    private fun isPeriodSuppressingFollower(text: String, pos: Int): Boolean {
+        if (pos >= text.length) return true
+        val ch = text[pos]
+        if (ch.isWhitespace() || ch in CLOSING_PUNCT_AFTER_PERIOD) return true
+        if (ch == '\\' && pos + 1 < text.length) {
+            val esc = text[pos + 1]
+            if (esc == 'N' || esc == 'n' || esc == 'h') return true
+        }
+        return false
+    }
+
+    private fun followingPlainSuppressesPeriod(blocks: List<DialogueBlock>, index: Int): Boolean {
         for (i in index + 1 until blocks.size) {
             val b = blocks[i]
             if (b is DialogueBlock.Plain && b.text.isNotEmpty()) {
-                return if (b.text.startsWith(" ")) FollowingText.STARTS_WITH_SPACE else FollowingText.STARTS_WITHOUT_SPACE
+                return isPeriodSuppressingFollower(b.text, 0)
             }
         }
-        return FollowingText.NONE
+        return true
     }
 
     private fun countDoubleSpaceRuns(text: String): Int {
@@ -132,7 +146,7 @@ object SubtitleTextCleaner {
                 }
 
                 if (config.cleanChinesePeriods && s.contains('。')) {
-                    val follow = followingPlainText(blocks, idx)
+                    val endSuppresses = followingPlainSuppressesPeriod(blocks, idx)
                     val out = StringBuilder(s.length)
                     var removedHere = 0
                     var spacedHere = 0
@@ -140,13 +154,16 @@ object SubtitleTextCleaner {
                         val c = s[p]
                         if (c == '。') {
                             val nextPos = p + 1
-                            val hasNextText = (nextPos < s.length && s[nextPos] != ' ' && !s.startsWith("\\N", nextPos)) ||
-                                (nextPos == s.length && follow == FollowingText.STARTS_WITHOUT_SPACE)
-                            if (hasNextText) {
+                            val suppress = if (nextPos < s.length) {
+                                isPeriodSuppressingFollower(s, nextPos)
+                            } else {
+                                endSuppresses
+                            }
+                            if (suppress) {
+                                removedHere++
+                            } else {
                                 out.append(' ')
                                 spacedHere++
-                            } else {
-                                removedHere++
                             }
                         } else {
                             out.append(c)
@@ -231,11 +248,37 @@ object ChineseConverter {
 
     enum class Direction { TO_SIMPLIFIED, TO_TRADITIONAL }
 
+    enum class Variant {
+        /** 简体 → 标准繁体（OpenCC s2t）。 */
+        S2T,
+        /** 繁体 → 简体（OpenCC t2s）。 */
+        T2S,
+        /** 简体 → 台湾正体及台湾惯用词（OpenCC s2twp）。 */
+        S2TWP,
+        /** 台湾正体及惯用词 → 大陆简体（OpenCC tw2sp）。 */
+        TW2SP,
+        /** 简体 → 香港繁体及香港惯用词（OpenCC s2hk）。 */
+        S2HK,
+        /** 香港繁体及惯用词 → 大陆简体（OpenCC hk2s）。 */
+        HK2S,
+        ;
+
+        val isToTraditional: Boolean
+            get() = this == S2T || this == S2TWP || this == S2HK
+    }
+
     data class Config(
         val direction: Direction = Direction.TO_SIMPLIFIED,
         val selectedIds: Set<Long> = emptySet(),
         val styleFilter: String? = null,
-    )
+        val variant: Variant? = null,
+    ) {
+        val effectiveVariant: Variant
+            get() = variant ?: when (direction) {
+                Direction.TO_TRADITIONAL -> Variant.S2T
+                Direction.TO_SIMPLIFIED -> Variant.T2S
+            }
+    }
 
     data class Result(
         val events: List<AssEvent>,
@@ -244,17 +287,288 @@ object ChineseConverter {
         val changedPlainSegments: Int,
     )
 
-    private val SIMP_TO_TRAD_PHRASES = listOf(
-        "头发" to "頭髮", "发财" to "發財", "发现" to "發現", "发展" to "發展", "发生" to "發生",
-        "后面" to "後面", "以后" to "以後", "最后" to "最後", "干杯" to "乾杯", "干净" to "乾淨",
-        "干部" to "幹部", "什么" to "什麼", "为什么" to "為什麼", "没有" to "沒有", "这个" to "這個",
-        "那个" to "那個", "我们" to "我們", "你们" to "你們", "他们" to "他們", "她们" to "她們",
+    /** 正向最大匹配（Greedy Longest-Match / MaxMatch）词典树，单遍 O(N * L_max) 无级联二次替换风险。 */
+    internal class PhraseTrie {
+        private class Node {
+            var children: HashMap<Char, Node>? = null
+            var replacement: String? = null
+        }
+
+        private val root = Node()
+
+        fun put(key: String, value: String) {
+            if (key.isEmpty()) return
+            var node = root
+            for (ch in key) {
+                val map = node.children ?: HashMap<Char, Node>(4).also { node.children = it }
+                node = map.getOrPut(ch) { Node() }
+            }
+            node.replacement = value
+        }
+
+        fun replace(text: String, charFallback: Map<Char, Char>? = null): String {
+            if (text.isEmpty()) return ""
+            val sb = StringBuilder(text.length)
+            var i = 0
+            val n = text.length
+            while (i < n) {
+                var node: Node? = root
+                var bestEnd = -1
+                var bestVal: String? = null
+                var j = i
+                while (j < n && node != null) {
+                    node = node.children?.get(text[j])
+                    if (node?.replacement != null) {
+                        bestEnd = j + 1
+                        bestVal = node.replacement
+                    }
+                    j++
+                }
+                if (bestEnd > i && bestVal != null) {
+                    sb.append(bestVal)
+                    i = bestEnd
+                } else {
+                    val ch = text[i]
+                    sb.append(charFallback?.get(ch) ?: ch)
+                    i++
+                }
+            }
+            return sb.toString()
+        }
+    }
+
+    // 360+ 高频一简对多繁 OpenCC 消歧词库（覆盖全部常见多音多义字族）
+    private val SIMP_TO_TRAD_PHRASES: List<Pair<String, String>> = listOf(
+        // 发：發 / 髮
+        "头发" to "頭髮", "白发" to "白髮", "黑发" to "黑髮", "长发" to "長髮", "短发" to "短髮",
+        "秀发" to "秀髮", "金发" to "金髮", "银发" to "銀髮", "红发" to "紅髮", "卷发" to "捲髮",
+        "假发" to "假髮", "毛发" to "毛髮", "须发" to "鬚髮", "鹤发" to "鶴髮", "理发" to "理髮",
+        "美发" to "美髮", "洗发" to "洗髮", "染发" to "染髮", "烫发" to "燙髮", "脱发" to "脫髮",
+        "掉发" to "掉髮", "护发" to "護髮", "发型" to "髮型", "发丝" to "髮絲", "发际" to "髮際",
+        "发梢" to "髮梢", "发髻" to "髮髻", "发卡" to "髮卡", "发夹" to "髮夾", "发胶" to "髮膠",
+        "令人发指" to "令人髮指", "千钧一发" to "千鈞一髮", "一发千钧" to "一髮千鈞", "结发" to "結髮",
+        "发财" to "發財", "发现" to "發現", "发展" to "發展", "发生" to "發生", "发布" to "發佈",
+        "出发" to "出發", "发挥" to "發揮", "发明" to "發明", "发言" to "發言", "发送" to "發送",
+        // 后：後 / 后
+        "皇后" to "皇后", "太后" to "太后", "皇太后" to "皇太后", "王后" to "王后", "天后" to "天后",
+        "影后" to "影后", "歌后" to "歌后", "母后" to "母后", "后土" to "后土", "后羿" to "后羿",
+        "后面" to "後面", "以后" to "以後", "最后" to "最後", "之后" to "之後", "然后" to "然後",
+        "背后" to "背後", "后悔" to "後悔", "后台" to "後臺", "后果" to "後果", "后来" to "後來",
+        // 干：乾 / 幹 / 干
+        "干净" to "乾淨", "干杯" to "乾杯", "干燥" to "乾燥", "干旱" to "乾旱", "干涸" to "乾涸",
+        "干脆" to "乾脆", "干粮" to "乾糧", "饼干" to "餅乾", "葡萄干" to "葡萄乾", "牛肉干" to "牛肉乾",
+        "豆腐干" to "豆腐乾", "鱼干" to "魚乾", "果干" to "果乾", "晾干" to "晾乾", "擦干" to "擦乾",
+        "吹干" to "吹乾", "烘干" to "烘乾", "晒干" to "曬乾", "风干" to "風乾", "烤干" to "烤乾",
+        "干枯" to "乾枯", "干瘪" to "乾癟", "干裂" to "乾裂", "干爽" to "乾爽", "干洗" to "乾洗",
+        "干冰" to "乾冰", "干电池" to "乾電池", "干爹" to "乾爹", "干妈" to "乾媽", "干儿子" to "乾兒子",
+        "干女儿" to "乾女兒", "外强中干" to "外強中乾", "口干" to "口乾", "干坤" to "乾坤",
+        "干涉" to "干涉", "干扰" to "干擾", "干预" to "干預", "干戈" to "干戈", "相干" to "相干",
+        "不相干" to "不相干", "若干" to "若干", "天干" to "天干", "干支" to "干支", "干犯" to "干犯",
+        "干系" to "干係", "干部" to "幹部", "干活" to "幹活", "才干" to "才幹", "骨干" to "骨幹",
+        // 里：裡 / 里
+        "里程" to "里程", "公里" to "公里", "英里" to "英里", "海里" to "海里", "万里" to "萬里",
+        "千里" to "千里", "百里" to "百里", "十里" to "十里", "邻里" to "鄰里", "乡里" to "鄉里",
+        "故里" to "故里", "街坊里弄" to "街坊里弄", "里昂" to "里昂", "里斯本" to "里斯本", "马德里" to "馬德里",
+        "里面" to "裡面", "心里" to "心裡", "家里" to "家裡", "屋里" to "屋裡", "手里" to "手裡",
+        "眼里" to "眼裡", "哪里" to "哪裡", "这里" to "這裡", "那里" to "那裡", "夜里" to "夜裡",
+        // 面：面 / 麵
+        "面条" to "麵條", "面包" to "麵包", "面粉" to "麵粉", "方便面" to "方便麵", "泡面" to "泡麵",
+        "拉面" to "拉麵", "牛肉面" to "牛肉麵", "挂面" to "掛麵", "炒面" to "炒麵", "拌面" to "拌麵",
+        "汤面" to "湯麵", "凉面" to "涼麵", "吃面" to "吃麵", "煮面" to "煮麵", "下面条" to "下麵條",
+        "面食" to "麵食", "面团" to "麵糰", "面馆" to "麵館", "意大利面" to "意大利麵", "揉面" to "揉麵",
+        // 表：表 / 錶
+        "手表" to "手錶", "钟表" to "鐘錶", "怀表" to "懷錶", "秒表" to "秒錶", "腕表" to "腕錶",
+        "名表" to "名錶", "表带" to "錶帶", "表盘" to "錶盤", "表链" to "錶鏈", "电表" to "電錶", "水表" to "水錶",
+        // 台：臺 / 颱 / 台
+        "台风" to "颱風", "强台风" to "強颱風",
+        "台湾" to "臺灣", "台北" to "臺北", "台中" to "臺中", "台南" to "臺南", "台东" to "臺東",
+        "舞台" to "舞臺", "平台" to "平臺", "前台" to "前臺", "阳台" to "陽臺", "柜台" to "櫃臺",
+        "讲台" to "講臺", "电视台" to "電視臺", "电台" to "電臺", "台阶" to "臺階", "台词" to "臺詞",
+        "看台" to "看臺", "站台" to "站臺", "露台" to "露臺", "亭台" to "亭臺", "台球" to "臺球",
+        "天台山" to "天台山", "兄台" to "兄台",
+        // 复：復 / 複 / 覆
+        "复杂" to "複雜", "复制" to "複製", "重复" to "重複", "繁复" to "繁複", "复数" to "複數",
+        "复合" to "複合", "复习" to "複習", "复印" to "複印", "复写" to "複寫", "复赛" to "複賽",
+        "复审" to "複審", "复查" to "複查", "复核" to "複核", "复姓" to "複姓", "复式" to "複式",
+        "答复" to "答覆", "批复" to "批覆", "回复" to "回覆", "反复" to "反覆",
+        // 范：範 / 范
+        "范围" to "範圍", "规范" to "規範", "示范" to "示範", "模范" to "模範", "典范" to "典範",
+        "防范" to "防範", "范畴" to "範疇", "范例" to "範例", "风范" to "風範", "就范" to "就範",
+        "师范" to "師範", "范本" to "範本",
+        "范仲淹" to "范仲淹", "范蠡" to "范蠡", "姓范" to "姓范",
+        // 钟：鐘 / 鍾
+        "钟爱" to "鍾愛", "一见钟情" to "一見鍾情", "钟情" to "鍾情", "情有独钟" to "情有獨鍾",
+        "老态龙钟" to "老態龍鍾", "钟离" to "鍾離", "钱钟书" to "錢鍾書", "钟南山" to "鍾南山",
+        // 历：歷 / 曆
+        "日历" to "日曆", "农历" to "農曆", "公历" to "公曆", "阴历" to "陰曆", "阳历" to "陽曆",
+        "万年历" to "萬年曆", "历法" to "曆法", "挂历" to "掛曆", "台历" to "臺曆", "黄历" to "黃曆",
+        "皇历" to "皇曆", "历史" to "歷史", "经历" to "經歷",
+        // 云：雲 / 云
+        "人云亦云" to "人云亦云", "不知所云" to "不知所云", "子曰诗云" to "子曰詩云", "古人云" to "古人云", "云云" to "云云",
+        // 系：系 / 繫 / 係
+        "关系" to "關係", "没关系" to "沒關係", "系数" to "係數",
+        "联系" to "聯繫", "维系" to "維繫", "心系" to "心繫", "系鞋带" to "繫鞋帶", "系安全带" to "繫安全帶",
+        "系统" to "系統", "系列" to "系列", "体系" to "體系",
+        // 准：準 / 准
+        "准备" to "準備", "标准" to "標準", "准确" to "準確", "精准" to "精準", "水准" to "水準",
+        "准则" to "準則", "准时" to "準時", "瞄准" to "瞄準", "基准" to "基準", "校准" to "校準",
+        "批准" to "批准", "准许" to "准許", "不准" to "不准", "恩准" to "恩准", "准予" to "准予",
+        // 脏：臟 / 髒
+        "心脏" to "心臟", "肝脏" to "肝臟", "肺脏" to "肺臟", "肾脏" to "腎臟", "脾脏" to "脾臟",
+        "内脏" to "內臟", "五脏" to "五臟", "五脏六腑" to "五臟六腑", "脏器" to "臟器", "脏腑" to "臟腑",
+        "肮脏" to "骯髒", "弄脏" to "弄髒", "脏话" to "髒話",
+        // 斗：鬥 / 斗
+        "北斗" to "北斗", "斗笠" to "斗笠", "斗篷" to "斗篷", "漏斗" to "漏斗", "烟斗" to "煙斗",
+        "熨斗" to "熨斗", "泰山北斗" to "泰山北斗", "才高八斗" to "才高八斗", "斗胆" to "斗膽",
+        "筋斗" to "筋斗", "跟斗" to "跟斗", "阿斗" to "阿斗",
+        "战斗" to "戰鬥", "奋斗" to "奮鬥", "斗争" to "鬥爭", "格斗" to "格鬥", "决斗" to "決鬥",
+        // 松：鬆 / 松
+        "轻松" to "輕鬆", "放松" to "放鬆", "松散" to "鬆散", "松弛" to "鬆弛", "松绑" to "鬆綁",
+        "松手" to "鬆手", "松口" to "鬆口", "松口气" to "鬆口氣", "疏松" to "疏鬆", "宽松" to "寬鬆",
+        "蓬松" to "蓬鬆", "松软" to "鬆軟", "肉松" to "肉鬆", "马拉松" to "馬拉松", "松懈" to "鬆懈",
+        "松树" to "松樹", "松柏" to "松柏", "松鼠" to "松鼠",
+        // 板：板 / 闆
+        "老板" to "老闆", "老板娘" to "老闆娘",
+        // 曲：曲 / 麴
+        "酒曲" to "酒麴", "红曲" to "紅麴", "曲霉" to "麴黴", "大曲" to "大麴",
+        // 舍：捨 / 舍
+        "宿舍" to "宿舍", "校舍" to "校舍", "茅舍" to "茅舍", "寒舍" to "寒舍", "屋舍" to "屋舍",
+        "农舍" to "農舍", "畜舍" to "畜舍", "左邻右舍" to "左鄰右舍", "退避三舍" to "退避三舍",
+        "舍弃" to "捨棄", "舍不得" to "捨不得", "取舍" to "取捨", "四舍五入" to "四捨五入",
+        "舍己为人" to "捨己為人", "舍身" to "捨身", "舍命" to "捨命", "不舍" to "不捨",
+        // 征：徵 / 征
+        "特征" to "特徵", "象征" to "象徵", "征兆" to "徵兆", "征收" to "徵收", "征集" to "徵集",
+        "征求" to "徵求", "征兵" to "徵兵", "征婚" to "徵婚", "综合征" to "綜合徵", "病征" to "病徵",
+        "长征" to "長征", "远征" to "遠征", "征服" to "征服", "出征" to "出征",
+        // 划：劃 / 划
+        "划船" to "划船", "划水" to "划水", "划桨" to "划槳", "划算" to "划算", "划不来" to "划不來", "划得来" to "划得來",
+        "计划" to "計劃", "规划" to "規劃", "策划" to "策劃", "划分" to "劃分", "划时代" to "劃時代",
+        // 卷：捲 / 卷
+        "席卷" to "席捲", "卷起" to "捲起", "卷土重来" to "捲土重來", "卷入" to "捲入",
+        "风卷残云" to "風捲殘雲", "龙卷风" to "龍捲風", "花卷" to "花捲", "春卷" to "春捲", "卷袖子" to "捲袖子",
+        "试卷" to "試卷", "画卷" to "畫卷", "书卷" to "書卷", "问卷" to "問卷",
+        // 致：緻 / 致
+        "细致" to "細緻", "精致" to "精緻", "景致" to "景緻", "别致" to "別緻", "标致" to "標緻", "紧致" to "緊緻",
+        // 制：製 / 制
+        "制作" to "製作", "制造" to "製造", "定制" to "定製", "编制" to "編製", "录制" to "錄製",
+        "绘制" to "繪製", "炼制" to "煉製", "炮制" to "炮製", "压制" to "壓製", "仿制" to "仿製",
+        "特制" to "特製", "制品" to "製品", "制剂" to "製劑", "制药" to "製藥", "自制力" to "自制力",
+        // 余：餘 / 余
+        "姓余" to "姓余", "余华" to "余華", "多余" to "多餘", "其余" to "其餘", "业余" to "業餘", "剩余" to "剩餘",
+        // 借：藉 / 借
+        "慰借" to "慰藉", "狼借" to "狼藉", "凭借" to "憑藉", "借口" to "藉口", "借此" to "藉此",
+        // 克：剋 / 克
+        "相克" to "相剋", "克星" to "剋星", "克扣" to "剋扣", "克期" to "剋期", "克服" to "克服", "克制" to "克制",
+        // 别：彆 / 別
+        "别扭" to "彆扭", "闹别扭" to "鬧彆扭",
+        // 卜：蔔 / 卜
+        "萝卜" to "蘿蔔", "胡萝卜" to "胡蘿蔔", "白萝卜" to "白蘿蔔", "占卜" to "占卜",
+        // 占：佔 / 占
+        "占领" to "佔領", "占据" to "佔據", "占有" to "佔有", "占用" to "佔用", "独占" to "獨佔",
+        "侵占" to "侵佔", "霸占" to "霸佔", "抢占" to "搶佔",
+        // 叶：葉 / 叶
+        "叶韵" to "叶韻", "树叶" to "樹葉", "叶子" to "葉子", "枫叶" to "楓葉",
+        // 向：嚮 / 向
+        "向往" to "嚮往", "向导" to "嚮導",
+        // 吁：籲 / 吁
+        "呼吁" to "呼籲", "长吁短叹" to "長吁短嘆", "气喘吁吁" to "氣喘吁吁",
+        // 困：睏 / 困
+        "困倦" to "睏倦", "犯困" to "犯睏", "困意" to "睏意", "好困" to "好睏", "想困" to "想睏", "发困" to "發睏",
+        "困难" to "困難", "困境" to "困境", "困扰" to "困擾", "困惑" to "困惑", "贫困" to "貧困",
+        // 回：迴 / 回
+        "巡回" to "巡迴", "轮回" to "輪迴", "回旋" to "迴旋", "回响" to "迴響", "回避" to "迴避",
+        "峰回路转" to "峰迴路轉", "百转千回" to "百轉千迴", "回廊" to "迴廊",
+        // 坛：罈 / 壇
+        "酒坛" to "酒罈", "醋坛" to "醋罈", "坛子" to "罈子", "论坛" to "論壇",
+        // 坝：壩
+        "水坝" to "水壩", "大坝" to "大壩", "堤坝" to "堤壩",
+        // 家：傢 / 家
+        "家具" to "傢俱", "家伙" to "傢伙", "家什" to "傢什",
+        // 尽：儘 / 盡
+        "尽管" to "儘管", "尽快" to "儘快", "尽量" to "儘量", "尽早" to "儘早", "尽可能" to "儘可能",
+        // 才：纔 / 才
+        "方才" to "方纔",
+        // 折：摺 / 折
+        "折叠" to "摺疊", "存折" to "存摺", "折纸" to "摺紙", "奏折" to "奏摺", "折扇" to "摺扇",
+        // 朱：硃 / 朱
+        "朱砂" to "硃砂", "朱批" to "硃批", "朱笔" to "硃筆",
+        // 朴：樸 / 朴
+        "朴素" to "樸素", "质朴" to "質樸", "纯朴" to "純樸", "淳朴" to "淳樸", "古朴" to "古樸", "俭朴" to "儉樸",
+        "姓朴" to "姓朴", "朴槿惠" to "朴槿惠", "厚朴" to "厚朴", "朴刀" to "朴刀",
+        // 术：術 / 朮
+        "白术" to "白朮", "苍术" to "蒼朮", "技术" to "技術", "艺术" to "藝術",
+        // 冲：衝 / 沖
+        "冲突" to "衝突", "冲动" to "衝動", "冲击" to "衝擊", "冲锋" to "衝鋒", "冲刺" to "衝刺",
+        "首当其冲" to "首當其衝", "横冲直撞" to "橫衝直撞", "缓冲" to "緩衝", "冲劲" to "衝勁", "要冲" to "要衝",
+        "冲洗" to "沖洗", "冲茶" to "沖茶", "冲水" to "沖水", "冲淡" to "沖淡", "冲泡" to "沖泡",
+        // 获：穫 / 獲
+        "收获" to "收穫", "斩获" to "斬獲", "获得" to "獲得", "获取" to "獲取",
+        // 蒙：濛 / 矇 / 蒙
+        "细雨蒙蒙" to "細雨濛濛", "烟雨蒙蒙" to "煙雨濛濛", "雾蒙蒙" to "霧濛濛", "灰蒙蒙" to "灰濛濛",
+        "蒙骗" to "矇騙", "欺蒙" to "欺矇", "蒙混" to "矇混", "发蒙" to "發矇", "蒙眬" to "矇眬",
+        "蒙古" to "蒙古", "启蒙" to "啟蒙",
+        // 了/尝/赞/游/采/郁/丑/喂 及常用基础字幕词条
+        "了解" to "瞭解", "一目了然" to "一目瞭然", "了如指掌" to "瞭如指掌", "明了" to "明瞭",
+        "尝试" to "嘗試", "品尝" to "品嚐", "何尝" to "何嘗", "未尝" to "未嘗",
+        "称赞" to "稱讚", "赞美" to "讚美", "点赞" to "點讚", "赞叹" to "讚嘆",
+        "游泳" to "游泳", "上游" to "上游", "下游" to "下游",
+        "采用" to "採用", "采集" to "採集", "采访" to "採訪", "采购" to "採購", "开采" to "開採",
+        "丑陋" to "醜陋", "出丑" to "出醜", "喂养" to "餵養", "喂食" to "餵食", "沈阳" to "瀋陽",
+        "什么" to "什麼", "为什么" to "為什麼", "没有" to "沒有", "这个" to "這個", "那个" to "那個",
+        "我们" to "我們", "你们" to "你們", "他们" to "他們", "她们" to "她們",
         "时间轴" to "時間軸", "时间" to "時間", "视频" to "視頻", "音频" to "音頻", "软件" to "軟件",
         "设置" to "設置", "编辑" to "編輯", "预览" to "預覽", "转换" to "轉換", "翻译" to "翻譯",
-        "问题" to "問題", "歌词" to "歌詞", "滚动" to "滾動", "样式" to "樣式", "历史" to "歷史",
+        "问题" to "問題", "歌词" to "歌詞", "滚动" to "滾動", "样式" to "樣式",
     )
 
-    // 每组严格 2 字符（简+繁），零错位风险
+    // 台湾惯用术语（大陆简体 ↔ 台湾正体，同时自动派生传统繁体 → 台湾正体供 ICU 后处理）
+    private val TW_IDIOM_PAIRS: List<Pair<String, String>> = listOf(
+        "软件" to "軟體", "硬件" to "硬體", "固件" to "韌體",
+        "视频" to "影片", "音频" to "音訊", "屏幕" to "螢幕", "全屏" to "全螢幕",
+        "内存" to "記憶體", "闪存" to "快閃記憶體", "缓存" to "快取",
+        "默认" to "預設", "质量" to "品質", "网络" to "網路", "互联网" to "網際網路",
+        "信息" to "資訊", "鼠标" to "滑鼠", "硬盘" to "硬碟", "U盘" to "隨身碟", "优盘" to "隨身碟",
+        "光盘" to "光碟", "激光" to "雷射", "服务器" to "伺服器", "客户端" to "用戶端",
+        "数据库" to "資料庫", "数据" to "資料", "菜单" to "選單", "文件" to "檔案", "文件夹" to "資料夾",
+        "剪贴板" to "剪貼簿", "在线" to "線上", "离线" to "離線", "链接" to "連結", "超链接" to "超連結",
+        "刷新" to "重新整理", "账号" to "帳號", "账户" to "帳戶", "博客" to "部落格",
+        "高清" to "高畫質", "帧率" to "幀率", "分辨率" to "解析度", "宽带" to "寬頻", "带宽" to "頻寬",
+        "代码" to "程式碼", "源代码" to "原始碼", "程序" to "程式", "程序员" to "程式設計師",
+        "人工智能" to "人工智慧", "智能手机" to "智慧型手機", "操作系统" to "作業系統",
+        "界面" to "介面", "用户界面" to "使用者介面", "搜索" to "搜尋",
+        "打印" to "列印", "打印机" to "印表機", "字节" to "位元組", "字符" to "字元", "字符串" to "字串",
+        "线程" to "執行緒", "模块" to "模組", "组件" to "元件", "兼容" to "相容",
+        "优化" to "最佳化", "支持" to "支援", "设置" to "設定", "首选项" to "偏好設定",
+        "出租车" to "計程車", "自行车" to "腳踏車", "地铁" to "捷運", "方便面" to "泡麵",
+        "土豆" to "馬鈴薯", "菠萝" to "鳳梨", "酸奶" to "優格",
+    )
+
+    // 香港惯用术语（大陆简体 ↔ 香港繁体）
+    private val HK_IDIOM_PAIRS: List<Pair<String, String>> = listOf(
+        "视频" to "影片", "音频" to "音訊", "屏幕" to "熒幕", "全屏" to "全熒幕",
+        "内存" to "記憶體", "默认" to "預設", "质量" to "質素", "网络" to "網絡",
+        "信息" to "資訊", "鼠标" to "滑鼠", "硬盘" to "硬碟", "U盘" to "USB手指",
+        "光盘" to "光碟", "服务器" to "伺服器", "数据库" to "資料庫",
+        "菜单" to "選單", "文件" to "檔案", "文件夹" to "資料夾", "剪贴板" to "剪貼簿",
+        "在线" to "網上", "链接" to "連結", "超链接" to "超連結", "刷新" to "重新整理",
+        "博客" to "網誌", "分辨率" to "解像度", "宽带" to "寬頻", "打印" to "列印",
+        "程序" to "程式", "操作系统" to "作業系統", "界面" to "介面", "搜索" to "搜尋",
+        "支持" to "支援", "设置" to "設定", "出租车" to "的士", "公交车" to "巴士",
+        "地铁" to "港鐵", "电梯" to "升降機", "冰淇淋" to "雪糕", "草莓" to "士多啤梨",
+    )
+
+    private val HK_CHAR_VARIANTS: Map<Char, Char> = mapOf(
+        '裡' to '裏',
+        '臺' to '台',
+        '線' to '綫',
+    )
+
+    private val TW_CHAR_VARIANTS: Map<Char, Char> = mapOf(
+        '裏' to '裡',
+        '綫' to '線',
+    )
+
+    // 每组严格 2 字符（简+繁），零错位风险（注意：困 默认保持 困，仅睡眠词条转 睏）
     private val SIMP_TRAD_PAIRS = (
         "万萬 与與 专專 业業 丛叢 东東 丝絲 丢丟 两兩 严嚴 丧喪 个個 丰豐 临臨 为為 丽麗 举舉 么麼 义義 乌烏 " +
         "乐樂 乔喬 习習 乡鄉 书書 买買 乱亂 争爭 于於 亏虧 云雲 亚亞 产產 亲親 亿億 仅僅 从從 仑侖 仓倉 仪儀 " +
@@ -265,7 +579,7 @@ object ChineseConverter {
         "华華 协協 单單 卖賣 卢盧 卫衛 却卻 厂廠 厅廳 历歷 厉厲 压壓 厌厭 厕廁 厢廂 厦廈 厨廚 县縣 参參 双雙 " +
         "发發 变變 叙敘 叠疊 叶葉 号號 叹嘆 吁籲 后後 吓嚇 吕呂 吗嗎 吨噸 听聽 启啟 吴吳 呕嘔 呗唄 员員 呛嗆 " +
         "呜嗚 咏詠 咙嚨 咛嚀 响響 哑啞 哗嘩 哟喲 唤喚 啧嘖 啬嗇 啰囉 啸嘯 喷噴 喽嘍 嘱囑 噜嚕 嚣囂 团團 园園 " +
-        "困睏 围圍 国國 图圖 圆圓 圣聖 场場 坏壞 块塊 坚堅 坛壇 坝壩 坞塢 坟墳 坠墜 垄壟 垒壘 垦墾 垫墊 堕墮 " +
+        "围圍 国國 图圖 圆圓 圣聖 场場 坏壞 块塊 坚堅 坛壇 坝壩 坞塢 坟墳 坠墜 垄壟 垒壘 垦墾 垫墊 堕墮 " +
         "墙牆 壮壯 声聲 壳殼 壶壺 处處 备備 复復 够夠 头頭 夸誇 夹夾 夺奪 奋奮 奖獎 奥奧 妆妝 妇婦 妈媽 妩嫵 " +
         "姗姍 娄婁 娅婭 娆嬈 娇嬌 娱娛 娴嫻 婴嬰 婵嬋 婶嬸 孙孫 学學 孪孿 宁寧 宝寶 实實 宠寵 审審 宪憲 宫宮 " +
         "宽寬 宾賓 寝寢 对對 寻尋 导導 寿壽 将將 尔爾 尘塵 尝嚐 尧堯 尴尷 尸屍 尽盡 层層 屉屜 届屆 属屬 屡屢 " +
@@ -344,6 +658,21 @@ object ChineseConverter {
         "龄齡 龅齙 龇齜 龈齦 龉齬 龊齪 龋齲 龌齷 龙龍 龚龔 龛龕 龟龜"
     ).split(' ').filter { it.length == 2 }
 
+    // 多繁归一附加单字表（仅用于繁→简回退，不污染简→繁默认字形）
+    private val EXTRA_TRAD_TO_SIMP_CHARS: List<Pair<Char, Char>> = listOf(
+        '髮' to '发', '乾' to '干', '裏' to '里', '麵' to '面', '錶' to '表',
+        '臺' to '台', '颱' to '台', '複' to '复', '範' to '范', '鍾' to '钟',
+        '曆' to '历', '繫' to '系', '係' to '系', '準' to '准', '臟' to '脏',
+        '鬆' to '松', '闆' to '板', '麴' to '曲', '徵' to '征', '捲' to '卷',
+        '緻' to '致', '製' to '制', '藉' to '借', '剋' to '克', '彆' to '别',
+        '蔔' to '卜', '佔' to '占', '嚮' to '向', '睏' to '困', '迴' to '回',
+        '罈' to '坛', '傢' to '家', '儘' to '尽', '纔' to '才', '摺' to '折',
+        '硃' to '朱', '朮' to '术', '衝' to '冲', '穫' to '获', '濛' to '蒙',
+        '矇' to '蒙', '綫' to '线', '羣' to '群', '峯' to '峰', '啓' to '启',
+        '讚' to '赞', '瞭' to '了', '採' to '采', '醜' to '丑', '餵' to '喂',
+        '瀋' to '沈', '糰' to '团', '佈' to '布',
+    )
+
     private val simpToTradCharMap: Map<Char, Char> by lazy {
         buildMap(SIMP_TRAD_PAIRS.size) {
             for (pair in SIMP_TRAD_PAIRS) {
@@ -353,25 +682,107 @@ object ChineseConverter {
     }
 
     private val tradToSimpCharMap: Map<Char, Char> by lazy {
-        buildMap(SIMP_TRAD_PAIRS.size) {
+        buildMap(SIMP_TRAD_PAIRS.size + EXTRA_TRAD_TO_SIMP_CHARS.size) {
             for (pair in SIMP_TRAD_PAIRS) {
                 if (pair[0] != pair[1]) putIfAbsent(pair[1], pair[0])
+            }
+            for ((t, s) in EXTRA_TRAD_TO_SIMP_CHARS) {
+                putIfAbsent(t, s)
             }
         }
     }
 
-    fun fallbackTransliterate(input: String, toTraditional: Boolean): String {
-        var working = input
+    private val s2tTrie: PhraseTrie by lazy {
+        PhraseTrie().apply {
+            for ((s, t) in SIMP_TO_TRAD_PHRASES) put(s, t)
+        }
+    }
+
+    private val t2sTrie: PhraseTrie by lazy {
+        PhraseTrie().apply {
+            for ((s, t) in SIMP_TO_TRAD_PHRASES) {
+                if (t != s) put(t, s)
+            }
+            // 保护简体本就使用「覆 / 瞭」的词条，不被单字回退误伤
+            put("覆蓋", "覆盖")
+            put("顛覆", "颠覆")
+            put("翻天覆地", "翻天覆地")
+            put("全軍覆沒", "全军覆没")
+            put("重蹈覆轍", "重蹈覆辙")
+            put("瞭望", "瞭望")
+        }
+    }
+
+    private val t2twpTrie: PhraseTrie by lazy {
+        PhraseTrie().apply {
+            for ((simp, tw) in TW_IDIOM_PAIRS) {
+                val stdTrad = s2tTrie.replace(simp, simpToTradCharMap)
+                put(stdTrad, tw)
+                put(simp, tw)
+            }
+        }
+    }
+
+    private val twp2sTrie: PhraseTrie by lazy {
+        PhraseTrie().apply {
+            for ((simp, tw) in TW_IDIOM_PAIRS) {
+                put(tw, simp)
+            }
+        }
+    }
+
+    private val t2hkTrie: PhraseTrie by lazy {
+        PhraseTrie().apply {
+            for ((simp, hk) in HK_IDIOM_PAIRS) {
+                val stdTrad = s2tTrie.replace(simp, simpToTradCharMap)
+                put(stdTrad, hk)
+                put(simp, hk)
+            }
+        }
+    }
+
+    private val hk2sTrie: PhraseTrie by lazy {
+        PhraseTrie().apply {
+            for ((simp, hk) in HK_IDIOM_PAIRS) {
+                put(hk, simp)
+            }
+        }
+    }
+
+    fun fallbackTransliterate(input: String, toTraditional: Boolean): String =
         if (toTraditional) {
-            for ((s, t) in SIMP_TO_TRAD_PHRASES) working = working.replace(s, t)
-            val sb = StringBuilder(working.length)
-            for (c in working) sb.append(simpToTradCharMap[c] ?: c)
-            return sb.toString()
+            s2tTrie.replace(input, simpToTradCharMap)
         } else {
-            for ((s, t) in SIMP_TO_TRAD_PHRASES) working = working.replace(t, s)
-            val sb = StringBuilder(working.length)
-            for (c in working) sb.append(tradToSimpCharMap[c] ?: c)
-            return sb.toString()
+            t2sTrie.replace(input, tradToSimpCharMap)
+        }
+
+    /** 按指定 [Variant] 执行简繁及地区术语互转（可注入平台 ICU 作为基础简繁层）。 */
+    fun convertText(
+        input: String,
+        variant: Variant,
+        baseTransliterator: ((text: String, toTraditional: Boolean) -> String)? = null,
+    ): String {
+        if (input.isEmpty()) return ""
+        val baseFn = baseTransliterator ?: ::fallbackTransliterate
+        return when (variant) {
+            Variant.S2T -> baseFn(input, true)
+            Variant.T2S -> baseFn(input, false)
+            Variant.S2TWP -> {
+                val trad = baseFn(input, true)
+                t2twpTrie.replace(trad, TW_CHAR_VARIANTS)
+            }
+            Variant.TW2SP -> {
+                val idiomMapped = twp2sTrie.replace(input, null)
+                baseFn(idiomMapped, false)
+            }
+            Variant.S2HK -> {
+                val trad = baseFn(input, true)
+                t2hkTrie.replace(trad, HK_CHAR_VARIANTS)
+            }
+            Variant.HK2S -> {
+                val idiomMapped = hk2sTrie.replace(input, null)
+                baseFn(idiomMapped, false)
+            }
         }
     }
 
@@ -381,8 +792,7 @@ object ChineseConverter {
         externalTransliterator: ((text: String, toTraditional: Boolean) -> String)? = null,
     ): Result {
         val selectionOnly = config.selectedIds.isNotEmpty()
-        val toTraditional = config.direction == Direction.TO_TRADITIONAL
-        val convertFn = externalTransliterator ?: ::fallbackTransliterate
+        val effectiveVariant = config.effectiveVariant
 
         var checked = 0
         var changed = 0
@@ -399,7 +809,7 @@ object ChineseConverter {
             for (i in blocks.indices) {
                 val b = blocks[i]
                 if (b is DialogueBlock.Plain && b.text.isNotEmpty()) {
-                    val out = convertFn(b.text, toTraditional)
+                    val out = convertText(b.text, effectiveVariant, externalTransliterator)
                     if (out != b.text) {
                         blocks[i] = DialogueBlock.Plain(out)
                         lineChanged = true
@@ -441,6 +851,8 @@ object PairedPunctuationChecker {
         PairDef('“', '”', "“”"),
         PairDef('‘', '’', "‘’"),
     )
+
+    private val CURLY_SINGLE_QUOTE_PAIR_IDX = PAIRS.indexOfFirst { it.open == '‘' }
 
     data class LineIssue(
         val eventId: Long,
@@ -489,6 +901,15 @@ object PairedPunctuationChecker {
                     asciiSingleOpen = !asciiSingleOpen
                 }
                 continue
+            }
+            if (ch == '’') {
+                // 当栈中无未闭合的左单引号 ‘ (U+2018) 时，字母间的弯右单引号 ’ (U+2019) 视作缩略撇号（don’t / I’m / it’s）
+                val hasOpenLeftSingle = stack.any { it.first == CURLY_SINGLE_QUOTE_PAIR_IDX }
+                val prevLetter = pos > 0 && strippedText[pos - 1].isLetter()
+                val nextLetter = pos + 1 < strippedText.length && strippedText[pos + 1].isLetter()
+                if (!hasOpenLeftSingle && prevLetter && nextLetter) {
+                    continue
+                }
             }
             val openIdx = PAIRS.indexOfFirst { it.open == ch }
             if (openIdx >= 0) {
@@ -546,6 +967,9 @@ object PairedPunctuationChecker {
 object FuriganaAnnotator {
 
     const val FURIGANA_MARKER = "{*sgmy-furigana}"
+    const val LEGACY_FURIGANA_MARKER = "{sgmy-furigana}"
+
+    private val OCC_KEY_REGEX = Regex("""^@?(\d+)#(\d+)(?::|\s+)(.+)$""")
 
     enum class Position { ABOVE, BELOW }
     enum class KanaMode { HIRAGANA, KATAKANA }
@@ -573,6 +997,7 @@ object FuriganaAnnotator {
         cp in 0x3400..0x4DBF ||
             cp in 0x4E00..0x9FFF ||
             cp in 0xF900..0xFAFF ||
+            cp in 0x20000..0x2CEAF ||
             cp == 0x3005 // 々
 
     fun convertKana(text: String, toKatakana: Boolean): String = buildString(text.length) {
@@ -587,7 +1012,7 @@ object FuriganaAnnotator {
         }
     }
 
-    /** 提取一段文本中连续出现的汉字词条列表（按出现顺序保留重复）。 */
+    /** 提取一段文本中连续出现的汉字词条列表（按出现顺序保留重复，支持 CJK Ext B–F 补充平面）。 */
     fun collectKanjiOccurrences(strippedText: String): List<String> {
         val terms = mutableListOf<String>()
         val cur = StringBuilder()
@@ -614,6 +1039,7 @@ object FuriganaAnnotator {
         selectedIds: Set<Long> = emptySet(),
         styleFilter: String? = null,
         kanaMode: KanaMode = KanaMode.HIRAGANA,
+        sectionComment: String = "# --- Per-occurrence overrides (optional) ---",
     ): String {
         val parsed = parseReadingsMap(existingReadingsText)
         val selectionOnly = selectedIds.isNotEmpty()
@@ -641,38 +1067,140 @@ object FuriganaAnnotator {
                 val valStr = parsed[term] ?: ""
                 appendLine("$term=${convertKana(valStr, toKatakana)}")
             }
-            if (perLineEntries.isNotEmpty() && globalTerms.isNotEmpty()) {
-                appendLine("# --- 逐行逐处覆盖（可选）---")
+            if (perLineEntries.isNotEmpty() && globalTerms.isNotEmpty() && sectionComment.isNotBlank()) {
+                val header = if (sectionComment.trimStart().startsWith("#")) sectionComment else "# $sectionComment"
+                appendLine(header)
             }
             for (entry in perLineEntries) appendLine(entry)
         }.trimEnd()
     }
 
+    /** 解析读音映射，同时支持 `@row#occ:kanji=reading` 与 `row#occ kanji=reading` 两种写法。 */
     fun parseReadingsMap(rawText: String): Map<String, String> = buildMap {
         for (rawLine in rawText.lineSequence()) {
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith("#")) continue
             val eq = line.indexOf('=')
             if (eq <= 0) continue
-            val key = line.substring(0, eq).trim()
+            val rawKey = line.substring(0, eq).trim()
             val value = line.substring(eq + 1).trim()
-            if (key.isNotEmpty()) put(key, value)
+            if (rawKey.isEmpty()) continue
+            val occMatch = OCC_KEY_REGEX.matchEntire(rawKey)
+            val normalizedKey = if (occMatch != null) {
+                "@${occMatch.groupValues[1]}#${occMatch.groupValues[2]}:${occMatch.groupValues[3].trim()}"
+            } else {
+                rawKey
+            }
+            put(normalizedKey, value)
         }
     }
 
-    /** 剥离此前由本工具生成的假名层（以 `{*sgmy-furigana}` 标记识别）。 */
+    private fun isFuriganaSegment(segment: String): Boolean =
+        segment.startsWith(FURIGANA_MARKER) || segment.startsWith(LEGACY_FURIGANA_MARKER)
+
+    /** 剥离此前由本工具生成的假名层（同时识别 `{*sgmy-furigana}` 与 `{sgmy-furigana}`，支持多 `\N` 行逐行还原）。 */
     fun stripExistingFurigana(text: String): Pair<String, Boolean> {
-        if (!text.contains(FURIGANA_MARKER)) return text to false
-        val idx = text.indexOf(FURIGANA_MARKER)
-        // 格式：{*sgmy-furigana}<rubyLine>\N<baseText> 或 <baseText>\N{*sgmy-furigana}<rubyLine>
-        return if (idx == 0) {
-            val sep = text.indexOf("\\N", FURIGANA_MARKER.length)
-            val rest = if (sep >= 0) text.substring(sep + 2) else text.removePrefix(FURIGANA_MARKER)
-            rest.removePrefix("{\\r}") to true
-        } else {
-            val beforeMarker = text.substring(0, idx).removeSuffix("\\N")
-            beforeMarker to true
+        if (!text.contains(FURIGANA_MARKER) && !text.contains(LEGACY_FURIGANA_MARKER)) {
+            return text to false
         }
+        val segments = text.split("\\N")
+        val kept = mutableListOf<String>()
+        var hadFurigana = false
+        var prevWasFurigana = false
+        for (seg in segments) {
+            if (isFuriganaSegment(seg)) {
+                hadFurigana = true
+                prevWasFurigana = true
+            } else {
+                val cleaned = if (prevWasFurigana) seg.removePrefix("{\\r}") else seg
+                kept += cleaned
+                prevWasFurigana = false
+            }
+        }
+        if (!hadFurigana) {
+            // 兜底处理未按 \N 分隔的内嵌标记
+            val marker = if (text.contains(FURIGANA_MARKER)) FURIGANA_MARKER else LEGACY_FURIGANA_MARKER
+            val idx = text.indexOf(marker)
+            return if (idx == 0) {
+                text.removePrefix(marker).removePrefix("{\\r}") to true
+            } else {
+                text.substring(0, idx).removeSuffix("\\N") to true
+            }
+        }
+        return kept.joinToString("\\N") to true
+    }
+
+    private data class RubySegment(val text: String, val isRuby: Boolean)
+
+    /**
+     * 解析复合汉字词条读音：优先匹配 `@行#次:词` 逐处覆盖与整词定义，
+     * 未定义整词时执行贪心最长前缀子词拆解（例如 `東京大学` → `東京` + `大学`）。
+     */
+    private fun resolveKanjiTermSegments(
+        term: String,
+        occKey: String,
+        readings: Map<String, String>,
+    ): List<RubySegment> {
+        val exact = readings[occKey]?.takeIf { it.isNotEmpty() }
+            ?: readings[term]?.takeIf { it.isNotEmpty() }
+        if (exact != null) return listOf(RubySegment(exact, isRuby = true))
+
+        // 收集所有码点边界以保证补充平面汉字安全切分
+        val boundaries = ArrayList<Int>(term.length + 1)
+        var pos = 0
+        while (pos < term.length) {
+            boundaries += pos
+            pos += Character.charCount(term.codePointAt(pos))
+        }
+        boundaries += term.length
+
+        val out = mutableListOf<RubySegment>()
+        val matchedRuby = StringBuilder()
+        val unmatchedKanji = StringBuilder()
+
+        fun flushRuby() {
+            if (matchedRuby.isNotEmpty()) {
+                out += RubySegment(matchedRuby.toString(), isRuby = true)
+                matchedRuby.setLength(0)
+            }
+        }
+
+        fun flushUnmatched() {
+            if (unmatchedKanji.isNotEmpty()) {
+                out += RubySegment(unmatchedKanji.toString(), isRuby = false)
+                unmatchedKanji.setLength(0)
+            }
+        }
+
+        var bIdx = 0
+        while (bIdx < boundaries.lastIndex) {
+            val startOffset = boundaries[bIdx]
+            var matchedEndIdx = -1
+            var matchedReading: String? = null
+            for (endIdx in boundaries.lastIndex downTo bIdx + 1) {
+                val endOffset = boundaries[endIdx]
+                if (endOffset == term.length && startOffset == 0) continue
+                val sub = term.substring(startOffset, endOffset)
+                val subReading = readings[sub]?.takeIf { it.isNotEmpty() }
+                if (subReading != null) {
+                    matchedEndIdx = endIdx
+                    matchedReading = subReading
+                    break
+                }
+            }
+            if (matchedEndIdx > bIdx && matchedReading != null) {
+                flushUnmatched()
+                matchedRuby.append(matchedReading)
+                bIdx = matchedEndIdx
+            } else {
+                flushRuby()
+                unmatchedKanji.append(term, startOffset, boundaries[bIdx + 1])
+                bIdx++
+            }
+        }
+        flushRuby()
+        flushUnmatched()
+        return out
     }
 
     fun apply(
@@ -698,13 +1226,13 @@ object FuriganaAnnotator {
             checked++
             val (baseText, hadFurigana) = stripExistingFurigana(event.text)
             val baseStyle = script.styles.firstOrNull { it.name == event.style } ?: AssStyle()
+            val baseFs = baseStyle.fontSize.roundToInt()
             val rubyFs = (baseStyle.fontSize * config.sizePercent / 100.0).roundToInt().coerceAtLeast(8)
             val rubyBord = ((baseStyle.outlineWidth * config.outlinePercent / 100.0) * 10.0).roundToInt() / 10.0
             val rubyShad = ((baseStyle.shadowWidth * config.shadowPercent / 100.0) * 10.0).roundToInt() / 10.0
 
-            val plain = AssEvent(text = baseText).strippedText
-            val occurrences = collectKanjiOccurrences(plain)
-            if (occurrences.isEmpty()) {
+            val fullPlain = AssEvent(text = baseText).strippedText
+            if (collectKanjiOccurrences(fullPlain).isEmpty()) {
                 if (hadFurigana && config.removeEmptyAnnotations) {
                     removed++
                     changed++
@@ -713,50 +1241,70 @@ object FuriganaAnnotator {
                 return@mapIndexed event
             }
 
-            // 构造对齐注音行：非汉字段用全透明基础文本占位（复刻 samgum/Aegisub commit 3b53676e 透明占位对齐方案）
+            // 按 \N 逐行构造对齐注音层，确保多行字幕的每一行假名紧贴对应正文行上/下方
+            val baseLines = baseText.split("\\N")
             var occCounter = 0
             var hasAnyReading = false
-            val rubyBuilder = StringBuilder()
-            rubyBuilder.append("{\\fs$rubyFs\\bord$rubyBord\\shad$rubyShad}")
+            val outputSegments = mutableListOf<String>()
+            var prevSegWasRuby = false
 
-            var scan = 0
-            while (scan < plain.length) {
-                val cp = plain.codePointAt(scan)
-                if (isKanji(cp)) {
-                    val termStart = scan
-                    while (scan < plain.length && isKanji(plain.codePointAt(scan))) {
-                        scan += Character.charCount(plain.codePointAt(scan))
-                    }
-                    val term = plain.substring(termStart, scan)
-                    occCounter++
-                    val occKey = "@${idx + 1}#$occCounter:$term"
-                    val reading = readings[occKey]?.takeIf { it.isNotEmpty() }
-                        ?: readings[term]?.takeIf { it.isNotEmpty() }
-                    if (reading != null) {
-                        hasAnyReading = true
-                        rubyBuilder.append("{\\alpha&H00&\\fs$rubyFs}").append(reading)
+            for (rawLine in baseLines) {
+                val plainLine = AssEvent(text = rawLine).strippedText
+                var lineHasReading = false
+                val rubyBuilder = StringBuilder()
+                rubyBuilder.append("{\\fs$rubyFs\\bord$rubyBord\\shad$rubyShad}")
+
+                var scan = 0
+                while (scan < plainLine.length) {
+                    val cp = plainLine.codePointAt(scan)
+                    if (isKanji(cp)) {
+                        val termStart = scan
+                        while (scan < plainLine.length && isKanji(plainLine.codePointAt(scan))) {
+                            scan += Character.charCount(plainLine.codePointAt(scan))
+                        }
+                        val term = plainLine.substring(termStart, scan)
+                        occCounter++
+                        val occKey = "@${idx + 1}#$occCounter:$term"
+                        val resolvedSegments = resolveKanjiTermSegments(term, occKey, readings)
+                        for (seg in resolvedSegments) {
+                            if (seg.isRuby) {
+                                lineHasReading = true
+                                hasAnyReading = true
+                                rubyBuilder.append("{\\alpha&H00&\\fs$rubyFs}").append(seg.text)
+                            } else {
+                                rubyBuilder.append("{\\alpha&HFF&\\fs$baseFs}").append(seg.text)
+                            }
+                        }
                     } else {
-                        rubyBuilder.append("{\\alpha&HFF&\\fs${baseStyle.fontSize.roundToInt()}}").append(term)
+                        val nonKanjiStart = scan
+                        while (scan < plainLine.length && !isKanji(plainLine.codePointAt(scan))) {
+                            scan += Character.charCount(plainLine.codePointAt(scan))
+                        }
+                        val seg = plainLine.substring(nonKanjiStart, scan)
+                        rubyBuilder.append("{\\alpha&HFF&\\fs$baseFs}").append(seg)
+                    }
+                }
+
+                if (lineHasReading) {
+                    if (config.position == Position.ABOVE) {
+                        outputSegments += "$FURIGANA_MARKER$rubyBuilder"
+                        outputSegments += "{\\r}$rawLine"
+                        prevSegWasRuby = false
+                    } else {
+                        outputSegments += if (prevSegWasRuby) "{\\r}$rawLine" else rawLine
+                        outputSegments += "$FURIGANA_MARKER$rubyBuilder"
+                        prevSegWasRuby = true
                     }
                 } else {
-                    val nonKanjiStart = scan
-                    while (scan < plain.length && !isKanji(plain.codePointAt(scan))) {
-                        scan += Character.charCount(plain.codePointAt(scan))
-                    }
-                    val seg = plain.substring(nonKanjiStart, scan)
-                    rubyBuilder.append("{\\alpha&HFF&\\fs${baseStyle.fontSize.roundToInt()}}").append(seg)
+                    outputSegments += if (prevSegWasRuby) "{\\r}$rawLine" else rawLine
+                    prevSegWasRuby = false
                 }
             }
 
             val newText = when {
                 hasAnyReading -> {
                     annotated++
-                    val resetBase = "{\\r}${baseText}"
-                    if (config.position == Position.ABOVE) {
-                        "$FURIGANA_MARKER$rubyBuilder\\N$resetBase"
-                    } else {
-                        "$baseText\\N$FURIGANA_MARKER$rubyBuilder"
-                    }
+                    outputSegments.joinToString("\\N")
                 }
                 hadFurigana && config.removeEmptyAnnotations -> {
                     removed++

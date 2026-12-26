@@ -52,19 +52,61 @@ object VisualTags {
     data class Rotation3dParams(val frx: Double = 0.0, val fry: Double = 0.0, val frz: Double = 0.0)
 
     data class VecPoint(val x: Int, val y: Int)
+
+    sealed interface SplineCmd {
+        data class Move(val p: VecPoint) : SplineCmd
+        data class Line(val p: VecPoint) : SplineCmd
+        data class Cubic(val c1: VecPoint, val c2: VecPoint, val end: VecPoint) : SplineCmd
+    }
+
     data class VectorClip(
         val points: List<VecPoint>,
         val inverse: Boolean = false,
         val scale: Int = 1,
+        val commands: List<SplineCmd> = emptyList(),
     ) {
+        val effectiveCommands: List<SplineCmd>
+            get() = if (commands.isNotEmpty()) {
+                commands
+            } else if (points.isEmpty()) {
+                emptyList()
+            } else {
+                buildList {
+                    add(SplineCmd.Move(points.first()))
+                    for (i in 1 until points.size) add(SplineCmd.Line(points[i]))
+                }
+            }
+
         fun toCommandString(): String {
-            if (points.isEmpty()) return ""
+            val cmds = effectiveCommands
+            if (cmds.isEmpty()) return ""
             return buildString {
-                append("m ${points.first().x} ${points.first().y}")
-                if (points.size > 1) {
-                    append(" l")
-                    for (i in 1 until points.size) {
-                        append(" ${points[i].x} ${points[i].y}")
+                var lastOp = ""
+                for (c in cmds) {
+                    when (c) {
+                        is SplineCmd.Move -> {
+                            if (isNotEmpty()) append(' ')
+                            append("m ${c.p.x} ${c.p.y}")
+                            lastOp = "m"
+                        }
+                        is SplineCmd.Line -> {
+                            if (lastOp != "l") {
+                                if (isNotEmpty()) append(' ')
+                                append("l ${c.p.x} ${c.p.y}")
+                                lastOp = "l"
+                            } else {
+                                append(" ${c.p.x} ${c.p.y}")
+                            }
+                        }
+                        is SplineCmd.Cubic -> {
+                            if (lastOp != "b") {
+                                if (isNotEmpty()) append(' ')
+                                append("b ${c.c1.x} ${c.c1.y} ${c.c2.x} ${c.c2.y} ${c.end.x} ${c.end.y}")
+                                lastOp = "b"
+                            } else {
+                                append(" ${c.c1.x} ${c.c1.y} ${c.c2.x} ${c.c2.y} ${c.end.x} ${c.end.y}")
+                            }
+                        }
                     }
                 }
             }
@@ -205,6 +247,11 @@ object VisualTags {
         else insertTag(text, tagInner)
     }
 
+    fun setMovePreservingTimes(text: String, x1: Int, y1: Int, x2: Int, y2: Int): String {
+        val prev = getMove(text)
+        return setMove(text, x1, y1, x2, y2, prev?.t1 ?: 0, prev?.t2 ?: 0)
+    }
+
     fun removeMove(text: String): String = cleanEmptyBraces(text.replace(MOVE_ARG_RE) { "" })
 
     // ---------------- \fad & \fade ----------------
@@ -262,20 +309,55 @@ object VisualTags {
         val inverse = match.groupValues[1] == "iclip"
         val scale = match.groupValues[2].toIntOrNull()?.coerceAtLeast(1) ?: 1
         val body = match.groupValues[3]
-        val nums = NUM_RE.findAll(body).map { it.value.toDouble().roundToInt() }.toList()
-        if (nums.size < 2) return null
-        val pts = mutableListOf<VecPoint>()
+        val tokens = Regex("""[mnlbspc]|-?\d+(?:\.\d+)?""", RegexOption.IGNORE_CASE)
+            .findAll(body)
+            .map { it.value }
+            .toList()
+        val cmds = mutableListOf<SplineCmd>()
+        val anchorPts = mutableListOf<VecPoint>()
         var i = 0
-        while (i + 1 < nums.size) {
-            pts += VecPoint(nums[i], nums[i + 1])
-            i += 2
+        var op = ""
+        fun isNum(idx: Int) = idx < tokens.size && (tokens[idx][0].isDigit() || tokens[idx][0] == '-')
+        fun num(idx: Int) = tokens[idx].toDouble().roundToInt()
+        while (i < tokens.size) {
+            val tk = tokens[i].lowercase()
+            if (!isNum(i)) {
+                op = tk
+                i++
+                continue
+            }
+            when (op) {
+                "m", "n" -> if (isNum(i + 1)) {
+                    val p = VecPoint(num(i), num(i + 1))
+                    cmds += SplineCmd.Move(p)
+                    anchorPts += p
+                    i += 2
+                } else i++
+                "l" -> if (isNum(i + 1)) {
+                    val p = VecPoint(num(i), num(i + 1))
+                    cmds += SplineCmd.Line(p)
+                    anchorPts += p
+                    i += 2
+                } else i++
+                "b", "s" -> if ((0..5).all { isNum(i + it) }) {
+                    val c1 = VecPoint(num(i), num(i + 1))
+                    val c2 = VecPoint(num(i + 2), num(i + 3))
+                    val end = VecPoint(num(i + 4), num(i + 5))
+                    cmds += SplineCmd.Cubic(c1, c2, end)
+                    anchorPts += end
+                    i += 6
+                } else i++
+                else -> i++
+            }
         }
-        return VectorClip(pts, inverse, scale)
+        if (anchorPts.isEmpty()) return null
+        return VectorClip(anchorPts, inverse, scale, cmds)
     }
 
     fun setVectorClip(text: String, clip: VectorClip): String {
-        if (clip.points.isEmpty()) return removeVectorClip(text)
+        if (clip.points.isEmpty() && clip.commands.isEmpty()) return removeVectorClip(text)
         val cmd = clip.toCommandString()
+        if (cmd.isEmpty()) return removeVectorClip(text)
         val prefix = if (clip.inverse) "iclip" else "clip"
         val tag = if (clip.scale > 1) "\\$prefix(${clip.scale},$cmd)" else "\\$prefix($cmd)"
         return if (CLIP_VEC_RE.containsMatchIn(text)) text.replace(CLIP_VEC_RE) { tag }

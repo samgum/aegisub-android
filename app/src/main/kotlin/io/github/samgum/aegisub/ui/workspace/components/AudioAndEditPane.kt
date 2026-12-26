@@ -21,7 +21,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
+import androidx.compose.material.icons.filled.AdsClick
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatClear
 import androidx.compose.material.icons.filled.FormatItalic
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -55,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -174,15 +178,69 @@ fun AudioTimingDeck(
     onCommitTimes: (Long, Long, Long) -> Unit,
     onCommitKaraokeText: (Long, String) -> Unit,
     modifier: Modifier = Modifier,
+    autoScroll: Boolean = true,
+    onAutoScrollChange: ((Boolean) -> Unit)? = null,
+    autoCommit: Boolean = true,
+    onAutoCommitChange: ((Boolean) -> Unit)? = null,
+    autoNextOnCommit: Boolean = false,
+    onAutoNextOnCommitChange: ((Boolean) -> Unit)? = null,
+    amplitudeScale: Float = 1f,
+    onAmplitudeScaleChange: ((Float) -> Unit)? = null,
+    onPlayStop: () -> Unit = {},
+    onPlayToEnd: () -> Unit = {},
+    onTimingCommittedAdvanceNext: () -> Unit = {},
 ) {
     var showSpectrogram by remember { mutableStateOf(false) }
     var karaokeMode by remember { mutableStateOf(false) }
-    var autoScroll by remember { mutableStateOf(true) }
+    var localAutoScroll by remember { mutableStateOf(autoScroll) }
+    var localAutoCommit by remember { mutableStateOf(autoCommit) }
+    var localAutoNext by remember { mutableStateOf(autoNextOnCommit) }
+    var localAmplitude by remember { mutableFloatStateOf(amplitudeScale) }
     var windowSpanMs by remember { mutableLongStateOf(10_000L) }
     var moreTimingMenu by remember { mutableStateOf(false) }
 
+    var commitTrigger by remember { mutableIntStateOf(0) }
+    var goToTrigger by remember { mutableIntStateOf(0) }
+    var hasPendingTiming by remember { mutableStateOf(false) }
+
+    val effectiveAutoScroll = if (onAutoScrollChange != null) autoScroll else localAutoScroll
+    val effectiveAutoCommit = if (onAutoCommitChange != null) autoCommit else localAutoCommit
+    val effectiveAutoNext = if (onAutoNextOnCommitChange != null) autoNextOnCommit else localAutoNext
+    val effectiveAmplitude = if (onAmplitudeScaleChange != null) amplitudeScale else localAmplitude
+
+    fun updateAutoScroll(next: Boolean) {
+        localAutoScroll = next
+        onAutoScrollChange?.invoke(next)
+    }
+
+    fun updateAutoCommit(next: Boolean) {
+        localAutoCommit = next
+        onAutoCommitChange?.invoke(next)
+    }
+
+    fun updateAutoNext(next: Boolean) {
+        localAutoNext = next
+        onAutoNextOnCommitChange?.invoke(next)
+    }
+
+    fun cycleAmplitudeGain() {
+        val steps = floatArrayOf(0.5f, 1f, 2f, 3f)
+        val curIdx = steps.indexOfFirst { kotlin.math.abs(it - effectiveAmplitude) < 0.1f }
+        val next = steps[(curIdx + 1) % steps.size]
+        localAmplitude = next
+        onAmplitudeScaleChange?.invoke(next)
+    }
+
+    val ampLabel = when {
+        kotlin.math.abs(effectiveAmplitude - 0.5f) < 0.1f -> "0.5×"
+        kotlin.math.abs(effectiveAmplitude - 1f) < 0.1f -> "1×"
+        kotlin.math.abs(effectiveAmplitude - 2f) < 0.1f -> "2×"
+        kotlin.math.abs(effectiveAmplitude - 3f) < 0.1f -> "3×"
+        else -> "%.1f×".format(Locale.US, effectiveAmplitude)
+    }
+
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        // 整洁易读的打轴控制条（高频按钮突出，次级切点试听收纳进菜单；缩放控件固定在右侧）
+        // 整洁易读的桌面级打轴控制条（主切点/停止/定位/播至末尾/自动卷屏/自动提交/增益全齐；次级试听收纳进菜单；缩放控件固定在右侧）
         Row(
             Modifier
                 .fillMaxWidth()
@@ -222,6 +280,16 @@ fun AudioTimingDeck(
                     Text(stringResource(R.string.edit_play_line), style = MaterialTheme.typography.labelMedium)
                 }
 
+                FilledTonalButton(
+                    onClick = onPlayStop,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(stringResource(R.string.audio_p_stop), style = MaterialTheme.typography.labelSmall)
+                }
+
                 Button(
                     onClick = onSetEndToPos,
                     enabled = activeEvent != null,
@@ -236,6 +304,40 @@ fun AudioTimingDeck(
                     Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.edit_next_line), modifier = Modifier.size(19.dp))
                 }
 
+                FilledTonalButton(
+                    onClick = { goToTrigger++ },
+                    enabled = activeEvent != null,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(30.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Icon(Icons.Filled.AdsClick, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(stringResource(R.string.audio_p_goto_line), style = MaterialTheme.typography.labelSmall)
+                }
+
+                FilledTonalButton(
+                    onClick = onPlayToEnd,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(30.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(stringResource(R.string.audio_p_play_to_end), style = MaterialTheme.typography.labelSmall)
+                }
+
+                if (!effectiveAutoCommit && hasPendingTiming) {
+                    Button(
+                        onClick = { commitTrigger++ },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        modifier = Modifier.height(30.dp).pointerHoverIcon(PointerIcon.Hand),
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.White)
+                        Spacer(Modifier.width(3.dp))
+                        Text(stringResource(R.string.audio_p_commit_now), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    }
+                }
+
                 FilterChip(
                     selected = showSpectrogram,
                     onClick = { showSpectrogram = !showSpectrogram },
@@ -247,6 +349,34 @@ fun AudioTimingDeck(
                     selected = karaokeMode,
                     onClick = { karaokeMode = !karaokeMode },
                     label = { Text(stringResource(R.string.edit_karaoke_split), style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(30.dp),
+                )
+
+                FilterChip(
+                    selected = kotlin.math.abs(effectiveAmplitude - 1f) > 0.05f,
+                    onClick = { cycleAmplitudeGain() },
+                    label = { Text(stringResource(R.string.audio_p_amp_gain, ampLabel), style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(30.dp),
+                )
+
+                FilterChip(
+                    selected = effectiveAutoScroll,
+                    onClick = { updateAutoScroll(!effectiveAutoScroll) },
+                    label = { Text(stringResource(R.string.audio_p_auto_scroll), style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(30.dp),
+                )
+
+                FilterChip(
+                    selected = effectiveAutoCommit,
+                    onClick = { updateAutoCommit(!effectiveAutoCommit) },
+                    label = { Text(stringResource(R.string.audio_p_auto_commit), style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(30.dp),
+                )
+
+                FilterChip(
+                    selected = effectiveAutoNext,
+                    onClick = { updateAutoNext(!effectiveAutoNext) },
+                    label = { Text(stringResource(R.string.audio_p_auto_next), style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.height(30.dp),
                 )
 
@@ -265,10 +395,12 @@ fun AudioTimingDeck(
                         DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_last_half_sec)) }, onClick = { moreTimingMenu = false; onPlayLast500() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_before_cut)) }, onClick = { moreTimingMenu = false; onPlayBefore() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_after_cut)) }, onClick = { moreTimingMenu = false; onPlayAfter() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_p_play_to_end)) }, onClick = { moreTimingMenu = false; onPlayToEnd() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_p_stop)) }, onClick = { moreTimingMenu = false; onPlayStop() })
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text(stringResource(if (autoScroll) R.string.edit_autoscroll_on else R.string.edit_autoscroll_off)) },
-                            onClick = { autoScroll = !autoScroll; moreTimingMenu = false },
+                            text = { Text(stringResource(if (effectiveAutoScroll) R.string.edit_autoscroll_on else R.string.edit_autoscroll_off)) },
+                            onClick = { updateAutoScroll(!effectiveAutoScroll); moreTimingMenu = false },
                         )
                     }
                 }
@@ -304,7 +436,7 @@ fun AudioTimingDeck(
             positionMs = playback.positionMs,
             durationMs = playback.durationMs,
             windowDurationMs = windowSpanMs,
-            autoScroll = autoScroll,
+            autoScroll = effectiveAutoScroll,
             snapToKeyframes = snapToKeyframes,
             keyframesMs = keyframesMs,
             karaokeMode = karaokeMode,
@@ -313,6 +445,12 @@ fun AudioTimingDeck(
             onCommitKaraokeText = onCommitKaraokeText,
             onWindowDurationChange = { windowSpanMs = it },
             modifier = Modifier.fillMaxWidth().height(audioHeight),
+            amplitudeScale = effectiveAmplitude,
+            autoCommit = effectiveAutoCommit,
+            commitTrigger = commitTrigger,
+            goToTrigger = goToTrigger,
+            onTimingCommittedByUser = { if (effectiveAutoNext) onTimingCommittedAdvanceNext() },
+            onPendingTimingStateChange = { hasPendingTiming = it },
         )
     }
 }

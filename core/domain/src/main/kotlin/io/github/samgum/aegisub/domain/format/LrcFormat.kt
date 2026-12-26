@@ -7,15 +7,17 @@ import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.time.LrcTimeFormat
 import io.github.samgum.aegisub.domain.time.SubTime
 import kotlinx.collections.immutable.toPersistentList
+import java.util.Locale
 
 /**
  * LRC 歌词编解码（完整复刻 samgum/Aegisub SGMY `subtitle_format_lrc.cpp`）：
  * - 支持 `[mm:ss]`、`[mm:ss.x]`、`[mm:ss.xx]`、`[mm:ss.xxx]`、`[mm:ss:xx]`、`[mm:ss:xxx]` 全部时间变体
  * - 支持同一行前置多个时间标签展开
  * - 支持 `[offset:+/-ms]` 全局时间偏移
- * - 支持增强型 LRC（Enhanced / A2 word-level `<mm:ss.xx>` 逐字时间标签）自动映射为 ASS `{\kf<cs>}` 扫词卡拉OK，
- *   并识别 Apple Music 风格行尾 `<mm:ss.xx>` 结束标记
- * - 支持纯文本无时间轴 `.lrc` 回退导入与导出
+ * - 支持空时间标签 `[mm:ss.xx]` 作为间奏清屏结束点（终止前序歌词而不生成空白废行）
+ * - 支持双语同时间戳行前瞻（`[00:01.00]原文` + `[00:01.00]译文` 共享下一异时行作为结束时间，绝不把首轨截断为 500ms）
+ * - 支持 `[ti:]` / `[ar:]` / `[al:]` / `[by:]` 与 ASS `[Script Info]` (`Title` / `Artist` / `Album` / `Creator`) 双向映射
+ * - 支持增强型 LRC（Enhanced / A2 word-level `<mm:ss.xx>`）逐字时间标签与多行 `\N` 展开导出
  *
  * @author 伤感咩吖
  */
@@ -24,7 +26,6 @@ object LrcFormat : SubtitleFormat {
     override val extensions = listOf(".lrc")
 
     private val bracketTagRe = Regex("""\[([^\[\]]+)]""")
-    private val inlineWordTagRe = Regex("""<([^<>]+)>""")
     private val metadataTagRe = Regex("""^([a-z_]+):(.*)$""", RegexOption.IGNORE_CASE)
 
     private data class ParsedLrcLine(
@@ -33,6 +34,7 @@ object LrcFormat : SubtitleFormat {
         val plainText: String = "",
         val syllables: MutableList<Pair<Long, String>> = mutableListOf(),
         val hasSyllables: Boolean = false,
+        val isClearMarker: Boolean = false,
     )
 
     override fun canRead(content: String): Boolean =
@@ -67,6 +69,21 @@ object LrcFormat : SubtitleFormat {
             }
         }
         return (minutes * 60L + seconds) * 1000L + fracMs
+    }
+
+    private fun mergeLrcMetadataIntoInfo(baseInfo: List<AssInfo>, parsedMeta: List<AssInfo>): List<AssInfo> {
+        val out = LinkedHashMap<String, AssInfo>()
+        for (item in baseInfo) out[item.key] = item
+        for (m in parsedMeta) {
+            out[m.key] = m
+            when (m.key.lowercase(Locale.ROOT)) {
+                "ti" -> if ("Title" !in out && m.value.isNotEmpty()) out["Title"] = AssInfo("Title", m.value)
+                "ar" -> if ("Artist" !in out && m.value.isNotEmpty()) out["Artist"] = AssInfo("Artist", m.value)
+                "al" -> if ("Album" !in out && m.value.isNotEmpty()) out["Album"] = AssInfo("Album", m.value)
+                "by" -> if ("Creator" !in out && m.value.isNotEmpty()) out["Creator"] = AssInfo("Creator", m.value)
+            }
+        }
+        return out.values.toList()
     }
 
     override fun read(text: String, options: ReadOptions): AssScript {
@@ -160,18 +177,25 @@ object LrcFormat : SubtitleFormat {
                         )
                     }
                 } else {
-                    // 保留显式带时间戳的非空行；若同一文件无其它逐字标签，像 [00:01.00]x 这类正常文本保留，纯空白间隔跳过
                     if (remainder.isNotBlank()) {
                         timedLines += ParsedLrcLine(
                             startMs = ts,
                             plainText = remainder.replace("\r", ""),
+                        )
+                    } else {
+                        // 空时间戳行（如 [00:03.00]）：作为间奏清屏结束标记终止上一行，本身不输出为空字幕
+                        timedLines += ParsedLrcLine(
+                            startMs = ts,
+                            isClearMarker = true,
                         )
                     }
                 }
             }
         }
 
-        if (timedLines.isEmpty() && untimedLines.isNotEmpty()) {
+        val mergedInfo = mergeLrcMetadataIntoInfo(AssScript.default().info, info).toPersistentList()
+
+        if (timedLines.none { !it.isClearMarker } && untimedLines.isNotEmpty()) {
             val events = untimedLines.mapIndexed { idx, lyric ->
                 AssEvent(
                     id = idx.toLong(),
@@ -181,7 +205,7 @@ object LrcFormat : SubtitleFormat {
                     text = lyric,
                 )
             }
-            return AssScript.default().copy(info = (AssScript.default().info + info).distinctBy { it.key }.toPersistentList()).withEvents(events.toPersistentList())
+            return AssScript.default().copy(info = mergedInfo).withEvents(events.toPersistentList())
         }
 
         fun adjust(ms: Long): Long = (ms - offsetMs).coerceIn(0L, 35_999_990L)
@@ -193,16 +217,29 @@ object LrcFormat : SubtitleFormat {
             }
         }
 
+        // Java/Kotlin TimSort 为稳定排序：同时间戳双语行保持原文件先后顺序
         timedLines.sortBy { it.startMs }
 
         fun karaokeCs(ms: Long): Long = (ms + 5L) / 10L
 
-        val events = timedLines.mapIndexed { idx, cur ->
-            var endMs = timedLines.getOrNull(idx + 1)?.startMs ?: (cur.startMs + 5_000L)
+        val events = ArrayList<AssEvent>(timedLines.size)
+        for (idx in timedLines.indices) {
+            val cur = timedLines[idx]
+            if (cur.isClearMarker) continue
+
+            // 前瞻查找下一个严格大于当前 startMs 的时间点（支持同时间戳双语/多轨歌词 + 清屏标记）
+            var nextDistinctStart: Long? = null
+            for (j in (idx + 1) until timedLines.size) {
+                if (timedLines[j].startMs > cur.startMs) {
+                    nextDistinctStart = timedLines[j].startMs
+                    break
+                }
+            }
+
+            var endMs = nextDistinctStart ?: (cur.startMs + 5_000L)
             if (cur.endMarkerMs >= 0L) endMs = cur.endMarkerMs
-            val nextStart = timedLines.getOrNull(idx + 1)?.startMs
-            if (nextStart != null && endMs > nextStart && nextStart > cur.startMs) {
-                endMs = nextStart
+            if (nextDistinctStart != null && endMs > nextDistinctStart) {
+                endMs = nextDistinctStart
             }
             if (endMs <= cur.startMs) endMs = cur.startMs + 500L
 
@@ -228,16 +265,17 @@ object LrcFormat : SubtitleFormat {
                 cur.plainText
             }
 
-            AssEvent(
-                id = idx.toLong(),
-                row = idx,
+            val eventId = events.size.toLong()
+            events += AssEvent(
+                id = eventId,
+                row = events.size,
                 start = SubTime.ofMillis(cur.startMs),
                 end = SubTime.ofMillis(endMs),
                 text = assText,
             )
         }
 
-        return AssScript.default().copy(info = (AssScript.default().info + info).distinctBy { it.key }.toPersistentList()).withEvents(events.toPersistentList())
+        return AssScript.default().copy(info = mergedInfo).withEvents(events.toPersistentList())
     }
 
     override fun write(script: AssScript, options: WriteOptions): String {
@@ -246,31 +284,52 @@ object LrcFormat : SubtitleFormat {
             TimePrecision.TWO_MS -> LrcTimeFormat.XX
             TimePrecision.AUTO -> LrcTimeFormat.XX
         }
-        val lrcMetaKeys = setOf("ti", "ar", "al", "by", "re", "ve", "au", "length")
+        val directLrcMetaKeys = setOf("ti", "ar", "al", "by", "re", "ve", "au", "length")
+        val emittedTags = LinkedHashSet<String>()
+
         return buildString {
-            script.info.forEach { info ->
-                if (info.key.lowercase() in lrcMetaKeys || script.info.none { it.key == "ScriptType" }) {
-                    appendLine("[${info.key}:${info.value}]")
+            fun emitMeta(tag: String, value: String?) {
+                val cleanVal = value?.trim().orEmpty()
+                if (cleanVal.isEmpty()) return
+                val lower = tag.lowercase(Locale.ROOT)
+                if (emittedTags.add(lower)) {
+                    appendLine("[$tag:$cleanVal]")
                 }
             }
+
+            // 1. 优先写出原始 LRC 元数据键；若脚本仅含 ASS 标准 Script Info 字段则自动映射为 [ti:]/[ar:]/[al:]/[by:]
+            val hasAssScriptType = script.info.any { it.key.equals("ScriptType", ignoreCase = true) }
+            for (info in script.info) {
+                val lower = info.key.lowercase(Locale.ROOT)
+                if (lower in directLrcMetaKeys || !hasAssScriptType) {
+                    emitMeta(info.key, info.value)
+                }
+            }
+            emitMeta("ti", script.getScriptInfo("Title"))
+            emitMeta("ar", script.getScriptInfo("Artist") ?: script.getScriptInfo("Original Script"))
+            emitMeta("al", script.getScriptInfo("Album"))
+            emitMeta("by", script.getScriptInfo("Creator") ?: script.getScriptInfo("Script Updated By"))
+
             val dialogueEvents = script.events.filter { !it.comment }
             val allUntimed = dialogueEvents.isNotEmpty() &&
                 dialogueEvents.all { it.start.micros == 0L && it.end.micros == 0L }
 
             for (event in dialogueEvents) {
                 if (allUntimed) {
-                    appendLine(event.strippedText)
+                    val subLines = event.strippedText.replace("\r\n", "\n").replace("\\N", "\n").replace("\\n", "\n").split('\n')
+                    subLines.forEach { appendLine(it) }
                     continue
                 }
-                val syllables = KaraokeSyllables.parse(event.text)
+                val syllables = if (options.stripTags) emptyList() else KaraokeSyllables.parse(event.text)
                 if (syllables.isNotEmpty()) {
                     append(event.start.toLrcString(fmt))
                     var cursorMs = event.start.millis
                     for (syl in syllables) {
                         if (syl.text.isNotEmpty()) {
+                            val cleanWord = syl.strippedText.replace("\\N", " ").replace("\\n", " ")
                             val wordTag = SubTime.ofMillis(cursorMs).toLrcString(fmt)
                                 .removePrefix("[").removeSuffix("]")
-                            append("<").append(wordTag).append(">").append(syl.strippedText)
+                            append("<").append(wordTag).append(">").append(cleanWord)
                         }
                         cursorMs += syl.centiseconds * 10L
                     }
@@ -279,7 +338,15 @@ object LrcFormat : SubtitleFormat {
                     append("<").append(endTag).append(">")
                     appendLine()
                 } else {
-                    appendLine("${event.start.toLrcString(fmt)}${event.strippedText}")
+                    val tsPrefix = event.start.toLrcString(fmt)
+                    val subLines = event.strippedText
+                        .replace("\r\n", "\n")
+                        .replace("\\N", "\n")
+                        .replace("\\n", "\n")
+                        .split('\n')
+                    for (sub in subLines) {
+                        appendLine("$tsPrefix$sub")
+                    }
                 }
             }
         }

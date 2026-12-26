@@ -1,13 +1,14 @@
 package io.github.samgum.aegisub.feature.preview
 
-import androidx.media3.common.PlaybackException
 import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -24,13 +25,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
+import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.roundToLong
-import javax.inject.Inject
 
 /**
  * Media3 ExoPlayer + Dummy Video 双模播放引擎：
- * - 挂载真实音视频时：支持 0.25x–4.0x 保调倍速、BT.2020/HDR10/HLG/Dolby Vision 识别与 1080p 降采样、区间自动停播
+ * - 挂载真实音视频时：支持 0.25x–4.0x 保调倍速、BT.2020/HDR10/HLG/Dolby Vision 识别与 1080p 降采样、区间自动停播、
+ *   音量控制、多音轨 MKV 枚举切换，并默认禁用 `C.TRACK_TYPE_TEXT` 防止容器内嵌字幕与 `libass` 叠印双重渲染
  * - 未挂载真实媒体或主动开启 Dummy Video 时：内置高精度单调虚拟时钟，使 `\move`、`\fad`、`\t`、卡拉OK与滚动歌词无需视频文件即可实时播放预览！
  *
  * @author 伤感咩吖
@@ -40,7 +43,12 @@ class Media3VideoPlayer @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : VideoPlayer {
 
-    private val trackSelector = DefaultTrackSelector(context)
+    private val trackSelector = DefaultTrackSelector(context).apply {
+        // 默认禁用容器内嵌文本/字幕轨，彻底根除 MKV/MP4 内封字幕在 LibassSubtitleOverlay 下方双重渲染
+        parameters = buildUponParameters()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+    }
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
         .setTrackSelector(trackSelector)
@@ -60,9 +68,17 @@ class Media3VideoPlayer @Inject constructor(
             videoWidth = 1920,
             videoHeight = 1080,
             durationMs = 600_000L,
+            volume = 1f,
+            embeddedSubtitlesEnabled = false,
         ),
     )
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    override val volume: Float
+        get() = _state.value.volume
+
+    private var embeddedSubtitlesEnabled: Boolean = false
+    private var hdrPreviewOptimizeEnabled: Boolean = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pollJob: Job? = null
@@ -100,6 +116,10 @@ class Media3VideoPlayer @Inject constructor(
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                 _state.value = _state.value.copy(speed = playbackParameters.speed)
+            }
+
+            override fun onVolumeChanged(volume: Float) {
+                _state.value = _state.value.copy(volume = volume.coerceIn(0f, 1f))
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -160,21 +180,87 @@ class Media3VideoPlayer @Inject constructor(
     }
 
     override fun setHdrPreviewOptimize(enabled: Boolean) {
+        hdrPreviewOptimizeEnabled = enabled
+        val builder = trackSelector.buildUponParameters()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !embeddedSubtitlesEnabled)
         trackSelector.parameters = if (enabled) {
-            trackSelector.buildUponParameters()
-                .setMaxVideoSize(1920, 1080)
-                .build()
+            builder.setMaxVideoSize(1920, 1080).build()
         } else {
-            trackSelector.buildUponParameters()
-                .clearVideoSizeConstraints()
-                .build()
+            builder.clearVideoSizeConstraints().build()
         }
+    }
+
+    override fun setEmbeddedSubtitlesEnabled(enabled: Boolean) {
+        embeddedSubtitlesEnabled = enabled
+        trackSelector.parameters = trackSelector.buildUponParameters()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
+            .build()
+        _state.value = _state.value.copy(embeddedSubtitlesEnabled = enabled)
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _state.value = _state.value.copy(volume = clamped)
+        exoPlayer.volume = clamped
+    }
+
+    override fun getAudioTracks(): List<MediaTrackChoice> {
+        if (_state.value.isDummyVideo) return emptyList()
+        val groups = exoPlayer.currentTracks.groups
+        val choices = ArrayList<MediaTrackChoice>()
+        for (gIdx in groups.indices) {
+            val group = groups[gIdx]
+            if (group.type != C.TRACK_TYPE_AUDIO) continue
+            for (tIdx in 0 until group.length) {
+                val fmt = group.getTrackFormat(tIdx)
+                val parts = ArrayList<String>(5)
+                fmt.label?.takeIf { it.isNotBlank() }?.let { parts += it }
+                fmt.language?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }?.let {
+                    parts += "[${it.uppercase(Locale.ROOT)}]"
+                }
+                fmt.sampleMimeType?.substringAfter('/')?.uppercase(Locale.ROOT)?.takeIf { it.isNotBlank() }?.let {
+                    parts += it
+                }
+                if (fmt.channelCount > 0) parts += "${fmt.channelCount}ch"
+                if (fmt.sampleRate > 0) parts += "${fmt.sampleRate / 1000}kHz"
+                val label = if (parts.isEmpty()) "Audio #${choices.size + 1}" else parts.joinToString(" · ")
+                choices += MediaTrackChoice(
+                    groupIndex = gIdx,
+                    trackIndex = tIdx,
+                    label = label,
+                    selected = group.isTrackSelected(tIdx),
+                )
+            }
+        }
+        return choices
+    }
+
+    override fun selectAudioTrack(groupIndex: Int, trackIndex: Int) {
+        if (_state.value.isDummyVideo) return
+        val groups = exoPlayer.currentTracks.groups
+        if (groupIndex !in groups.indices) return
+        val group = groups[groupIndex]
+        if (group.type != C.TRACK_TYPE_AUDIO || trackIndex !in 0 until group.length) return
+        trackSelector.parameters = trackSelector.buildUponParameters()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !embeddedSubtitlesEnabled)
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .addOverride(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+            .build()
     }
 
     override fun setMedia(uri: String) {
         stopPolling()
         stopDummyClock()
         stopAtPositionMs = null
+        val builder = trackSelector.buildUponParameters()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !embeddedSubtitlesEnabled)
+        trackSelector.parameters = if (hdrPreviewOptimizeEnabled) {
+            builder.setMaxVideoSize(1920, 1080).build()
+        } else {
+            builder.clearVideoSizeConstraints().build()
+        }
         _state.value = _state.value.copy(
             isDummyVideo = false,
             isPlaying = false,
@@ -187,6 +273,7 @@ class Media3VideoPlayer @Inject constructor(
             colorInfoLabel = "",
             errorMessage = null,
         )
+        exoPlayer.volume = _state.value.volume
         exoPlayer.playbackParameters = PlaybackParameters(_state.value.speed, 1.0f)
         exoPlayer.setMediaItem(MediaItem.fromUri(uri))
         exoPlayer.prepare()

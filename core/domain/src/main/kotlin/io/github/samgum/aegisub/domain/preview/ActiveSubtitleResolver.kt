@@ -33,6 +33,7 @@ data class StyledTextSpan(
     val outlineWidth: Double = 2.0,
     val shadowWidth: Double = 2.0,
     val blur: Double = 0.0,
+    val be: Double = 0.0,
     /** 卡拉OK扫词高亮进度：null 表示非卡拉OK段；`0f..1f` 表示从 secondary 扫向 primary 的填充比。 */
     val karaokeProgress: Float? = null,
 )
@@ -52,6 +53,8 @@ data class DrawingSpec(
     val scaleX: Double,
     val scaleY: Double,
     val pbo: Int,
+    val blur: Double = 0.0,
+    val be: Double = 0.0,
 )
 
 /**
@@ -221,6 +224,7 @@ object ActiveSubtitleResolver {
         var curBord = baseStyle.outlineWidth
         var curShad = baseStyle.shadowWidth
         var curBlur = 0.0
+        var curBe = 0.0
         var curRotZ = if (rot3d.frz != 0.0) rot3d.frz else baseStyle.angle
 
         var karaokeCursorMs = 0L
@@ -241,6 +245,7 @@ object ActiveSubtitleResolver {
                     primaryColor = curPrimary, outlineColor = curOutline, shadowColor = curShadow,
                     outlineWidth = curBord, shadowWidth = curShad,
                     scaleX = curScaleX, scaleY = curScaleY, pbo = curPbo,
+                    blur = curBlur, be = curBe,
                 )
             }
             drawingBuf.setLength(0)
@@ -282,9 +287,13 @@ object ActiveSubtitleResolver {
                     val target = (v.toDoubleOrNull() ?: curShad).coerceAtLeast(0.0)
                     curShad += (target - curShad) * interpFactor
                 }
-                "blur", "be" -> {
+                "blur" -> {
                     val target = (v.toDoubleOrNull() ?: curBlur).coerceAtLeast(0.0)
                     curBlur += (target - curBlur) * interpFactor
+                }
+                "be" -> {
+                    val target = (v.toDoubleOrNull() ?: curBe).coerceAtLeast(0.0)
+                    curBe += (target - curBe) * interpFactor
                 }
                 "b" -> curBold = when (v) { "0" -> false; "1", "" -> true; else -> (v.toIntOrNull() ?: 400) >= 600 }
                 "i" -> curItalic = v != "0"
@@ -344,7 +353,7 @@ object ActiveSubtitleResolver {
                     curScaleX = rst.scaleX; curScaleY = rst.scaleY
                     curSpacing = rst.spacing; curBord = rst.outlineWidth; curShad = rst.shadowWidth
                     // 与 libass 一致：\r 也恢复旋转 / 模糊 / 绘图基线
-                    curRotZ = rst.angle; curBlur = 0.0; curPbo = 0
+                    curRotZ = rst.angle; curBlur = 0.0; curBe = 0.0; curPbo = 0
                 }
             }
         }
@@ -396,6 +405,7 @@ object ActiveSubtitleResolver {
                             outlineWidth = curBord,
                             shadowWidth = curShad,
                             blur = curBlur,
+                            be = curBe,
                             karaokeProgress = kProg,
                         )
                     }
