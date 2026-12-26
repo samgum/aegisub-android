@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
@@ -16,8 +15,6 @@ import androidx.media3.ui.PlayerView
 import io.github.samgum.aegisub.feature.preview.Media3VideoPlayer
 import io.github.samgum.aegisub.feature.preview.R
 import io.github.samgum.aegisub.feature.preview.VideoPlayer
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /**
  * 视频画面：把 ExoPlayer 绑定到使用 TextureView 的 Media3 PlayerView（AndroidView），
@@ -33,10 +30,8 @@ fun PlayerSurface(
     showEmbeddedSubtitles: Boolean = false,
 ) {
     val exo = (player as? Media3VideoPlayer)?.exoPlayer
-    val playerEmbeddedEnabled by remember(player) {
-        player.state.map { it.embeddedSubtitlesEnabled }.distinctUntilChanged()
-    }.collectAsState(initial = player.state.value.embeddedSubtitlesEnabled)
-    val subtitleVis = if (showEmbeddedSubtitles || playerEmbeddedEnabled) View.VISIBLE else View.GONE
+    val playbackState by player.state.collectAsState()
+    val subtitleVis = if (showEmbeddedSubtitles || playbackState.embeddedSubtitlesEnabled) View.VISIBLE else View.GONE
 
     if (exo != null) {
         AndroidView(
