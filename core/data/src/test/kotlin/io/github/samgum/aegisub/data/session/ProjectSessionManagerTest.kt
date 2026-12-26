@@ -57,6 +57,16 @@ class ProjectSessionManagerTest {
         assertEquals("FromEditor", preview.script.value!!.events.first().text)
     }
 
+    @Test fun closeAndFlush_removes_closed_session_from_manager() = runTest(dispatcher) {
+        val manager = ProjectSessionManager(FakeRepo(assSample))
+        val first = manager.open(99)
+        assertEquals(1, manager.sessionCount())
+        first.closeAndFlush()
+        assertEquals(0, manager.sessionCount())
+        val second = manager.open(99)
+        assertTrue("关闭后重新打开应返回新的会话实例", first !== second)
+    }
+
     private val assSample = """
         [Script Info]
         ScriptType: v4.00+

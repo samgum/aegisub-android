@@ -422,12 +422,14 @@ fun VideoStagePane(
                     }
                 }
 
-                // 未加载媒体且未启用虚拟视频时，仅在未进入排版且无台词遮挡时居中显示清爽的打开按钮
-                if (!playableStage && !visualOverlayEnabled && renderInfos.isEmpty()) {
+                // 未加载媒体且未启用虚拟视频时，始终显示打开媒体按钮（有台词时避让至左上角，不遮挡字幕）
+                if (!playableStage && !visualOverlayEnabled) {
                     Surface(
                         color = Color(0xCC1E293B),
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
+                            .align(if (renderInfos.isEmpty()) Alignment.Center else Alignment.TopStart)
+                            .padding(8.dp)
                             .pointerHoverIcon(PointerIcon.Hand)
                             .clickable(onClick = onPickVideo),
                     ) {
@@ -626,7 +628,7 @@ private fun VideoTransportBar(
                         scrubRatio?.let { ratio -> onSeek((ratio * playback.durationMs).toLong()) }
                         scrubRatio = null
                     },
-                    modifier = Modifier.fillMaxWidth().height(20.dp),
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
                 )
             }
             Row(

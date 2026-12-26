@@ -86,7 +86,7 @@ fun SubtitleOverlay(
         val frame: Rect = if (videoAspectRatio != null && videoAspectRatio > 0f && videoAspectRatio.isFinite()) {
             val scale = min(size.width / videoAspectRatio, size.height)
             val w = videoAspectRatio * scale
-            Rect(Offset((size.width - w) / 2f, 0f), Size(w, scale))
+            Rect(Offset((size.width - w) / 2f, (size.height - scale) / 2f), Size(w, scale))
         } else {
             Rect(Offset.Zero, size)
         }
@@ -183,12 +183,25 @@ private fun layoutLine(
         textAlign = textAlign,
     )
 
-    // 排版签名：正文、样式、逐段 \t 动画值、字体解析器（内嵌字体异步加载后会变化）、字号比例
+    // 排版签名：正文、样式、透明度(\fad/\fade)、逐段 \t 颜色/透明度动画、卡拉OK 唱满状态、字体解析器、字号比例
     val signature = buildString {
         append(info.text); append('|'); append(style); append('|'); append(maxWidthPx)
         append('|'); append(spDivisor); append('|'); append(wrapStyle); append('|'); append(scaleX); append('|'); append(scaleY)
-        append('|'); append(textAlign); append('|'); append(info.alignment); append('|'); append(System.identityHashCode(fontResolver))
-        for (s in info.spans) append('|').append(s.font).append(',').append(s.fontSize).append(',').append(s.spacing).append(',').append(s.outlineWidth).append(',').append(s.shadowWidth).append(',').append(s.bold).append(',').append(s.italic).append(',').append(s.underline).append(',').append(s.strikeout)
+        append('|'); append(textAlign); append('|'); append(info.alignment)
+        append('|'); append((info.opacityMultiplier * 255f).toInt())
+        append('|'); append(System.identityHashCode(fontResolver))
+        for (s in info.spans) {
+            val kState = when (val k = s.karaokeProgress) {
+                null -> -1
+                else -> if (k >= 0.999f) 1 else 0
+            }
+            append('|').append(s.text).append(',').append(s.font).append(',').append(s.fontSize)
+                .append(',').append(s.spacing).append(',').append(s.outlineWidth).append(',').append(s.shadowWidth)
+                .append(',').append(s.bold).append(',').append(s.italic).append(',').append(s.underline).append(',').append(s.strikeout)
+                .append(',').append(s.primaryColor).append(',').append(s.secondaryColor)
+                .append(',').append(s.outlineColor).append(',').append(s.shadowColor)
+                .append(',').append(kState)
+        }
     }
 
     fun measure(str: AnnotatedString, tag: String): TextLayoutResult {
@@ -432,16 +445,17 @@ private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float,
         fun num(): Float { val v = tokens.getOrNull(i)?.toFloatOrNull() ?: 0f; i++; return v }
         when (cmd) {
             // ASS 绘图指令后可跟任意多组坐标：`l x y x y x y` 等价于连续多条线段
-            "m" -> { i++; if (started) path.close(); var first = true; while (isNum(i)) { cx = num(); cy = num(); if (first) { path.moveTo(cx, cy); first = false; started = true } else path.lineTo(cx, cy); track(cx, cy) } }
-            "n" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.moveTo(cx, cy); track(cx, cy) } }
-            "l" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.lineTo(cx, cy); track(cx, cy) } }
+            "m" -> { i++; if (started) path.close(); var first = true; while (isNum(i)) { cx = num(); cy = num(); if (first) { path.moveTo(cx * ux, cy * uy); first = false; started = true } else path.lineTo(cx * ux, cy * uy); track(cx, cy) } }
+            "n" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.moveTo(cx * ux, cy * uy); track(cx, cy) } }
+            "l" -> { i++; while (isNum(i)) { cx = num(); cy = num(); path.lineTo(cx * ux, cy * uy); track(cx, cy) } }
             "b", "s" -> {
                 i++
                 while (i + 5 < tokens.size && isNum(i)) {
                     val x1 = num(); val y1 = num(); val x2 = num(); val y2 = num()
                     val x3 = num(); val y3 = num()
                     // `b` 为三次贝塞尔；`s` 为 B 样条，这里以 (x2,y2) 为控制点的二次曲线近似
-                    if (cmd == "b") path.cubicTo(x1, y1, x2, y2, x3, y3) else path.quadraticBezierTo(x2, y2, x3, y3)
+                    if (cmd == "b") path.cubicTo(x1 * ux, y1 * uy, x2 * ux, y2 * uy, x3 * ux, y3 * uy)
+                    else path.quadraticBezierTo(x2 * ux, y2 * uy, x3 * ux, y3 * uy)
                     cx = x3; cy = y3; track(cx, cy)
                 }
             }
@@ -449,7 +463,7 @@ private fun DrawScope.drawDrawing(d: DrawingSpec, plan: LinePlan, scaleX: Float,
                 i++
                 while (isNum(i)) {
                     val x = num(); val y = num()
-                    path.quadraticBezierTo(cx, cy, x, y); cx = x; cy = y; track(cx, cy)
+                    path.quadraticBezierTo(cx * ux, cy * uy, x * ux, y * uy); cx = x; cy = y; track(cx, cy)
                 }
             }
             "c" -> { path.close(); i++ }

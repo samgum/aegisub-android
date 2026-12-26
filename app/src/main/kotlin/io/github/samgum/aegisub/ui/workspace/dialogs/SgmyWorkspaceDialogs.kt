@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -811,6 +812,7 @@ fun SgmyAiAnalysisSheet(
     var loading by remember { mutableStateOf(false) }
     var outputText by remember(activeEvent?.id) { mutableStateOf("") }
     var errorText by remember(activeEvent?.id) { mutableStateOf<String?>(null) }
+    val currentActiveEventId by rememberUpdatedState(activeEvent?.id)
 
     val contextNeighbors = remember(activeEvent?.id, allEvents) {
         if (activeEvent == null) emptyList()
@@ -937,6 +939,7 @@ fun SgmyAiAnalysisSheet(
                                 aiBaseUrl = baseUrl,
                                 aiModel = model,
                                 aiTargetLang = targetLang,
+                                aiTemperature = temperature,
                             )
                             val res = viewModel.aiService.runTask(
                                 subtitleText = ev.text,
@@ -946,15 +949,17 @@ fun SgmyAiAnalysisSheet(
                                 overrideApiKey = apiKey,
                             )
                             loading = false
-                                    res.onSuccess { outputText = it }
-                                        .onFailure { t ->
-                                            errorText = when ((t as? AiAnalysisService.AiTaskException)?.kind) {
-                                                AiAnalysisService.ErrorKind.NO_API_KEY -> noApiKeyText
-                                                AiAnalysisService.ErrorKind.EMPTY_INPUT -> emptyLineText
-                                                AiAnalysisService.ErrorKind.EMPTY_RESPONSE -> emptyResponseText
-                                                null -> t.message ?: requestFailedText
-                                            }
+                            if (currentActiveEventId == ev.id) {
+                                res.onSuccess { outputText = it }
+                                    .onFailure { t ->
+                                        errorText = when ((t as? AiAnalysisService.AiTaskException)?.kind) {
+                                            AiAnalysisService.ErrorKind.NO_API_KEY -> noApiKeyText
+                                            AiAnalysisService.ErrorKind.EMPTY_INPUT -> emptyLineText
+                                            AiAnalysisService.ErrorKind.EMPTY_RESPONSE -> emptyResponseText
+                                            null -> t.message ?: requestFailedText
                                         }
+                                    }
+                            }
                         }
                     },
                 ) {
@@ -970,7 +975,8 @@ fun SgmyAiAnalysisSheet(
                 if (canWriteBack && outputText.isNotBlank() && activeEvent != null) {
                     OutlinedButton(
                         onClick = {
-                            viewModel.updateEventText(activeEvent.id, outputText.lineSequence().first().trim())
+                            val sanitized = outputText.trim().replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\N")
+                            viewModel.updateEventText(activeEvent.id, sanitized)
                             viewModel.postBanner(writtenBackText)
                         },
                     ) { Text(stringResource(R.string.dlg_ai_write_back)) }

@@ -9,12 +9,14 @@ import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.undo.SnapshotUndoStack
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +40,8 @@ internal class ProjectSessionImpl(
     override val projectId: Long,
     private val repo: ProjectRepository,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val onClose: (() -> Unit)? = null,
 ) : ProjectSession {
 
     /**
@@ -65,6 +69,9 @@ internal class ProjectSessionImpl(
     /** 自上次回写以来是否有改动；[flush] 据此决定是否需要立即保存。 */
     @Volatile
     private var dirty = false
+    /** 单调递增的编辑版本号；只有写盘完成时版本号未变才清零 [dirty]，避免保存期间新编辑丢失。 */
+    @Volatile
+    private var editRevision = 0L
     private var closed = false
     /** 最近一次"仅改正文"的编辑（事件 id, 时间），用于合并连续输入。 */
     private var lastTextEdit: Pair<Long, Long>? = null
@@ -79,15 +86,19 @@ internal class ProjectSessionImpl(
                 .debounce(AUTOSAVE_DEBOUNCE_MS)
                 .collect { script ->
                     // flush() 已经写过盘时不再重复保存
-                    if (dirty) save(script)
+                    if (dirty) save(script, editRevision)
                 }
         }
     }
 
-    private suspend fun save(script: AssScript) {
+    private suspend fun save(script: AssScript, revision: Long) {
         if (closed) return
-        runCatching { repo.updateContent(projectId, AssFormat.write(script), System.currentTimeMillis()) }
-            .onSuccess { dirty = false }
+        runCatching {
+            val serialized = withContext(computeDispatcher) { AssFormat.write(script) }
+            repo.updateContent(projectId, serialized, System.currentTimeMillis())
+        }.onSuccess {
+            if (editRevision == revision) dirty = false
+        }
     }
 
     /** 立即回写未保存的改动（在离开页面 / 进程即将被回收时调用，避免丢掉防抖窗口内的编辑）。 */
@@ -95,14 +106,16 @@ internal class ProjectSessionImpl(
         val s = stack ?: return
         if (!dirty) return
         val snapshot = s.current
-        scope.launch { save(snapshot) }
+        val revision = editRevision
+        scope.launch { save(snapshot, revision) }
     }
 
     /** 立即写盘再关闭：flush() 是异步的，紧接着 close() 会取消那次保存，所以这里同步等待 Room 写完。 */
     override fun closeAndFlush() {
         if (closed) return
         val snapshot = stack?.current
-        if (dirty && snapshot != null) kotlinx.coroutines.runBlocking { save(snapshot) }
+        val revision = editRevision
+        if (dirty && snapshot != null) kotlinx.coroutines.runBlocking { save(snapshot, revision) }
         close()
     }
 
@@ -110,6 +123,7 @@ internal class ProjectSessionImpl(
     override fun close() {
         if (closed) return
         closed = true
+        onClose?.invoke()
         scope.cancel()
         stack = null
     }
@@ -149,6 +163,7 @@ internal class ProjectSessionImpl(
         if (textOnly && s.canUndo && last != null && last.first == eventId && now - last.second <= COALESCE_WINDOW_MS) {
             if (newScript != s.current) {
                 s.amend(newScript)
+                editRevision++
                 dirty = true
                 _script.value = s.current
                 syncFlags()
@@ -201,6 +216,7 @@ internal class ProjectSessionImpl(
             val withIds = parsed.withEvents(parsed.events.mapIndexed { i, e -> e.copy(id = i.toLong()) })
             // 作为新撤销点提交（复用 commit 路径，触发防抖回写）
             s.commit(withIds, "restore")
+            editRevision++
             dirty = true
             _script.value = s.current
             syncFlags()
@@ -214,6 +230,7 @@ internal class ProjectSessionImpl(
         // 内容未变化：不产生撤销点、不触发自动保存
         if (newScript == s.current) return
         s.commit(newScript, "edit")
+        editRevision++
         dirty = true
         _script.value = s.current
         syncFlags()
@@ -225,6 +242,7 @@ internal class ProjectSessionImpl(
         s.undo()?.let {
             _script.value = it
             // 撤销/重做同样改变磁盘上应有的内容
+            editRevision++
             dirty = true
             syncFlags()
         }
@@ -235,6 +253,7 @@ internal class ProjectSessionImpl(
         val s = stack ?: return
         s.redo()?.let {
             _script.value = it
+            editRevision++
             dirty = true
             syncFlags()
         }

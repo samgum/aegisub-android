@@ -22,7 +22,18 @@ class ProjectSessionManager @Inject constructor(
     /** 返回（或创建并启动）projectId 对应的共享会话。线程安全。 */
     fun open(projectId: Long): ProjectSession = synchronized(sessions) {
         sessions.getOrPut(projectId) {
-            ProjectSessionImpl(projectId, repo).also { it.start() }
+            lateinit var session: ProjectSessionImpl
+            session = ProjectSessionImpl(
+                projectId = projectId,
+                repo = repo,
+                onClose = {
+                    synchronized(sessions) {
+                        if (sessions[projectId] === session) sessions.remove(projectId)
+                    }
+                },
+            )
+            session.start()
+            session
         }
     }
 

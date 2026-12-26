@@ -1,6 +1,7 @@
 package io.github.samgum.aegisub.feature.preview.audio
 
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -34,7 +35,7 @@ class MediaCodecWaveformExtractor @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : WaveformExtractor {
 
-    override suspend fun extract(uri: String, bucketCount: Int): Waveform? = withContext(Dispatchers.Default) {
+    override suspend fun extract(uri: String, bucketCount: Int): Waveform? = withContext(Dispatchers.IO) {
         val isCancelled: () -> Boolean = { !coroutineContext.isActive }
         extractStreamingAnalysis(uri, bucketCount.coerceAtLeast(256), computeSpectrogram = false, frameCount = 0, bins = 0, isCancelled)?.waveform
     }
@@ -44,7 +45,7 @@ class MediaCodecWaveformExtractor @Inject constructor(
         bucketCount: Int,
         frameCount: Int,
         bins: Int,
-    ): AudioAnalysis? = withContext(Dispatchers.Default) {
+    ): AudioAnalysis? = withContext(Dispatchers.IO) {
         val isCancelled: () -> Boolean = { !coroutineContext.isActive }
         extractStreamingAnalysis(
             uri = uri,
@@ -109,15 +110,18 @@ class MediaCodecWaveformExtractor @Inject constructor(
             val (trackIndex, format) = selectAudioTrack(extractor) ?: return null
             extractor.selectTrack(trackIndex)
             val mime = format.getString(MediaFormat.KEY_MIME) ?: return null
-            val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+            var channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                 format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
             } else 1
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
                 format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1_000L)
             } else 0L
-            val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+            var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                 format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8_000)
             } else 48_000
+            var pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                format.getInteger(MediaFormat.KEY_PCM_ENCODING)
+            } else AudioFormat.ENCODING_PCM_16BIT
 
             val peaks = FloatArray(bucketCount)
             // 频谱降采样缓冲：最多保留约 262,144 个单声道样本用于全局概览频谱，杜绝长视频 OOM
@@ -139,6 +143,7 @@ class MediaCodecWaveformExtractor @Inject constructor(
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
+            var postEosStalls = 0
             val timeoutUs = 10_000L
 
             // 若容器未给出 durationUs，用临时块列表收集峰值并在解码完成后重分桶
@@ -150,57 +155,112 @@ class MediaCodecWaveformExtractor @Inject constructor(
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(timeoutUs)
                     if (inIdx >= 0) {
-                        val inBuf = codec.getInputBuffer(inIdx)!!
-                        val sampleSize = extractor.readSampleData(inBuf, 0)
-                        if (sampleSize < 0) {
-                            codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
+                        val inBuf = codec.getInputBuffer(inIdx)
+                        if (inBuf == null) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0L, 0)
                         } else {
-                            codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
-                            extractor.advance()
+                            val sampleSize = extractor.readSampleData(inBuf, 0)
+                            if (sampleSize < 0) {
+                                codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime.coerceAtLeast(0L), 0)
+                                extractor.advance()
+                            }
                         }
                     }
                 }
                 val outIdx = codec.dequeueOutputBuffer(info, timeoutUs)
-                if (outIdx >= 0) {
-                    val outBuf = codec.getOutputBuffer(outIdx)
-                    if (outBuf != null && info.size >= 2) {
-                        lastPtsUs = maxOf(lastPtsUs, info.presentationTimeUs)
-                        outBuf.position(info.offset)
-                        outBuf.limit(info.offset + info.size)
-                        val shortBuf = outBuf.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                        val totalShorts = shortBuf.remaining()
-                        val framesHere = totalShorts / channels
-                        var chunkMax = 0f
+                when {
+                    outIdx >= 0 -> {
+                        postEosStalls = 0
+                        val outBuf = codec.getOutputBuffer(outIdx)
+                        if (outBuf != null && info.size > 0) {
+                            lastPtsUs = maxOf(lastPtsUs, info.presentationTimeUs)
+                            outBuf.position(info.offset)
+                            outBuf.limit(info.offset + info.size)
+                            val sliced = outBuf.slice().order(ByteOrder.LITTLE_ENDIAN)
+                            var chunkMax = 0f
 
-                        for (f in 0 until framesHere) {
-                            var monoSum = 0
-                            var maxAbs = 0
-                            for (c in 0 until channels) {
-                                val v = shortBuf.get(f * channels + c).toInt()
-                                monoSum += v
-                                val av = abs(v)
-                                if (av > maxAbs) maxAbs = av
-                            }
-                            val normPeak = (maxAbs / 32_768f).coerceIn(0f, 1f)
-                            if (normPeak > chunkMax) chunkMax = normPeak
+                            if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT && info.size >= 4) {
+                                val floatBuf = sliced.asFloatBuffer()
+                                val framesHere = floatBuf.remaining() / channels
+                                for (f in 0 until framesHere) {
+                                    var monoSum = 0f
+                                    var maxAbs = 0f
+                                    for (c in 0 until channels) {
+                                        val v = floatBuf.get(f * channels + c)
+                                        monoSum += v
+                                        val av = abs(v)
+                                        if (av > maxAbs) maxAbs = av
+                                    }
+                                    val normPeak = maxAbs.coerceIn(0f, 1f)
+                                    if (normPeak > chunkMax) chunkMax = normPeak
 
-                            if (durationUs > 0L) {
-                                val estUs = info.presentationTimeUs + (f * 1_000_000L) / sampleRate
-                                val bIdx = ((estUs.toDouble() / durationUs.toDouble()) * bucketCount)
-                                    .toInt().coerceIn(0, bucketCount - 1)
-                                if (normPeak > peaks[bIdx]) peaks[bIdx] = normPeak
-                            }
+                                    if (durationUs > 0L) {
+                                        val estUs = info.presentationTimeUs + (f * 1_000_000L) / sampleRate
+                                        val bIdx = ((estUs.toDouble() / durationUs.toDouble()) * bucketCount)
+                                            .toInt().coerceIn(0, bucketCount - 1)
+                                        if (normPeak > peaks[bIdx]) peaks[bIdx] = normPeak
+                                    }
 
-                            if (computeSpectrogram && (totalFramesDecoded % specStride == 0L) && specWriteCount < maxSpecSamples) {
-                                specRing[specWriteCount++] = ((monoSum / channels) / 32_768f).coerceIn(-1f, 1f)
+                                    if (computeSpectrogram && (totalFramesDecoded % specStride == 0L) && specWriteCount < maxSpecSamples) {
+                                        specRing[specWriteCount++] = (monoSum / channels).coerceIn(-1f, 1f)
+                                    }
+                                    totalFramesDecoded++
+                                }
+                                fallbackChunkPeaks?.add(chunkMax)
+                            } else if (info.size >= 2) {
+                                val shortBuf = sliced.asShortBuffer()
+                                val framesHere = shortBuf.remaining() / channels
+                                for (f in 0 until framesHere) {
+                                    var monoSum = 0
+                                    var maxAbs = 0
+                                    for (c in 0 until channels) {
+                                        val v = shortBuf.get(f * channels + c).toInt()
+                                        monoSum += v
+                                        val av = abs(v)
+                                        if (av > maxAbs) maxAbs = av
+                                    }
+                                    val normPeak = (maxAbs / 32_768f).coerceIn(0f, 1f)
+                                    if (normPeak > chunkMax) chunkMax = normPeak
+
+                                    if (durationUs > 0L) {
+                                        val estUs = info.presentationTimeUs + (f * 1_000_000L) / sampleRate
+                                        val bIdx = ((estUs.toDouble() / durationUs.toDouble()) * bucketCount)
+                                            .toInt().coerceIn(0, bucketCount - 1)
+                                        if (normPeak > peaks[bIdx]) peaks[bIdx] = normPeak
+                                    }
+
+                                    if (computeSpectrogram && (totalFramesDecoded % specStride == 0L) && specWriteCount < maxSpecSamples) {
+                                        specRing[specWriteCount++] = ((monoSum / channels) / 32_768f).coerceIn(-1f, 1f)
+                                    }
+                                    totalFramesDecoded++
+                                }
+                                fallbackChunkPeaks?.add(chunkMax)
                             }
-                            totalFramesDecoded++
                         }
-                        fallbackChunkPeaks?.add(chunkMax)
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
                     }
-                    codec.releaseOutputBuffer(outIdx, false)
-                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        postEosStalls = 0
+                        val outFormat = codec.outputFormat
+                        if (outFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                            channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+                        }
+                        if (outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                            sampleRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8_000)
+                        }
+                        if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                            pcmEncoding = outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                        }
+                    }
+                    outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                        if (inputDone && ++postEosStalls >= MAX_POST_EOS_STALLS) {
+                            outputDone = true
+                        }
+                    }
                 }
             }
 
@@ -249,5 +309,6 @@ class MediaCodecWaveformExtractor @Inject constructor(
 
     private companion object {
         const val SPECTROGRAM_FFT_SIZE = 512
+        const val MAX_POST_EOS_STALLS = 100
     }
 }

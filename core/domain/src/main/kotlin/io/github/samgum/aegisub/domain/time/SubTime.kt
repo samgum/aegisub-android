@@ -89,9 +89,10 @@ value class SubTime private constructor(val micros: Long) : Comparable<SubTime> 
             val ss = ssStr.toLong()
             val frac = fracStr.ifEmpty { "0" }
             val micros = (mm * 60 + ss) * 1_000_000 + when (frac.length) {
+                1 -> frac.toLong() * 100_000     // 十分之一秒
                 2 -> frac.toLong() * 10_000      // 厘秒
                 3 -> frac.toLong() * 1_000       // 毫秒
-                else -> (frac.toDouble() * 1_000_000).toLong()
+                else -> ("0.$frac".toDouble() * 1_000_000).toLong()
             }
             return ofMicros(micros)
         }

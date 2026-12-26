@@ -29,47 +29,76 @@ sealed interface DialogueBlock {
     data class Drawing(override val text: String, val scale: Int) : DialogueBlock
 
     companion object {
-        /** 把事件文本切成块。空覆盖块 `{}` 视为 Comment。`{*...}` 视为 Comment。 */
+        /** 把事件文本切成块。空覆盖块 `{}`、`{*...}` 或不含 `\` 的 `{comment}` 视为 Comment；跟踪 `\p<scale>` 状态以产出 Drawing 块。 */
         fun parse(text: String): List<DialogueBlock> {
             val blocks = mutableListOf<DialogueBlock>()
             var i = 0
             var plainStart = 0
+            var drawingScale = 0
+            fun emitText(seg: String) {
+                if (seg.isEmpty()) return
+                blocks += if (drawingScale > 0) Drawing(seg, drawingScale) else Plain(seg)
+            }
             while (i < text.length) {
                 if (text[i] == '{') {
-                    // 先收集前面的纯文本
-                    if (i > plainStart) blocks += Plain(text.substring(plainStart, i))
+                    // 先收集前面的纯文本/绘图指令
+                    if (i > plainStart) emitText(text.substring(plainStart, i))
                     // 找到对应的闭合括号
                     val end = text.indexOf('}', i + 1)
                     val close = if (end < 0) text.length else end + 1
                     val inner = text.substring(i + 1, if (end < 0) text.length else end)
-                    blocks += parseOverrideBlock(inner)
+                    val block = parseOverrideBlock(inner)
+                    blocks += block
+                    if (block is Override) {
+                        for (tag in block.tags) {
+                            if (tag.name == "p") {
+                                drawingScale = tag.rawValue.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            }
+                        }
+                    }
                     i = close
                     plainStart = i
                 } else {
                     i++
                 }
             }
-            // 收集末尾的纯文本
-            if (plainStart < text.length) blocks += Plain(text.substring(plainStart))
+            // 收集末尾的纯文本/绘图指令
+            if (plainStart < text.length) emitText(text.substring(plainStart))
             return blocks
         }
 
         /** 解析花括号内部内容，决定是 Comment 还是 Override。 */
         private fun parseOverrideBlock(inner: String): DialogueBlock {
-            // 空块或以 * 开头的块视为注释
-            if (inner.isEmpty() || inner.startsWith("*")) return Comment(inner)
+            // 空块、以 * 开头的块、或不含任何反斜杠的块视为注释
+            if (inner.isEmpty() || inner.startsWith("*") || !inner.contains('\\')) return Comment(inner)
 
             val tags = mutableListOf<AssOverrideTag>()
-            // 以 \ 分割，第一个元素是 \ 前的空段，跳过
-            for (seg in inner.split('\\').drop(1)) {
-                if (seg.isEmpty()) continue
-                // 标签名由连续字母组成，其后为 rawValue
-                val nameEnd = seg.indexOfFirst { !it.isLetter() }.let { if (it < 0) seg.length else it }
-                val name = seg.substring(0, nameEnd)
-                val raw = seg.substring(nameEnd)
-                tags += AssOverrideTag(name, raw)
+            var i = inner.indexOf('\\')
+            while (i < inner.length) {
+                i++ // 跳过 '\'
+                val start = i
+                var parenDepth = 0
+                while (i < inner.length) {
+                    val c = inner[i]
+                    when {
+                        c == '(' -> parenDepth++
+                        c == ')' && parenDepth > 0 -> parenDepth--
+                        c == '\\' && parenDepth == 0 -> break
+                    }
+                    i++
+                }
+                if (i == start) continue
+                val seg = inner.substring(start, i)
+                val nameEnd = parseTagNameEnd(seg)
+                tags += AssOverrideTag(seg.substring(0, nameEnd), seg.substring(nameEnd))
             }
             return Override(tags)
+        }
+
+        /** 解析标签名结束位置：支持 `\1c..\4c` / `\1a..\4a` 与常规字母标签名。 */
+        private fun parseTagNameEnd(seg: String): Int {
+            if (seg.length >= 2 && seg[0] in '1'..'4' && (seg[1] == 'c' || seg[1] == 'a')) return 2
+            return seg.indexOfFirst { !it.isLetter() }.let { if (it < 0) seg.length else it }
         }
 
         /** 由块列表重建文本（与原文本在合法输入上一致）。 */

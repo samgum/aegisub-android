@@ -5,8 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import io.github.samgum.aegisub.data.settings.ThemeMode
+
+val LocalIsDarkTheme = compositionLocalOf { true }
 
 private val StudioDarkColors = darkColorScheme(
     primary = Color(0xFF38BDF8),
@@ -22,6 +26,7 @@ private val StudioDarkColors = darkColorScheme(
     tertiaryContainer = Color(0xFF4F3404),
     onTertiaryContainer = Color(0xFFFDE68A),
     error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
     errorContainer = Color(0xFF52181B),
     onErrorContainer = Color(0xFFFECACA),
     background = Color(0xFF0F131A),
@@ -53,6 +58,7 @@ private val StudioLightColors = lightColorScheme(
     tertiaryContainer = Color(0xFFFEF3C7),
     onTertiaryContainer = Color(0xFF78350F),
     error = Color(0xFFDC2626),
+    onError = Color.White,
     errorContainer = Color(0xFFFEE2E2),
     onErrorContainer = Color(0xFF7F1D1D),
     background = Color(0xFFF8FAFC),
@@ -61,9 +67,11 @@ private val StudioLightColors = lightColorScheme(
     onSurface = Color(0xFF0F172A),
     surfaceVariant = Color(0xFFF1F5F9),
     onSurfaceVariant = Color(0xFF475569),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFF8FAFC),
     surfaceContainer = Color(0xFFF1F5F9),
     surfaceContainerHigh = Color(0xFFE2E8F0),
+    surfaceContainerHighest = Color(0xFFCBD5E1),
     outline = Color(0xFF94A3B8),
     outlineVariant = Color(0xFFCBD5E1),
 )
@@ -81,8 +89,10 @@ fun AegisubTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable (
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    MaterialTheme(
-        colorScheme = if (dark) StudioDarkColors else StudioLightColors,
-        content = content,
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides dark) {
+        MaterialTheme(
+            colorScheme = if (dark) StudioDarkColors else StudioLightColors,
+            content = content,
+        )
+    }
 }

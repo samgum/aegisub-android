@@ -162,4 +162,6 @@
     <string name="font_picker_count">%1$d 个可用字体</string>
     <string name="font_picker_sample">字幕预览 ABC 123 日本語 한국어</string>
     <string name="font_picker_embedded">内嵌</string>
+    <string name="font_picker_loading">正在加载系统字体…</string>
+    <string name="font_picker_empty">未找到匹配的字体</string>
 </resources>

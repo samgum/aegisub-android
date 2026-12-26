@@ -9,7 +9,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -139,7 +141,9 @@ fun AegisubSubtitleGrid(
         onSort(key, nextOrder)
     }
 
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val showSecondaryCols = maxWidth >= 760.dp
+        Column(Modifier.fillMaxSize()) {
         // 多选批量操作条
         if (inMultiSelect) {
             Surface(color = MaterialTheme.colorScheme.primaryContainer) {
@@ -153,23 +157,23 @@ fun AegisubSubtitleGrid(
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onMoveUp, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.grid_move_up), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onMoveUp, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.grid_move_up), modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onMoveDown, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.grid_move_down), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onMoveDown, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.grid_move_down), modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onDuplicate, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.grid_duplicate), modifier = Modifier.size(17.dp))
+                    IconButton(onClick = onDuplicate, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.grid_duplicate), modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.grid_delete), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.grid_delete), modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onSelectAll, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.grid_select_all), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onSelectAll, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.SelectAll, contentDescription = stringResource(R.string.grid_select_all), modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onClearSelection, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.grid_clear_multi_select), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onClearSelection, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.grid_clear_multi_select), modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -185,18 +189,33 @@ fun AegisubSubtitleGrid(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("#", Modifier.width(38.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                SortableHeaderCell(stringResource(R.string.grid_col_layer), Modifier.width(30.dp), sortKey == SortKey.LAYER, sortOrder) { triggerSort(SortKey.LAYER) }
+                if (showSecondaryCols) {
+                    SortableHeaderCell(stringResource(R.string.grid_col_layer), Modifier.width(30.dp), sortKey == SortKey.LAYER, sortOrder) { triggerSort(SortKey.LAYER) }
+                }
                 SortableHeaderCell(stringResource(R.string.grid_col_start), Modifier.width(88.dp), sortKey == SortKey.START, sortOrder) { triggerSort(SortKey.START) }
                 SortableHeaderCell(stringResource(R.string.grid_col_end), Modifier.width(88.dp), sortKey == SortKey.END, sortOrder) { triggerSort(SortKey.END) }
-                Text(stringResource(R.string.grid_col_cps), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                if (showSecondaryCols) {
+                    Text(stringResource(R.string.grid_col_cps), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                }
                 SortableHeaderCell(stringResource(R.string.grid_col_style), Modifier.width(88.dp), sortKey == SortKey.STYLE, sortOrder) { triggerSort(SortKey.STYLE) }
-                SortableHeaderCell(stringResource(R.string.grid_col_actor), Modifier.width(74.dp), sortKey == SortKey.ACTOR, sortOrder) { triggerSort(SortKey.ACTOR) }
+                if (showSecondaryCols) {
+                    SortableHeaderCell(stringResource(R.string.grid_col_actor), Modifier.width(74.dp), sortKey == SortKey.ACTOR, sortOrder) { triggerSort(SortKey.ACTOR) }
+                }
                 SortableHeaderCell(stringResource(R.string.grid_col_text), Modifier.weight(1f), sortKey == SortKey.TEXT, sortOrder) { triggerSort(SortKey.TEXT) }
-                Spacer(Modifier.width(28.dp))
+                Spacer(Modifier.width(40.dp))
             }
             HorizontalDivider()
         }
 
+        if (events.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.grid_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
     itemsIndexed(events, key = { _, e -> e.id }, contentType = { _, _ -> "SubtitleRow" }) { index, event ->
                 val isActive = event.id == activeEventId
@@ -259,7 +278,7 @@ fun AegisubSubtitleGrid(
                         Row(
                             mouseRowModifier
                                 .fillMaxWidth()
-                                .height(36.dp)
+                                .height(40.dp)
                                 .background(rowBg)
                                 .combinedClickable(
                                     onClick = {
@@ -299,12 +318,14 @@ fun AegisubSubtitleGrid(
                                 color = MaterialTheme.colorScheme.outline,
                                 maxLines = 1,
                             )
-                            Text(
-                                "${event.layer}",
-                                Modifier.width(30.dp),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                maxLines = 1,
-                            )
+                            if (showSecondaryCols) {
+                                Text(
+                                    "${event.layer}",
+                                    Modifier.width(30.dp),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    maxLines = 1,
+                                )
+                            }
                             Text(
                                 event.start.toAssString(false),
                                 Modifier.width(88.dp),
@@ -317,16 +338,18 @@ fun AegisubSubtitleGrid(
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 maxLines = 1,
                             )
-                            Text(
-                                if (event.visibleCharCount > 0) "${event.cps}" else "",
-                                Modifier.width(44.dp),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = if (overflow?.isHighCps == true) FontWeight.Bold else FontWeight.Normal,
-                                ),
-                                color = if (overflow?.isHighCps == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
+                            if (showSecondaryCols) {
+                                Text(
+                                    if (event.visibleCharCount > 0) "${event.cps}" else "",
+                                    Modifier.width(44.dp),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = if (overflow?.isHighCps == true) FontWeight.Bold else FontWeight.Normal,
+                                    ),
+                                    color = if (overflow?.isHighCps == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
                             Text(
                                 event.style,
                                 Modifier.width(88.dp),
@@ -334,14 +357,16 @@ fun AegisubSubtitleGrid(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                event.actor,
-                                Modifier.width(74.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (showSecondaryCols) {
+                                Text(
+                                    event.actor,
+                                    Modifier.width(74.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Text(
                                 text = displayLineText.ifBlank { "—" },
                                 modifier = Modifier.weight(1f),
@@ -370,9 +395,9 @@ fun AegisubSubtitleGrid(
                                     onSelectRow(event.id)
                                     contextMenuEventId = event.id
                                 },
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.grid_row_menu), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.grid_row_menu), modifier = Modifier.size(18.dp))
                             }
                         }
                     } else {
@@ -380,6 +405,7 @@ fun AegisubSubtitleGrid(
                         Row(
                             mouseRowModifier
                                 .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
                                 .background(rowBg)
                                 .combinedClickable(
                                     onClick = {
@@ -393,7 +419,7 @@ fun AegisubSubtitleGrid(
                             Box(
                                 Modifier
                                     .width(4.dp)
-                                    .height(54.dp)
+                                    .fillMaxHeight()
                                     .background(
                                         when {
                                             overflow?.isOverflowing == true -> MaterialTheme.colorScheme.error
@@ -434,9 +460,11 @@ fun AegisubSubtitleGrid(
                                     if (event.style != "Default") {
                                         Text(
                                             event.style,
+                                            modifier = Modifier.weight(1f, fill = false),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.outline,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     Spacer(Modifier.weight(1f))
@@ -465,7 +493,7 @@ fun AegisubSubtitleGrid(
                                     onSelectRow(event.id)
                                     contextMenuEventId = event.id
                                 },
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.grid_more_actions), modifier = Modifier.size(18.dp))
                             }
@@ -510,6 +538,8 @@ fun AegisubSubtitleGrid(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
+        }
+        }
         }
     }
 }

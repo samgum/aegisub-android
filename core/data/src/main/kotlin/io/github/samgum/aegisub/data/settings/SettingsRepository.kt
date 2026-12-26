@@ -34,6 +34,7 @@ interface SettingsRepository {
         leadOutMs: Int? = null,
     ) {}
     suspend fun setHdrPreviewOptimize(enabled: Boolean) {}
+    suspend fun setAiEnabled(enabled: Boolean) {}
     suspend fun updateAiConfig(
         enabled: Boolean,
         providerIndex: Int,
@@ -143,6 +144,10 @@ class DataStoreSettingsRepository(
 
     override suspend fun setHdrPreviewOptimize(enabled: Boolean) {
         store.edit { it[KEY_HDR_OPT] = enabled }
+    }
+
+    override suspend fun setAiEnabled(enabled: Boolean) {
+        store.edit { it[KEY_AI_ENABLED] = enabled }
     }
 
     override suspend fun updateAiConfig(

@@ -469,7 +469,7 @@ object PairedPunctuationChecker {
         val ok: Boolean get() = issues.isEmpty()
     }
 
-    fun checkText(strippedText: String): List<String> {
+    internal fun checkTextDetails(strippedText: String): List<Detail> {
         val stack = ArrayDeque<Pair<Int, Int>>() // (pairIdx, charPos)
         var asciiDoubleOpen = false
         var asciiSingleOpen = false
@@ -510,11 +510,10 @@ object PairedPunctuationChecker {
         }
         if (asciiDoubleOpen) details += Detail(IssueKind.ASCII_DOUBLE_QUOTE)
         if (asciiSingleOpen) details += Detail(IssueKind.ASCII_SINGLE_QUOTE)
-        return details.map { it.zh() }.also { _ -> lastDetails = details }
+        return details
     }
 
-    /** 最近一次 [checkText] 的结构化结果（与返回的文本列表一一对应）。 */
-    private var lastDetails: List<Detail> = emptyList()
+    fun checkText(strippedText: String): List<String> = checkTextDetails(strippedText).map { it.zh() }
 
     fun check(
         events: List<AssEvent>,
@@ -529,14 +528,14 @@ object PairedPunctuationChecker {
             if (selectionOnly && event.id !in selectedIds) return@forEachIndexed
             if (!styleFilter.isNullOrEmpty() && event.style != styleFilter) return@forEachIndexed
             checked++
-            val problems = checkText(event.strippedText)
-            if (problems.isNotEmpty()) {
+            val details = checkTextDetails(event.strippedText)
+            if (details.isNotEmpty()) {
                 lineIssues += LineIssue(
                     eventId = event.id,
                     rowNumber = idx + 1,
                     textPreview = event.strippedText.take(48),
-                    messages = problems,
-                    details = lastDetails,
+                    messages = details.map { it.zh() },
+                    details = details,
                 )
             }
         }

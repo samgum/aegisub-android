@@ -77,7 +77,7 @@ fun resolveWorkspacePosture(
     // 1. 优先识别折叠屏悬停（Tabletop）姿态：水平折痕半开
     if (isFoldHalfOpened && isFoldHorizontal && foldTopPx > 0) {
         val topDp = (foldTopPx / safeDensity).dp
-        val hingeDp = ((foldBottomPx - foldTopPx).coerceAtLeast(16) / safeDensity).dp
+        val hingeDp = ((foldBottomPx - foldTopPx) / safeDensity).dp.coerceAtLeast(16.dp)
         return AdaptiveWindowState(
             posture = WorkspacePosture.TABLETOP,
             widthDp = widthDp,
@@ -91,7 +91,7 @@ fun resolveWorkspacePosture(
     // 2. 识别折叠屏书本半开或双屏垂直分离姿态（Book / Dual-Screen）
     if ((isFoldHalfOpened || isFoldSeparating) && !isFoldHorizontal && foldLeftPx > 0) {
         val leftDp = (foldLeftPx / safeDensity).dp
-        val hingeDp = ((foldRightPx - foldLeftPx).coerceAtLeast(12) / safeDensity).dp
+        val hingeDp = ((foldRightPx - foldLeftPx) / safeDensity).dp.coerceAtLeast(12.dp)
         return AdaptiveWindowState(
             posture = WorkspacePosture.BOOK_DUAL_PANE,
             widthDp = widthDp,

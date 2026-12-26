@@ -810,23 +810,31 @@ internal fun AttachmentsDialog(
     val scope = rememberCoroutineScope()
     var pendingGroup by remember { mutableStateOf(AttachmentGroup.FONT) }
     var pendingExtract by remember { mutableStateOf<AssAttachment?>(null) }
+    var ioError by remember { mutableStateOf<String?>(null) }
 
     val openAttachmentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val group = pendingGroup
+            ioError = null
             scope.launch {
-                val (name, bytes) = withContext(Dispatchers.IO) {
-                    var resolvedName = if (group == AttachmentGroup.FONT) "embedded_font.ttf" else "graphic.png"
-                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (idx >= 0) resolvedName = cursor.getString(idx) ?: resolvedName
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        var resolvedName = if (group == AttachmentGroup.FONT) "embedded_font.ttf" else "graphic.png"
+                        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) resolvedName = cursor.getString(idx) ?: resolvedName
+                            }
                         }
+                        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("Cannot open input stream")
+                        resolvedName to raw
                     }
-                    val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-                    resolvedName to raw
+                }.onSuccess { (name, bytes) ->
+                    if (bytes.isNotEmpty()) onAddAttachment(name, group, bytes)
+                }.onFailure { err ->
+                    ioError = err.message ?: err.javaClass.simpleName
                 }
-                if (bytes.isNotEmpty()) onAddAttachment(name, group, bytes)
             }
         }
     }
@@ -835,9 +843,18 @@ internal fun AttachmentsDialog(
         val att = pendingExtract
         pendingExtract = null
         if (uri != null && att != null) {
-            scope.launch(Dispatchers.IO) {
-                val bytes = att.decodeBytes()
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            ioError = null
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val bytes = att.decodeBytes()
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: error("Cannot open output stream")
+                        stream.use { it.write(bytes) }
+                    }
+                }.onFailure { err ->
+                    ioError = err.message ?: err.javaClass.simpleName
+                }
             }
         }
     }
@@ -847,6 +864,9 @@ internal fun AttachmentsDialog(
         title = { Text(stringResource(R.string.dlg_attachments_title, attachments.size)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ioError?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
@@ -1267,6 +1287,7 @@ internal fun SpellCheckerDialog(
     events: List<AssEvent>,
     onJumpToEvent: (Long) -> Unit,
     onFixEventText: (Long, String) -> Unit,
+    onFixAllEventTexts: (Map<Long, String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val issues = remember(events) { scanSpellAndTypoIssues(events) }
@@ -1306,15 +1327,46 @@ internal fun SpellCheckerDialog(
         confirmButton = {
             if (issues.any { it.suggestedText != it.originalText }) {
                 Button(onClick = {
-                    issues.filter { it.suggestedText != it.originalText }
-                        .distinctBy { it.eventId }
-                        .forEach { onFixEventText(it.eventId, it.suggestedText) }
+                    val updates = applyAllSpellFixes(events)
+                    if (updates.isNotEmpty()) onFixAllEventTexts(updates)
                     onDismiss()
                 }) { Text(stringResource(R.string.dlg_spell_fix_all)) }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dlg_common_close)) } },
     )
+}
+
+private fun applyAllSpellFixes(events: List<AssEvent>): Map<Long, String> {
+    val updates = LinkedHashMap<Long, String>()
+    for (ev in events) {
+        if (ev.comment || ev.text.isBlank()) continue
+        var text = ev.text
+        val openBraces = text.count { it == '{' }
+        val closeBraces = text.count { it == '}' }
+        if (openBraces > closeBraces) {
+            text += "}".repeat(openBraces - closeBraces)
+        }
+        val stripped = ev.strippedText
+        if (repeatedWordRe.containsMatchIn(stripped)) {
+            text = repeatedWordRe.replace(text) { it.groupValues[1] }
+        }
+        if (doubleSpaceRe.containsMatchIn(stripped)) {
+            text = doubleSpaceRe.replace(text, " ")
+        }
+        for ((re, replacement) in contractionTypos) {
+            if (re.containsMatchIn(stripped)) {
+                text = re.replace(text) { m ->
+                    val hit = m.value
+                    if (hit.first().isUpperCase()) replacement.replaceFirstChar { it.uppercase() } else replacement
+                }
+            }
+        }
+        if (text != ev.text) {
+            updates[ev.id] = text
+        }
+    }
+    return updates
 }
 
 private val repeatedWordRe = Regex("""\b([A-Za-z]{2,})\s+\1\b""", RegexOption.IGNORE_CASE)

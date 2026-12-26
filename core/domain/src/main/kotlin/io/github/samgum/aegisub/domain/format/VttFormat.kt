@@ -14,7 +14,7 @@ object VttFormat : SubtitleFormat {
     override val extensions = listOf(".vtt")
 
     override fun canRead(content: String): Boolean =
-        content.trimStart().startsWith("WEBVTT", ignoreCase = true)
+        content.removePrefix("\uFEFF").trimStart().startsWith("WEBVTT", ignoreCase = true)
 
     override fun read(text: String, options: ReadOptions): AssScript {
         val cues = TimedText.splitCues(text).filter { cue ->

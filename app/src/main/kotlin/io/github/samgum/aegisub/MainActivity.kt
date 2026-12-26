@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
             incomingSubtitleUri = intent.data
         }

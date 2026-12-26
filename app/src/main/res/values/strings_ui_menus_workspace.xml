@@ -156,6 +156,22 @@
     <string name="menu_toolbox_tag_hide">标签：已隐藏</string>
     <string name="menu_toolbox_export">导出字幕与滤镜</string>
     <string name="menu_toolbox_history">历史版本快照</string>
+    <string name="menu_toolbox_stitch_timings">时间缝合器</string>
+    <string name="menu_toolbox_style_overlap">同样式重叠检查</string>
+    <string name="menu_toolbox_framerate">帧率转换</string>
+    <string name="menu_toolbox_bookmarks">时间书签</string>
+    <string name="menu_toolbox_styling_assistant">样式助手</string>
+    <string name="menu_toolbox_translation_assistant">翻译助手</string>
+    <string name="menu_toolbox_style_replace">批量替换样式</string>
+    <string name="menu_toolbox_jump_to">跳帧定位</string>
+    <string name="menu_toolbox_video_details">视频与时间码详情</string>
+    <string name="menu_toolbox_properties">脚本属性</string>
+    <string name="menu_toolbox_fonts_collector">字体使用检查</string>
+    <string name="menu_toolbox_mkv_import">MKV 字幕与附件导入</string>
+    <string name="menu_toolbox_lua_automation">运行 Lua 脚本</string>
+    <string name="menu_toolbox_font_picker">为选中行设置字体</string>
+    <string name="menu_toolbox_exact_preview_on">精确预览 (libass)：开</string>
+    <string name="menu_toolbox_exact_preview_off">精确预览 (libass)：关</string>
 
     <!-- 工作台 WorkspaceScreen -->
     <string name="ws_keyframes_exported">关键帧文件已导出</string>

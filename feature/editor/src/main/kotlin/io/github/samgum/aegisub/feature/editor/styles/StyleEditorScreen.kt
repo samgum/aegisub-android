@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -52,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,16 +63,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -287,7 +294,7 @@ private fun ScriptStylesPane(
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            itemsIndexed(styles, key = { i, s -> s.name + "#" + i }) { index, style ->
+            itemsIndexed(styles, key = { index, _ -> index }) { index, style ->
                 StyleCard(
                     style = style,
                     embeddedFonts = embeddedFonts,
@@ -411,8 +418,39 @@ private fun StyleLivePreviewBanner(style: AssStyle) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StyleFields(style: AssStyle, embeddedFonts: List<String>, onUpdate: (transform: (AssStyle) -> AssStyle) -> Unit) {
+    val focusManager = LocalFocusManager.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel(stringResource(R.string.style_section_name_font))
+        var nameText by remember { mutableStateOf(style.name) }
+        var nameFocused by remember { mutableStateOf(false) }
+        LaunchedEffect(style.name, nameFocused) {
+            if (!nameFocused && nameText != style.name) {
+                nameText = style.name
+            }
+        }
+        fun commitName() {
+            val trimmed = nameText.trim()
+            if (trimmed.isNotEmpty() && trimmed != style.name) {
+                onUpdate { it.copy(name = trimmed) }
+            } else if (trimmed.isEmpty()) {
+                nameText = style.name
+            }
+        }
+        OutlinedTextField(
+            value = nameText,
+            onValueChange = { nameText = it },
+            label = { Text(stringResource(R.string.style_field_name)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commitName(); focusManager.clearFocus() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { st ->
+                    val was = nameFocused
+                    nameFocused = st.isFocused
+                    if (was && !st.isFocused) commitName()
+                },
+        )
         var showFontPicker by remember { mutableStateOf(false) }
         if (showFontPicker) {
             FontPickerDialog(
@@ -454,16 +492,16 @@ private fun StyleFields(style: AssStyle, embeddedFonts: List<String>, onUpdate: 
         AlignmentGrid(style.alignment) { a -> onUpdate { it.copy(alignment = a) } }
 
         SectionLabel(stringResource(R.string.style_section_margins))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(stringResource(R.string.style_margin_left), style.margins.left.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(left = v.toInt())) } }
-            NumberField(stringResource(R.string.style_margin_right), style.margins.right.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(right = v.toInt())) } }
-            NumberField(stringResource(R.string.style_margin_vertical), style.margins.vertical.toDouble()) { v -> onUpdate { it.copy(margins = it.margins.copy(vertical = v.toInt())) } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(stringResource(R.string.style_margin_left), style.margins.left.toDouble(), Modifier.weight(1f)) { v -> onUpdate { it.copy(margins = it.margins.copy(left = v.toInt())) } }
+            NumberField(stringResource(R.string.style_margin_right), style.margins.right.toDouble(), Modifier.weight(1f)) { v -> onUpdate { it.copy(margins = it.margins.copy(right = v.toInt())) } }
+            NumberField(stringResource(R.string.style_margin_vertical), style.margins.vertical.toDouble(), Modifier.weight(1f)) { v -> onUpdate { it.copy(margins = it.margins.copy(vertical = v.toInt())) } }
         }
 
         SectionLabel(stringResource(R.string.style_section_outline_shadow))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(stringResource(R.string.style_field_outline_width), style.outlineWidth) { v -> onUpdate { it.copy(outlineWidth = v) } }
-            NumberField(stringResource(R.string.style_field_shadow_width), style.shadowWidth) { v -> onUpdate { it.copy(shadowWidth = v) } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(stringResource(R.string.style_field_outline_width), style.outlineWidth, Modifier.weight(1f)) { v -> onUpdate { it.copy(outlineWidth = v) } }
+            NumberField(stringResource(R.string.style_field_shadow_width), style.shadowWidth, Modifier.weight(1f)) { v -> onUpdate { it.copy(shadowWidth = v) } }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -479,15 +517,17 @@ private fun StyleFields(style: AssStyle, embeddedFonts: List<String>, onUpdate: 
         }
 
         SectionLabel(stringResource(R.string.style_section_transform))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField(stringResource(R.string.style_field_scale_x), style.scaleX) { v -> onUpdate { it.copy(scaleX = v) } }
-            NumberField(stringResource(R.string.style_field_scale_y), style.scaleY) { v -> onUpdate { it.copy(scaleY = v) } }
-            NumberField(stringResource(R.string.style_field_spacing), style.spacing) { v -> onUpdate { it.copy(spacing = v) } }
-            NumberField(stringResource(R.string.style_field_rotation), style.angle) { v -> onUpdate { it.copy(angle = v) } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(stringResource(R.string.style_field_scale_x), style.scaleX, Modifier.weight(1f)) { v -> onUpdate { it.copy(scaleX = v) } }
+            NumberField(stringResource(R.string.style_field_scale_y), style.scaleY, Modifier.weight(1f)) { v -> onUpdate { it.copy(scaleY = v) } }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(stringResource(R.string.style_field_spacing), style.spacing, Modifier.weight(1f)) { v -> onUpdate { it.copy(spacing = v) } }
+            NumberField(stringResource(R.string.style_field_rotation), style.angle, Modifier.weight(1f)) { v -> onUpdate { it.copy(angle = v) } }
         }
 
         SectionLabel(stringResource(R.string.style_section_encoding))
-        NumberField("Encoding", style.encoding.toDouble()) { v -> onUpdate { it.copy(encoding = v.toInt()) } }
+        NumberField(stringResource(R.string.style_section_encoding), style.encoding.toDouble()) { v -> onUpdate { it.copy(encoding = v.toInt()) } }
     }
 }
 
@@ -496,18 +536,48 @@ private fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
 }
 
+private fun formatStyleNumber(value: Double): String =
+    if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
+
 @Composable
-private fun NumberField(label: String, value: Double, onParsed: (Double) -> Unit) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
+private fun NumberField(
+    label: String,
+    value: Double,
+    modifier: Modifier = Modifier.width(96.dp),
+    onParsed: (Double) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf(formatStyleNumber(value)) }
+    LaunchedEffect(value, focused) {
+        if (!focused) {
+            val currentParsed = text.trim().toDoubleOrNull()
+            if (currentParsed == null || currentParsed != value) {
+                text = formatStyleNumber(value)
+            }
+        }
+    }
+    fun commit() {
+        val parsed = text.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+        if (parsed != null) {
+            onParsed(parsed)
+            text = formatStyleNumber(parsed)
+        } else {
+            text = formatStyleNumber(value)
+        }
+    }
     OutlinedTextField(
         value = text,
-        onValueChange = { v ->
-            text = v
-            v.toDoubleOrNull()?.let(onParsed)
-        },
+        onValueChange = { text = it },
         label = { Text(label) },
         singleLine = true,
-        modifier = Modifier.width(96.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { commit(); focusManager.clearFocus() }),
+        modifier = modifier.onFocusChanged { st ->
+            val was = focused
+            focused = st.isFocused
+            if (was && !st.isFocused) commit()
+        },
     )
 }
 
@@ -518,8 +588,31 @@ private fun ToggleChip(label: String, checked: Boolean, onChange: (Boolean) -> U
 
 @Composable
 private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -> Unit) {
+    val focusManager = LocalFocusManager.current
     var expanded by remember { mutableStateOf(false) }
-    var hexInput by remember(color) { mutableStateOf(color.toAssString()) }
+    var hexFocused by remember { mutableStateOf(false) }
+    var hexInput by remember { mutableStateOf(color.toAssString()) }
+    LaunchedEffect(color, hexFocused) {
+        if (!hexFocused) {
+            hexInput = color.toAssString()
+        }
+    }
+    fun commitHex() {
+        val trimmed = hexInput.trim()
+        val parsed = if (trimmed.startsWith("#") && trimmed.length == 7) {
+            trimmed.substring(1).toIntOrNull(16)?.let { rgb ->
+                AssColor((rgb ushr 16) and 0xFF, (rgb ushr 8) and 0xFF, rgb and 0xFF, color.a)
+            }
+        } else {
+            AssColor.parseAssOrNull(trimmed)
+        }
+        if (parsed != null) {
+            onChange(parsed)
+            hexInput = parsed.toAssString()
+        } else {
+            hexInput = color.toAssString()
+        }
+    }
     Column {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -537,20 +630,18 @@ private fun AssColorField(label: String, color: AssColor, onChange: (AssColor) -
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = hexInput,
-                    onValueChange = { raw ->
-                        hexInput = raw
-                        val trimmed = raw.trim()
-                        if (trimmed.startsWith("#") && trimmed.length == 7) {
-                            trimmed.substring(1).toIntOrNull(16)?.let { rgb ->
-                                onChange(AssColor((rgb ushr 16) and 0xFF, (rgb ushr 8) and 0xFF, rgb and 0xFF, color.a))
-                            }
-                        } else {
-                            AssColor.parseAssOrNull(trimmed)?.let(onChange)
-                        }
-                    },
+                    onValueChange = { hexInput = it },
                     label = { Text(stringResource(R.string.style_field_encoding_hint)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { commitHex(); focusManager.clearFocus() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { st ->
+                            val was = hexFocused
+                            hexFocused = st.isFocused
+                            if (was && !st.isFocused) commitHex()
+                        },
                 )
                 ColorChannelSlider("R", color.r) { v -> onChange(AssColor(v, color.g, color.b, color.a)) }
                 ColorChannelSlider("G", color.g) { v -> onChange(AssColor(color.r, v, color.b, color.a)) }

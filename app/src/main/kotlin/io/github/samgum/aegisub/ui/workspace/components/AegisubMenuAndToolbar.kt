@@ -341,52 +341,57 @@ fun DesktopMenuAndToolbar(
 
             HorizontalDivider()
 
-            // 第二行：清爽的快捷图标工具条
+            // 第二行：清爽的快捷图标工具条（右侧标签切换与设置固定，左侧快捷图标可横向滚动）
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ToolbarIconBtn(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.menu_undo), enabled = canUndo, onClick = onUndo)
-                ToolbarIconBtn(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.menu_redo), enabled = canRedo, onClick = onRedo)
-                ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.Movie, stringResource(R.string.menu_tb_open_media), onClick = onPickVideo)
-                ToolbarIconBtn(Icons.Filled.FileDownload, stringResource(R.string.menu_tb_export_file)) { onOpenDialog(WorkspaceDialogType.EXPORT) }
-                ToolbarIconBtn(Icons.Filled.History, stringResource(R.string.menu_tb_history_snapshots)) { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) }
-                ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.Palette, stringResource(R.string.menu_tb_style_manager), onClick = onOpenStyleManager)
-                ToolbarIconBtn(Icons.Filled.Tune, stringResource(R.string.menu_tb_script_properties)) { onOpenDialog(WorkspaceDialogType.PROPERTIES) }
-                ToolbarIconBtn(Icons.Filled.AttachFile, stringResource(R.string.menu_tb_attachments)) { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
-                ToolbarIconBtn(Icons.Filled.FontDownload, stringResource(R.string.menu_tb_fonts_check)) { onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
-                ToolbarIconBtn(Icons.Filled.AspectRatio, stringResource(R.string.menu_tb_resample)) { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
-                ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.FindReplace, stringResource(R.string.menu_tb_find_replace)) { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) }
-                ToolbarIconBtn(Icons.Filled.Schedule, stringResource(R.string.menu_tb_shift_times)) { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) }
-                ToolbarIconBtn(Icons.Filled.SelectAll, stringResource(R.string.menu_tb_select_lines)) { onOpenDialog(WorkspaceDialogType.SELECT_LINES) }
-                ToolbarIconBtn(Icons.Filled.ContentPaste, stringResource(R.string.menu_tb_paste_over)) { onOpenDialog(WorkspaceDialogType.PASTE_OVER) }
-                ToolbarIconBtn(Icons.Filled.Translate, stringResource(R.string.menu_tb_translation_assistant)) { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) }
-                ToolbarIconBtn(Icons.Filled.BookmarkBorder, stringResource(R.string.menu_tb_bookmarks)) { onOpenDialog(WorkspaceDialogType.BOOKMARKS) }
-                ToolbarIconBtn(Icons.Filled.PrecisionManufacturing, stringResource(R.string.menu_tb_automation)) {
-                    onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER)
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ToolbarIconBtn(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.menu_undo), enabled = canUndo, onClick = onUndo)
+                    ToolbarIconBtn(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.menu_redo), enabled = canRedo, onClick = onRedo)
+                    ToolbarDivider()
+                    ToolbarIconBtn(Icons.Filled.Movie, stringResource(R.string.menu_tb_open_media), onClick = onPickVideo)
+                    ToolbarIconBtn(Icons.Filled.FileDownload, stringResource(R.string.menu_tb_export_file)) { onOpenDialog(WorkspaceDialogType.EXPORT) }
+                    ToolbarIconBtn(Icons.Filled.History, stringResource(R.string.menu_tb_history_snapshots)) { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) }
+                    ToolbarDivider()
+                    ToolbarIconBtn(Icons.Filled.Palette, stringResource(R.string.menu_tb_style_manager), onClick = onOpenStyleManager)
+                    ToolbarIconBtn(Icons.Filled.Tune, stringResource(R.string.menu_tb_script_properties)) { onOpenDialog(WorkspaceDialogType.PROPERTIES) }
+                    ToolbarIconBtn(Icons.Filled.AttachFile, stringResource(R.string.menu_tb_attachments)) { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) }
+                    ToolbarIconBtn(Icons.Filled.FontDownload, stringResource(R.string.menu_tb_fonts_check)) { onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) }
+                    ToolbarIconBtn(Icons.Filled.AspectRatio, stringResource(R.string.menu_tb_resample)) { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) }
+                    ToolbarDivider()
+                    ToolbarIconBtn(Icons.Filled.FindReplace, stringResource(R.string.menu_tb_find_replace)) { onOpenDialog(WorkspaceDialogType.FIND_REPLACE) }
+                    ToolbarIconBtn(Icons.Filled.Schedule, stringResource(R.string.menu_tb_shift_times)) { onOpenDialog(WorkspaceDialogType.SHIFT_TIMES) }
+                    ToolbarIconBtn(Icons.Filled.SelectAll, stringResource(R.string.menu_tb_select_lines)) { onOpenDialog(WorkspaceDialogType.SELECT_LINES) }
+                    ToolbarIconBtn(Icons.Filled.ContentPaste, stringResource(R.string.menu_tb_paste_over)) { onOpenDialog(WorkspaceDialogType.PASTE_OVER) }
+                    ToolbarIconBtn(Icons.Filled.Translate, stringResource(R.string.menu_tb_translation_assistant)) { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) }
+                    ToolbarIconBtn(Icons.Filled.BookmarkBorder, stringResource(R.string.menu_tb_bookmarks)) { onOpenDialog(WorkspaceDialogType.BOOKMARKS) }
+                    ToolbarIconBtn(Icons.Filled.PrecisionManufacturing, stringResource(R.string.menu_tb_automation)) {
+                        onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER)
+                    }
+                    ToolbarDivider()
+                    ToolbarIconBtn(Icons.Filled.AutoFixHigh, stringResource(R.string.menu_tb_fix_common_errors), tintPrimary = true) {
+                        onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS)
+                    }
+                    ToolbarIconBtn(Icons.Filled.MusicNote, stringResource(R.string.menu_tb_lyric_scroll), tintPrimary = true) {
+                        onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL)
+                    }
+                    ToolbarIconBtn(Icons.Filled.Spellcheck, stringResource(R.string.menu_tb_cjk_tools)) {
+                        onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT)
+                    }
+                    ToolbarIconBtn(Icons.Filled.AutoAwesome, stringResource(R.string.menu_tb_ai_assistant), tintPrimary = true) {
+                        onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS)
+                    }
                 }
-                ToolbarDivider()
-                ToolbarIconBtn(Icons.Filled.AutoFixHigh, stringResource(R.string.menu_tb_fix_common_errors), tintPrimary = true) {
-                    onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS)
-                }
-                ToolbarIconBtn(Icons.Filled.MusicNote, stringResource(R.string.menu_tb_lyric_scroll), tintPrimary = true) {
-                    onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL)
-                }
-                ToolbarIconBtn(Icons.Filled.Spellcheck, stringResource(R.string.menu_tb_cjk_tools)) {
-                    onOpenDialog(WorkspaceDialogType.SGMY_CHINESE_CONVERT)
-                }
-                ToolbarIconBtn(Icons.Filled.AutoAwesome, stringResource(R.string.menu_tb_ai_assistant), tintPrimary = true) {
-                    onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS)
-                }
-
-                Spacer(Modifier.weight(1f))
 
                 TextButton(
                     onClick = onCycleTagMode,
@@ -509,11 +514,15 @@ fun StudioToolboxSheet(
             ToolboxGroupTitle(stringResource(R.string.menu_grp_automation))
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_tb_automation) to { onOpenDialog(WorkspaceDialogType.AUTOMATION_MANAGER) },
-                stringResource(R.string.menu_tb_lyric_scroll) to { onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) },
+                stringResource(R.string.menu_toolbox_lua_automation) to { onOpenDialog(WorkspaceDialogType.LUA_AUTOMATION) },
             )
             ToolboxTwoColumnRow(
+                stringResource(R.string.menu_tb_lyric_scroll) to { onOpenDialog(WorkspaceDialogType.SGMY_LYRIC_SCROLL) },
                 stringResource(R.string.menu_tb_fix_common_errors) to { onOpenDialog(WorkspaceDialogType.SGMY_FIX_COMMON_ERRORS) },
+            )
+            ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_ai_polish) to { onOpenDialog(WorkspaceDialogType.SGMY_AI_ANALYSIS) },
+                stringResource(R.string.menu_toolbox_font_picker) to { onOpenDialog(WorkspaceDialogType.FONT_PICKER) },
             )
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_karaoke_gen) to { onOpenDialog(WorkspaceDialogType.KARAOKE_GENERATOR) },
@@ -541,39 +550,74 @@ fun StudioToolboxSheet(
             )
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_timing_post) to { onOpenDialog(WorkspaceDialogType.TIMING_POST_PROCESS) },
-                stringResource(R.string.menu_toolbox_stitch_overlap) to { onOpenDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) },
+                stringResource(R.string.menu_toolbox_stitch_timings) to { onOpenDialog(WorkspaceDialogType.SGMY_STITCH_TIMINGS) },
             )
             ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_style_overlap) to { onOpenDialog(WorkspaceDialogType.SGMY_STYLE_OVERLAP) },
                 stringResource(R.string.menu_toolbox_select_lines) to { onOpenDialog(WorkspaceDialogType.SELECT_LINES) },
-                stringResource(R.string.menu_tb_paste_over) to { onOpenDialog(WorkspaceDialogType.PASTE_OVER) },
             )
             ToolboxTwoColumnRow(
+                stringResource(R.string.menu_tb_paste_over) to { onOpenDialog(WorkspaceDialogType.PASTE_OVER) },
                 stringResource(R.string.menu_toolbox_sort_lines) to { onOpenDialog(WorkspaceDialogType.SORT_LINES) },
-                stringResource(R.string.menu_toolbox_framerate_bookmarks) to { onOpenDialog(WorkspaceDialogType.FRAMERATE_CONVERT) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_framerate) to { onOpenDialog(WorkspaceDialogType.FRAMERATE_CONVERT) },
+                stringResource(R.string.menu_toolbox_bookmarks) to { onOpenDialog(WorkspaceDialogType.BOOKMARKS) },
             )
 
             ToolboxGroupTitle(stringResource(R.string.menu_grp_export))
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_tb_style_manager) to onOpenStyleManager,
-                stringResource(R.string.menu_toolbox_style_translation) to { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) },
+                stringResource(R.string.menu_toolbox_styling_assistant) to { onOpenDialog(WorkspaceDialogType.STYLING_ASSISTANT) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_translation_assistant) to { onOpenDialog(WorkspaceDialogType.TRANSLATION_ASSISTANT) },
+                stringResource(R.string.menu_toolbox_style_replace) to { onOpenDialog(WorkspaceDialogType.STYLE_REPLACE) },
             )
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_dummy_video) to { onOpenDialog(WorkspaceDialogType.DUMMY_VIDEO) },
-                stringResource(R.string.menu_toolbox_jump_details) to { onOpenDialog(WorkspaceDialogType.JUMP_TO) },
+                stringResource(R.string.menu_toolbox_jump_to) to { onOpenDialog(WorkspaceDialogType.JUMP_TO) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_video_details) to { onOpenDialog(WorkspaceDialogType.VIDEO_DETAILS) },
+                stringResource(R.string.menu_toolbox_mkv_import) to { onOpenDialog(WorkspaceDialogType.MKV_IMPORT) },
             )
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_attachments) to { onOpenDialog(WorkspaceDialogType.ATTACHMENTS) },
-                stringResource(R.string.menu_toolbox_props_fonts) to { onOpenDialog(WorkspaceDialogType.PROPERTIES) },
+                stringResource(R.string.menu_toolbox_properties) to { onOpenDialog(WorkspaceDialogType.PROPERTIES) },
+            )
+            ToolboxTwoColumnRow(
+                stringResource(R.string.menu_toolbox_fonts_collector) to { onOpenDialog(WorkspaceDialogType.FONTS_COLLECTOR) },
+                stringResource(R.string.menu_tb_resample) to { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) },
             )
             val tagLabel = when (tagDisplayMode) {
                 TagDisplayMode.SHOW_TAGS -> stringResource(R.string.menu_toolbox_tag_show)
                 TagDisplayMode.SIMPLIFY_TAGS -> stringResource(R.string.menu_toolbox_tag_simplify)
                 TagDisplayMode.HIDE_TAGS -> stringResource(R.string.menu_toolbox_tag_hide)
             }
-            ToolboxTwoColumnRow(
-                tagLabel to onCycleTagMode,
-                stringResource(R.string.menu_tb_resample) to { onOpenDialog(WorkspaceDialogType.RESAMPLE_RESOLUTION) },
-            )
+            io.github.samgum.aegisub.feature.preview.components.LibassAvailability.warmUp()
+            val libassReady = io.github.samgum.aegisub.feature.preview.components.LibassAvailability.ready
+            val libassCtx = androidx.compose.ui.platform.LocalContext.current
+            if (libassReady) {
+                val exactOn = io.github.samgum.aegisub.feature.preview.components.LibassPrefs.enabled
+                val exactLabel = stringResource(
+                    if (exactOn) R.string.menu_toolbox_exact_preview_on else R.string.menu_toolbox_exact_preview_off,
+                )
+                ToolboxTwoColumnRow(
+                    tagLabel to onCycleTagMode,
+                    exactLabel to {
+                        io.github.samgum.aegisub.feature.preview.components.LibassPrefs.setEnabled(
+                            libassCtx.applicationContext,
+                            !exactOn,
+                        )
+                    },
+                )
+            } else {
+                ToolboxTwoColumnRow(
+                    tagLabel to onCycleTagMode,
+                    right = null,
+                )
+            }
             ToolboxTwoColumnRow(
                 stringResource(R.string.menu_toolbox_export) to { onOpenDialog(WorkspaceDialogType.EXPORT) },
                 stringResource(R.string.menu_toolbox_history) to { onOpenDialog(WorkspaceDialogType.HISTORY_SNAPSHOTS) },
@@ -594,7 +638,7 @@ private fun ToolboxGroupTitle(title: String) {
 @Composable
 private fun ToolboxTwoColumnRow(
     left: Pair<String, () -> Unit>,
-    right: Pair<String, () -> Unit>,
+    right: Pair<String, () -> Unit>?,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
@@ -606,14 +650,18 @@ private fun ToolboxTwoColumnRow(
                 Text(left.first, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).height(44.dp).clickable(onClick = right.second),
-        ) {
-            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                Text(right.first, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (right != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).height(44.dp).clickable(onClick = right.second),
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(right.first, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+        } else {
+            Spacer(Modifier.weight(1f))
         }
     }
 }

@@ -35,9 +35,9 @@ class SettingsViewModel @Inject constructor(
         .map { it.themeMode }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
 
-    val langCode: StateFlow<String> = repo.settings
+    val langCode: StateFlow<String?> = repo.settings
         .map { it.langCode }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "system")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { repo.setThemeMode(mode) }
     fun setExportPrecision(precision: TimePrecision) = viewModelScope.launch { repo.setExportPrecision(precision) }
@@ -64,19 +64,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setAiEnabled(enabled: Boolean) {
-        val cur = userSettings.value
         viewModelScope.launch {
-            repo.updateAiConfig(
-                enabled = enabled,
-                providerIndex = cur.aiProviderIndex,
-                baseUrl = cur.aiBaseUrl,
-                model = cur.aiModel,
-                targetLang = cur.aiTargetLang,
-                temperature = cur.aiTemperature,
-                maxTokens = cur.aiMaxTokens,
-                thinking = cur.aiThinking,
-                cacheSession = cur.aiCacheSession,
-            )
+            repo.setAiEnabled(enabled)
         }
     }
 

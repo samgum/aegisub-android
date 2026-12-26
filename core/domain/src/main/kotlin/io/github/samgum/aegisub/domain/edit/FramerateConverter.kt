@@ -3,6 +3,7 @@ package io.github.samgum.aegisub.domain.edit
 import io.github.samgum.aegisub.domain.model.AssEvent
 import io.github.samgum.aegisub.domain.time.SubTime
 import kotlin.math.floor
+import kotlin.math.roundToLong
 
 /**
  * 变换帧率（复刻桌面 Aegisub 的导出过滤器 "Transform Framerate"，`src/export_framerate.cpp`）。
@@ -65,13 +66,19 @@ object FramerateConverter {
         text = Regex("""\\fade\(([^)]*)\)""").replace(text) { m ->
             val p = m.groupValues[1].split(',').map { it.trim() }
             if (p.size == 7) {
-                "\\fade(${p[0]},${p[1]},${p[2]},${convStart(p[3].toLong())},${convStart(p[4].toLong())},${convStart(p[5].toLong())},${convStart(p[6].toLong())})"
+                val t1 = p[3].toDoubleOrNull()?.roundToLong() ?: return@replace m.value
+                val t2 = p[4].toDoubleOrNull()?.roundToLong() ?: return@replace m.value
+                val t3 = p[5].toDoubleOrNull()?.roundToLong() ?: return@replace m.value
+                val t4 = p[6].toDoubleOrNull()?.roundToLong() ?: return@replace m.value
+                "\\fade(${p[0]},${p[1]},${p[2]},${convStart(t1)},${convStart(t2)},${convStart(t3)},${convStart(t4)})"
             } else m.value
         }
         text = Regex("""\\move\(([^)]*)\)""").replace(text) { m ->
             val p = m.groupValues[1].split(',').map { it.trim() }
             if (p.size == 6) {
-                "\\move(${p[0]},${p[1]},${p[2]},${p[3]},${convStart(p[4].toLong())},${convEnd(p[5].toLong())})"
+                val t1 = p[4].toDoubleOrNull()?.roundToLong() ?: return@replace m.value
+                val t2 = p[5].toDoubleOrNull()?.roundToLong() ?: return@replace m.value
+                "\\move(${p[0]},${p[1]},${p[2]},${p[3]},${convStart(t1)},${convEnd(t2)})"
             } else m.value
         }
         text = Regex("""\\t\((\d+)\s*,\s*(\d+)\s*,""").replace(text) { m ->

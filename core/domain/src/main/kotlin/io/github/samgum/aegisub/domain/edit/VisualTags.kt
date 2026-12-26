@@ -311,7 +311,7 @@ object VisualTags {
 
     fun setBlur(text: String, strength: Double): String {
         val re = Regex("""\\blur\d+(?:\.\d+)?""")
-        val formatted = if (strength % 1.0 == 0.0) strength.toInt().toString() else "%.1f".format(strength)
+        val formatted = if (strength % 1.0 == 0.0) strength.toInt().toString() else String.format(java.util.Locale.US, "%.1f", strength)
         val tag = "\\blur$formatted"
         return if (re.containsMatchIn(text)) text.replace(re) { tag } else insertTag(text, tag)
     }

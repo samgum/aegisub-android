@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +99,7 @@ import io.github.samgum.aegisub.feature.preview.PlaybackState
 import io.github.samgum.aegisub.feature.preview.components.AegisubAudioBox
 import io.github.samgum.aegisub.ui.input.CommitTextField
 import io.github.samgum.aegisub.ui.input.InputParse
+import io.github.samgum.aegisub.ui.theme.LocalIsDarkTheme
 
 /**
  * 音频打轴操作台：清爽的主打轴按钮 + 次级试听菜单 + 可捏合/滚轮缩放波形频谱画布。
@@ -140,109 +140,116 @@ fun AudioTimingDeck(
     var moreTimingMenu by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        // 整洁易读的打轴控制条（高频按钮突出，次级切点试听收纳进菜单）
+        // 整洁易读的打轴控制条（高频按钮突出，次级切点试听收纳进菜单；缩放控件固定在右侧）
         Row(
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            IconButton(onClick = onSelectPrev, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.edit_prev_line), modifier = Modifier.size(19.dp))
-            }
-
-            Button(
-                onClick = onSetStartToPos,
-                enabled = activeEvent != null,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
+            Row(
+                Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(stringResource(R.string.edit_set_start), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            }
+                IconButton(onClick = onSelectPrev, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.edit_prev_line), modifier = Modifier.size(19.dp))
+                }
 
-            FilledTonalButton(
-                onClick = onPlayActiveLine,
-                enabled = activeEvent != null,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(2.dp))
-                Text(stringResource(R.string.edit_play_line), style = MaterialTheme.typography.labelMedium)
-            }
-
-            Button(
-                onClick = onSetEndToPos,
-                enabled = activeEvent != null,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
-                modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
-            ) {
-                Text(stringResource(R.string.edit_set_end), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            }
-
-            IconButton(onClick = onSelectNext, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
-                Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.edit_next_line), modifier = Modifier.size(19.dp))
-            }
-
-            FilterChip(
-                selected = showSpectrogram,
-                onClick = { showSpectrogram = !showSpectrogram },
-                label = { Text(stringResource(if (showSpectrogram) R.string.edit_spectrogram else R.string.edit_waveform), style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.height(30.dp),
-            )
-
-            FilterChip(
-                selected = karaokeMode,
-                onClick = { karaokeMode = !karaokeMode },
-                label = { Text(stringResource(R.string.edit_karaoke_split), style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.height(30.dp),
-            )
-
-            Box {
-                IconButton(
-                    onClick = { moreTimingMenu = true },
-                    modifier = Modifier.size(30.dp).pointerHoverIcon(PointerIcon.Hand),
+                Button(
+                    onClick = onSetStartToPos,
+                    enabled = activeEvent != null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
                 ) {
-                    Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.edit_more_timing), modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.edit_set_start), style = MaterialTheme.typography.labelMedium, color = Color.White)
                 }
-                DropdownMenu(expanded = moreTimingMenu, onDismissRequest = { moreTimingMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_add_lead_in)) }, onClick = { moreTimingMenu = false; onAddLeadIn() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_add_lead_out)) }, onClick = { moreTimingMenu = false; onAddLeadOut() })
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_first_half_sec)) }, onClick = { moreTimingMenu = false; onPlayFirst500() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_last_half_sec)) }, onClick = { moreTimingMenu = false; onPlayLast500() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_before_cut)) }, onClick = { moreTimingMenu = false; onPlayBefore() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_after_cut)) }, onClick = { moreTimingMenu = false; onPlayAfter() })
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (autoScroll) R.string.edit_autoscroll_on else R.string.edit_autoscroll_off)) },
-                        onClick = { autoScroll = !autoScroll; moreTimingMenu = false },
-                    )
+
+                FilledTonalButton(
+                    onClick = onPlayActiveLine,
+                    enabled = activeEvent != null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text(stringResource(R.string.edit_play_line), style = MaterialTheme.typography.labelMedium)
+                }
+
+                Button(
+                    onClick = onSetEndToPos,
+                    enabled = activeEvent != null,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                    modifier = Modifier.height(32.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Text(stringResource(R.string.edit_set_end), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+
+                IconButton(onClick = onSelectNext, modifier = Modifier.size(32.dp).pointerHoverIcon(PointerIcon.Hand)) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.edit_next_line), modifier = Modifier.size(19.dp))
+                }
+
+                FilterChip(
+                    selected = showSpectrogram,
+                    onClick = { showSpectrogram = !showSpectrogram },
+                    label = { Text(stringResource(if (showSpectrogram) R.string.edit_spectrogram else R.string.edit_waveform), style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(30.dp),
+                )
+
+                FilterChip(
+                    selected = karaokeMode,
+                    onClick = { karaokeMode = !karaokeMode },
+                    label = { Text(stringResource(R.string.edit_karaoke_split), style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(30.dp),
+                )
+
+                Box {
+                    IconButton(
+                        onClick = { moreTimingMenu = true },
+                        modifier = Modifier.size(30.dp).pointerHoverIcon(PointerIcon.Hand),
+                    ) {
+                        Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.edit_more_timing), modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = moreTimingMenu, onDismissRequest = { moreTimingMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.edit_add_lead_in)) }, onClick = { moreTimingMenu = false; onAddLeadIn() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.edit_add_lead_out)) }, onClick = { moreTimingMenu = false; onAddLeadOut() })
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_first_half_sec)) }, onClick = { moreTimingMenu = false; onPlayFirst500() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_last_half_sec)) }, onClick = { moreTimingMenu = false; onPlayLast500() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_before_cut)) }, onClick = { moreTimingMenu = false; onPlayBefore() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.edit_play_after_cut)) }, onClick = { moreTimingMenu = false; onPlayAfter() })
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (autoScroll) R.string.edit_autoscroll_on else R.string.edit_autoscroll_off)) },
+                            onClick = { autoScroll = !autoScroll; moreTimingMenu = false },
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
-            IconButton(
-                onClick = { windowSpanMs = (windowSpanMs * 2 / 3).coerceAtLeast(2_000L) },
-                modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-            ) {
-                Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.edit_zoom_in_time), modifier = Modifier.size(16.dp))
-            }
-            Text(
-                "${windowSpanMs / 1000}s",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconButton(
-                onClick = { windowSpanMs = (windowSpanMs * 3 / 2).coerceAtMost(60_000L) },
-                modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
-            ) {
-                Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.edit_zoom_out_time), modifier = Modifier.size(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(
+                    onClick = { windowSpanMs = (windowSpanMs * 2 / 3).coerceAtLeast(2_000L) },
+                    modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.edit_zoom_in_time), modifier = Modifier.size(16.dp))
+                }
+                Text(
+                    "${windowSpanMs / 1000}s",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                IconButton(
+                    onClick = { windowSpanMs = (windowSpanMs * 3 / 2).coerceAtMost(60_000L) },
+                    modifier = Modifier.size(28.dp).pointerHoverIcon(PointerIcon.Hand),
+                ) {
+                    Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.edit_zoom_out_time), modifier = Modifier.size(16.dp))
+                }
             }
         }
 
@@ -324,68 +331,72 @@ fun AegisubSubsEditBox(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // 顶部简洁状态与开关栏
+            // 顶部简洁状态与开关栏（右侧关键按钮固定，左侧属性可横向滚动）
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box {
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box {
+                        FilterChip(
+                            selected = true,
+                            onClick = { styleDropdownOpen = true },
+                            label = { Text(event.style, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(28.dp),
+                        )
+                        DropdownMenu(expanded = styleDropdownOpen, onDismissRequest = { styleDropdownOpen = false }) {
+                            styles.forEach { st ->
+                                DropdownMenuItem(
+                                    text = { Text(st.name) },
+                                    onClick = { onStyleChange(st.name); styleDropdownOpen = false },
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        "${event.start.toAssString(false)} – ${event.end.toAssString(false)} (${"%.1f".format(event.durationMs / 1000.0)}s)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
                     FilterChip(
-                        selected = true,
-                        onClick = { styleDropdownOpen = true },
-                        label = { Text(event.style, style = MaterialTheme.typography.labelSmall) },
+                        selected = event.comment,
+                        onClick = { onCommentChange(!event.comment) },
+                        label = { Text(stringResource(R.string.edit_comment), style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.height(28.dp),
                     )
-                    DropdownMenu(expanded = styleDropdownOpen, onDismissRequest = { styleDropdownOpen = false }) {
-                        styles.forEach { st ->
-                            DropdownMenuItem(
-                                text = { Text(st.name) },
-                                onClick = { onStyleChange(st.name); styleDropdownOpen = false },
+
+                    if (compactMode) {
+                        IconButton(
+                            onClick = { showDetailFields = !showDetailFields },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Tune,
+                                contentDescription = stringResource(R.string.edit_timing_margins_props),
+                                tint = if (showDetailFields) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { showFormatStrip = !showFormatStrip },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.FormatSize,
+                                contentDescription = stringResource(R.string.edit_text_format_color),
+                                tint = if (showFormatStrip) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
-
-                Text(
-                    "${event.start.toAssString(false)} – ${event.end.toAssString(false)} (${"%.1f".format(event.durationMs / 1000.0)}s)",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                FilterChip(
-                    selected = event.comment,
-                    onClick = { onCommentChange(!event.comment) },
-                    label = { Text(stringResource(R.string.edit_comment), style = MaterialTheme.typography.labelSmall) },
-                    modifier = Modifier.height(28.dp),
-                )
-
-                if (compactMode) {
-                    IconButton(
-                        onClick = { showDetailFields = !showDetailFields },
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Tune,
-                            contentDescription = stringResource(R.string.edit_timing_margins_props),
-                            tint = if (showDetailFields) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { showFormatStrip = !showFormatStrip },
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.FormatSize,
-                            contentDescription = stringResource(R.string.edit_text_format_color),
-                            tint = if (showFormatStrip) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.weight(1f))
 
                 // 字数与溢出提示（仅正常显示精简字数，溢出时变红）
                 val isOver = overflowResult?.isOverflowing == true
@@ -589,31 +600,59 @@ fun AegisubSubsEditBox(
             }
 
             // 台词输入框：支持键盘 Enter 提交下一句、Shift+Enter 插入 \N、Ctrl+B/I/U 快捷加粗斜体
-            val darkTheme = isSystemInDarkTheme()
-            var selection by remember(event.id) { mutableStateOf(TextRange(event.text.length)) }
+            val darkTheme = LocalIsDarkTheme.current
+            var tfv by remember(event.id) { mutableStateOf(TextFieldValue(event.text, TextRange(event.text.length))) }
+            if (event.text != tfv.text) {
+                tfv = tfv.copy(
+                    text = event.text,
+                    selection = TextRange(
+                        tfv.selection.start.coerceIn(0, event.text.length),
+                        tfv.selection.end.coerceIn(0, event.text.length),
+                    ),
+                    composition = null,
+                )
+            }
             fun insertAtSelection(insert: String) {
-                val s = selection.min.coerceIn(0, event.text.length)
-                val e = selection.max.coerceIn(0, event.text.length)
-                onTextChange(event.text.substring(0, s) + insert + event.text.substring(e))
-                selection = TextRange(s + insert.length)
+                val s = tfv.selection.min.coerceIn(0, event.text.length)
+                val e = tfv.selection.max.coerceIn(0, event.text.length)
+                val nextText = event.text.substring(0, s) + insert + event.text.substring(e)
+                tfv = TextFieldValue(nextText, TextRange(s + insert.length))
+                onTextChange(nextText)
             }
             fun toggleInlineFlag(flag: String) {
-                val s = selection.min.coerceIn(0, event.text.length)
-                val e = selection.max.coerceIn(0, event.text.length)
+                val s = tfv.selection.min.coerceIn(0, event.text.length)
+                val e = tfv.selection.max.coerceIn(0, event.text.length)
                 if (e > s) {
                     // 与桌面 Aegisub 一致：有选区时用 {\x1}…{\x0} 包住选中文本
-                    onTextChange(event.text.substring(0, s) + "{\\${flag}1}" + event.text.substring(s, e) + "{\\${flag}0}" + event.text.substring(e))
-                    selection = TextRange(s, e + 10)
+                    val nextText = event.text.substring(0, s) + "{\\${flag}1}" + event.text.substring(s, e) + "{\\${flag}0}" + event.text.substring(e)
+                    tfv = TextFieldValue(nextText, TextRange(s, e + 10))
+                    onTextChange(nextText)
                 } else {
-                    onTextChange(VisualTags.setInlineToggle(event.text, flag, !event.text.contains("\\${flag}1")))
+                    val nextText = VisualTags.setInlineToggle(event.text, flag, !event.text.contains("\\${flag}1"))
+                    tfv = tfv.copy(
+                        text = nextText,
+                        selection = TextRange(
+                            tfv.selection.start.coerceIn(0, nextText.length),
+                            tfv.selection.end.coerceIn(0, nextText.length),
+                        ),
+                        composition = null,
+                    )
+                    onTextChange(nextText)
                 }
             }
             OutlinedTextField(
-                value = TextFieldValue(event.text, selection.let { if (it.max <= event.text.length) it else androidx.compose.ui.text.TextRange(event.text.length) }),
-                onValueChange = { tfv ->
+                value = tfv,
+                onValueChange = { incoming ->
                     // 软键盘的回车会插入真实换行；ASS 正文必须是单行，转换为 \N（与桌面 Shift+Enter 一致）
-                    selection = tfv.selection
-                    onTextChange(AssEvent.serializeText(tfv.text))
+                    val serialized = AssEvent.serializeText(incoming.text)
+                    tfv = if (serialized == incoming.text) {
+                        incoming
+                    } else {
+                        val delta = serialized.length - incoming.text.length
+                        val nextPos = (incoming.selection.end + delta).coerceIn(0, serialized.length)
+                        TextFieldValue(serialized, TextRange(nextPos))
+                    }
+                    onTextChange(serialized)
                 },
                 visualTransformation = remember(darkTheme) { AssSyntaxVisualTransformation(darkTheme) },
                 textStyle = MaterialTheme.typography.bodyMedium,

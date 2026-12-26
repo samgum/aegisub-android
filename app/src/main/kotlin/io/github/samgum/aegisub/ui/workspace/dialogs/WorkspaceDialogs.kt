@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -277,6 +278,7 @@ fun WorkspaceDialogHost(
             events = script.events,
             onJumpToEvent = { id -> viewModel.selectEvent(id) },
             onFixEventText = { id, newText -> viewModel.updateEventText(id, newText) },
+            onFixAllEventTexts = viewModel::updateEventsTextBatch,
             onDismiss = dismiss,
         )
 
@@ -376,7 +378,9 @@ fun WorkspaceDialogHost(
 
         WorkspaceDialogType.STYLING_ASSISTANT -> {
             val ev = activeEvent ?: script.events.firstOrNull()
-            if (ev == null) dismiss() else {
+            if (ev == null) {
+                LaunchedEffect(Unit) { dismiss() }
+            } else {
                 val pos = script.events.indexOfFirst { it.id == ev.id }.coerceAtLeast(0)
                 StylingAssistantSheet(
                     event = ev,
@@ -396,7 +400,9 @@ fun WorkspaceDialogHost(
 
         WorkspaceDialogType.TRANSLATION_ASSISTANT -> {
             val ev = activeEvent ?: script.events.firstOrNull()
-            if (ev == null) dismiss() else {
+            if (ev == null) {
+                LaunchedEffect(Unit) { dismiss() }
+            } else {
                 val pos = script.events.indexOfFirst { it.id == ev.id }.coerceAtLeast(0)
                 TranslationAssistantSheet(
                     event = ev,

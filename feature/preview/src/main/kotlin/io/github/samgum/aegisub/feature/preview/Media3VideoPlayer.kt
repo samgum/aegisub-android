@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToLong
 import javax.inject.Inject
 
 /**
@@ -78,7 +79,6 @@ class Media3VideoPlayer @Inject constructor(
                 if (isPlaying) {
                     startPolling()
                 } else {
-                    stopAtPositionMs = null
                     stopPolling()
                 }
             }
@@ -172,6 +172,7 @@ class Media3VideoPlayer @Inject constructor(
     }
 
     override fun setMedia(uri: String) {
+        stopPolling()
         stopDummyClock()
         stopAtPositionMs = null
         _state.value = _state.value.copy(
@@ -186,6 +187,7 @@ class Media3VideoPlayer @Inject constructor(
             colorInfoLabel = "",
             errorMessage = null,
         )
+        exoPlayer.playbackParameters = PlaybackParameters(_state.value.speed, 1.0f)
         exoPlayer.setMediaItem(MediaItem.fromUri(uri))
         exoPlayer.prepare()
     }
@@ -213,6 +215,7 @@ class Media3VideoPlayer @Inject constructor(
             positionMs = _state.value.positionMs.coerceIn(0L, durationMs.coerceAtLeast(1_000L)),
             isHdr = false,
             colorInfoLabel = "Dummy Video",
+            errorMessage = null,
             dummyColorArgb = colorArgb,
             dummyCheckerboard = checkerboard,
         )
@@ -239,7 +242,7 @@ class Media3VideoPlayer @Inject constructor(
             startDummyClock()
         } else {
             exoPlayer.seekTo(safeStart)
-            updatePosition()
+            _state.value = _state.value.copy(positionMs = safeStart)
             exoPlayer.play()
         }
     }
@@ -276,7 +279,7 @@ class Media3VideoPlayer @Inject constructor(
     override fun seekNextFrame() {
         stopAtPositionMs = null
         val fps = _state.value.fps.let { if (it > 0f) it else 23.976f }
-        val frameMs = (1000.0f / fps).toLong().coerceAtLeast(1L)
+        val frameMs = (1000.0 / fps).roundToLong().coerceAtLeast(1L)
         if (_state.value.isDummyVideo) {
             stopDummyClock()
             val maxPos = _state.value.durationMs.coerceAtLeast(0L)
@@ -294,7 +297,7 @@ class Media3VideoPlayer @Inject constructor(
     override fun seekPreviousFrame() {
         stopAtPositionMs = null
         val fps = _state.value.fps.let { if (it > 0f) it else 23.976f }
-        val frameMs = (1000.0f / fps).toLong().coerceAtLeast(1L)
+        val frameMs = (1000.0 / fps).roundToLong().coerceAtLeast(1L)
         if (_state.value.isDummyVideo) {
             stopDummyClock()
             _state.value = _state.value.copy(positionMs = (_state.value.positionMs - frameMs).coerceAtLeast(0L))

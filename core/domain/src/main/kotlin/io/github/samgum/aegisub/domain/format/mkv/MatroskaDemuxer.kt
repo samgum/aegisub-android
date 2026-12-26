@@ -100,13 +100,33 @@ object MatroskaDemuxer {
             return out
         }
 
+        private val skipBuf = ByteArray(8192)
+
         fun skip(n: Long) {
             var remaining = n
             while (remaining > 0) {
-                if (input.read() < 0) throw EOFException()
-                remaining--
-                position++
+                val skipped = input.skip(remaining)
+                if (skipped > 0) {
+                    remaining -= skipped
+                    position += skipped
+                } else {
+                    val r = input.read(skipBuf, 0, minOf(remaining, skipBuf.size.toLong()).toInt())
+                    if (r < 0) throw EOFException()
+                    remaining -= r
+                    position += r
+                }
             }
+        }
+
+        /** 读取无符号变长整数（返回 value 与消费字节数）。 */
+        fun readVint(): Pair<Long, Int> {
+            val first = readByte()
+            val len = lengthOf(first)
+            require(len in 1..8) { "Invalid vint length $len at $position" }
+            val keep = (1 shl (8 - len)) - 1
+            var value = (first and keep).toLong()
+            for (i in 1 until len) value = (value shl 8) or readByte().toLong()
+            return value to len
         }
 
         /** 首字节前导零个数 → vint 总长度（1..8）。 */
@@ -210,10 +230,11 @@ object MatroskaDemuxer {
             val nextStart = sorted.getOrNull(i + 1)?.first?.timeMs
             // 结束时间上限：下一块开始 / 文件结尾
             val limit = nextStart ?: st.durationMs.takeIf { it > start }
-            val duration = explicit?.candidates()
-                // mkvtoolnix 按 TimestampScale 写 BlockDuration，ffmpeg 写的是毫秒：取不超过上限的最大的那个
-                ?.filter { ms -> limit == null || start + ms <= limit }
-                ?.maxOrNull()
+            val candidates = explicit?.candidates().orEmpty()
+            // mkvtoolnix 按 TimestampScale 写 BlockDuration，ffmpeg 写的是毫秒：优先取不超过上限的最大值；
+            // 若显式时长跨越下一块（字幕重叠），仍保留显式 BlockDuration 而非截断到 nextStart
+            val duration = candidates.filter { ms -> limit == null || start + ms <= limit }.maxOrNull()
+                ?: candidates.firstOrNull()
                 ?: limit?.let { it - start }
                 ?: DEFAULT_LAST_CUE_MS
             Cue(start, duration.coerceAtLeast(1L), b.text)
@@ -309,8 +330,20 @@ object MatroskaDemuxer {
             val c = r.nextElement() ?: break
             when (c.id) {
                 ID_TIMESTAMP -> clusterTimeMs = st.toMs(r.readUint(c.size.toInt()))
-                ID_SIMPLE_BLOCK -> parseBlockPayload(r.readBytes(c.size.toInt()), clusterTimeMs)
-                    ?.let { if (it.track == trackFilter) onBlock(it, null) }
+                ID_SIMPLE_BLOCK -> {
+                    if (c.size < 4) {
+                        c.skipPayload(r)
+                    } else {
+                        val (track, trackBytes) = r.readVint()
+                        val remaining = c.size - trackBytes
+                        if (track.toInt() != trackFilter || remaining < 3) {
+                            if (remaining > 0) r.skip(remaining)
+                        } else {
+                            parseBlockRemainder(track.toInt(), r.readBytes(remaining.toInt()), clusterTimeMs, st)
+                                ?.let { onBlock(it, null) }
+                        }
+                    }
+                }
                 ID_BLOCK_GROUP -> readBlockGroup(r, c, clusterTimeMs, st, trackFilter, onBlock)
                 else -> c.skipPayload(r)
             }
@@ -323,7 +356,7 @@ object MatroskaDemuxer {
         while (r.position < el.end) {
             val c = r.nextElement() ?: break
             when (c.id) {
-                ID_BLOCK -> block = parseBlockPayload(r.readBytes(c.size.toInt()), clusterTimeMs)
+                ID_BLOCK -> block = parseBlockPayload(r.readBytes(c.size.toInt()), clusterTimeMs, st)
                 ID_BLOCK_DURATION -> durationMs = BlockDuration(r.readUint(c.size.toInt()), st.timestampScale)
                 else -> c.skipPayload(r)
             }
@@ -332,23 +365,31 @@ object MatroskaDemuxer {
     }
 
     /** 解析 SimpleBlock / Block 负载：轨道号、相对时间码（int16）、标志字节、拼接帧。 */
-    private fun parseBlockPayload(payload: ByteArray, clusterTimeMs: Long): ParsedBlock? {
+    private fun parseBlockPayload(payload: ByteArray, clusterTimeMs: Long, st: State): ParsedBlock? {
         if (payload.size < 4) return null
-        var p = 0
-        val first = payload[p].toInt() and 0xFF
+        val first = payload[0].toInt() and 0xFF
         var len = 1
         var mask = 0x80
         while (mask != 0 && (first and mask) == 0) { len++; mask = mask shr 1 }
         if (len > 8 || len + 3 > payload.size) return null
         var track = (first and (mask - 1)).toLong()
-        p = 1
-        for (i in 1 until len) track = (track shl 8) or (payload[p++].toInt() and 0xFF).toLong()
-        val relTime = (((payload[p].toInt() and 0xFF) shl 8) or (payload[p + 1].toInt() and 0xFF)).toShort().toInt()
-        p += 2
-        val flags = payload[p++].toInt() and 0xFF
-        val frames = splitFrames(payload, p, flags and 0x03)
+        for (i in 1 until len) track = (track shl 8) or (payload[i].toInt() and 0xFF).toLong()
+        return parseBlockRemainder(track.toInt(), payload, clusterTimeMs, st, offset = len)
+    }
+
+    private fun parseBlockRemainder(
+        track: Int,
+        payload: ByteArray,
+        clusterTimeMs: Long,
+        st: State,
+        offset: Int = 0,
+    ): ParsedBlock? {
+        if (offset + 3 > payload.size) return null
+        val relTime = (((payload[offset].toInt() and 0xFF) shl 8) or (payload[offset + 1].toInt() and 0xFF)).toShort().toInt()
+        val flags = payload[offset + 2].toInt() and 0xFF
+        val frames = splitFrames(payload, offset + 3, (flags shr 1) and 0x03)
         val text = frames.joinToString("\n") { String(it, Charsets.UTF_8) }.trimEnd('\r', '\n')
-        return ParsedBlock(track.toInt(), (clusterTimeMs + relTime).coerceAtLeast(0L), text)
+        return ParsedBlock(track, (clusterTimeMs + st.toMs(relTime.toLong())).coerceAtLeast(0L), text)
     }
 
     /** 按 lacing 方式把剩余负载切成帧。 */
@@ -359,40 +400,46 @@ object MatroskaDemuxer {
         if (count <= 0 || count > 4096) return listOf(payload.copyOfRange(p, payload.size))
         val sizes = IntArray(count)
         when (lace) {
-            1 -> { // Xiph：前 count-1 个不带标记的 vint 长度，最后一帧取余下全部
+            1 -> { // Xiph：前 count-1 帧长度以 0xFF 累加直到 < 0xFF，最后一帧取余下全部
                 for (i in 0 until count - 1) {
-                    var size = 0L
+                    var size = 0
                     while (true) {
                         if (p >= payload.size) return listOf(payload.copyOfRange(start, payload.size))
                         val b = payload[p++].toInt() and 0xFF
-                        size = (size shl 7) or (b and 0x7F).toLong()
-                        if (b and 0x80 == 0) break
+                        size += b
+                        if (b < 0xFF) break
                     }
-                    sizes[i] = size.toInt()
+                    sizes[i] = size
                 }
             }
             2 -> { // 固定尺寸
                 val each = (payload.size - p) / count
                 for (i in 0 until count) sizes[i] = each
             }
-            3 -> { // EBML：首帧为标准 vint，后续为带偏置的相对差值
-                val f = payload[p].toInt() and 0xFF
-                var flen = 1
-                var m = 0x80
-                while (m != 0 && (f and m) == 0) { flen++; m = m shr 1 }
-                var v = (f and (m - 1)).toLong()
-                p++
-                for (i in 1 until flen) v = (v shl 8) or (payload[p++].toInt() and 0xFF).toLong()
-                sizes[0] = v.toInt()
-                for (i in 1 until count) {
-                    val g = payload[p].toInt() and 0xFF
-                    var dlen = 1
-                    var dm = 0x80
-                    while (dm != 0 && (g and dm) == 0) { dlen++; dm = dm shr 1 }
-                    var raw = (g and (dm - 1)).toLong()
+            3 -> { // EBML：前 count-1 帧中首帧为标准 vint，后续为带偏置的相对差值
+                if (count > 1) {
+                    if (p >= payload.size) return listOf(payload.copyOfRange(start, payload.size))
+                    val f = payload[p].toInt() and 0xFF
+                    var flen = 1
+                    var m = 0x80
+                    while (m != 0 && (f and m) == 0) { flen++; m = m shr 1 }
+                    if (m == 0 || flen > 8 || p + flen > payload.size) return listOf(payload.copyOfRange(start, payload.size))
+                    var v = (f and (m - 1)).toLong()
                     p++
-                    for (k in 1 until dlen) raw = (raw shl 8) or (payload[p++].toInt() and 0xFF).toLong()
-                    sizes[i] = (sizes[i - 1] + raw - (1L shl (7 * dlen - 1)) + 1).toInt()
+                    for (i in 1 until flen) v = (v shl 8) or (payload[p++].toInt() and 0xFF).toLong()
+                    sizes[0] = v.toInt()
+                    for (i in 1 until count - 1) {
+                        if (p >= payload.size) return listOf(payload.copyOfRange(start, payload.size))
+                        val g = payload[p].toInt() and 0xFF
+                        var dlen = 1
+                        var dm = 0x80
+                        while (dm != 0 && (g and dm) == 0) { dlen++; dm = dm shr 1 }
+                        if (dm == 0 || dlen > 8 || p + dlen > payload.size) return listOf(payload.copyOfRange(start, payload.size))
+                        var raw = (g and (dm - 1)).toLong()
+                        p++
+                        for (k in 1 until dlen) raw = (raw shl 8) or (payload[p++].toInt() and 0xFF).toLong()
+                        sizes[i] = (sizes[i - 1] + raw - (1L shl (7 * dlen - 1)) + 1).toInt()
+                    }
                 }
             }
         }

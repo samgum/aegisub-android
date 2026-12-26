@@ -1,10 +1,13 @@
 package io.github.samgum.aegisub.navigation
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.os.LocaleListCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -13,10 +16,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.feature.editor.navigation.styleEditorScreen
 import io.github.samgum.aegisub.feature.editor.navigation.stylesRoute
 import io.github.samgum.aegisub.ui.about.AboutScreen
 import io.github.samgum.aegisub.ui.home.HomeScreen
+import io.github.samgum.aegisub.ui.home.HomeViewModel
+import io.github.samgum.aegisub.ui.home.readSubtitleFile
 import io.github.samgum.aegisub.ui.settings.SettingsScreen
 import io.github.samgum.aegisub.ui.settings.SettingsViewModel
 import io.github.samgum.aegisub.ui.theme.AegisubTheme
@@ -44,35 +50,58 @@ fun AppNavigation(
     onExternalUriConsumed: () -> Unit = {},
 ) {
     val settings: SettingsViewModel = hiltViewModel()
+    val homeViewModel: HomeViewModel = hiltViewModel()
     val themeMode by settings.themeMode.collectAsStateWithLifecycle()
     val langCode by settings.langCode.collectAsStateWithLifecycle()
 
     LaunchedEffect(langCode) {
-        AppCompatDelegate.setApplicationLocales(
-            when (langCode) {
-                "zh" -> LocaleListCompat.forLanguageTags("zh")
-                "en" -> LocaleListCompat.forLanguageTags("en")
-                else -> LocaleListCompat.getEmptyLocaleList()
-            },
-        )
+        val code = langCode ?: return@LaunchedEffect
+        val target = when (code) {
+            "zh" -> LocaleListCompat.forLanguageTags("zh")
+            "en" -> LocaleListCompat.forLanguageTags("en")
+            else -> LocaleListCompat.getEmptyLocaleList()
+        }
+        if (AppCompatDelegate.getApplicationLocales() != target) {
+            AppCompatDelegate.setApplicationLocales(target)
+        }
     }
 
     AegisubTheme(themeMode) {
         val nav = rememberNavController()
+        val context = LocalContext.current
+        val importFallbackName = stringResource(R.string.home_import_fallback_name)
+
+        LaunchedEffect(externalSubtitleUri) {
+            val uri = externalSubtitleUri ?: return@LaunchedEffect
+            onExternalUriConsumed()
+            runCatching { readSubtitleFile(context, uri) }
+                .onSuccess { (name, content) ->
+                    if (content.isNotBlank()) {
+                        homeViewModel.importSubtitle(name, content, importFallbackName) { id ->
+                            nav.navigate(workspaceRoute(id))
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.message ?: err.javaClass.simpleName,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+        }
+
         NavHost(navController = nav, startDestination = HOME_ROUTE) {
             composable(HOME_ROUTE) {
                 HomeScreen(
-                    externalSubtitleUri = externalSubtitleUri,
-                    onExternalUriConsumed = onExternalUriConsumed,
                     onOpenProject = { id -> nav.navigate(workspaceRoute(id)) },
                     onOpenSettings = { nav.navigate(SETTINGS_ROUTE) },
-                    onOpenAbout = { nav.navigate(ABOUT_ROUTE) },
                 )
             }
 
             composable(
                 route = WORKSPACE_ROUTE_PATTERN,
-                arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+                arguments = listOf(navArgument("projectId") { type = NavType.LongType }),
             ) {
                 WorkspaceScreen(
                     onBack = { nav.popBackStack() },

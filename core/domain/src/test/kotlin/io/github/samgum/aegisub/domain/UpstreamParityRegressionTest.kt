@@ -278,7 +278,7 @@ class UpstreamParityRegressionTest {
 
     @Test fun resample_scales_inline_tags() {
         val out = ResolutionResampler.scaleInlineTags("""{\fs40\fscx150\fscy150\fsp2\bord3\shad1\org(10,20)\clip(0,0,100,100)\pos(10,20)}x""", 2.0, 4.0, true, true)
-        assertEquals("""{\fs160\fscx300\fscy600\fsp4\bord12\shad4\org(20,80)\clip(0,0,200,400)\pos(20,80)}x""", out)
+        assertEquals("""{\fs160\fscx75\fscy150\fsp4\bord12\shad4\org(20,80)\clip(0,0,200,400)\pos(20,80)}x""", out)
     }
 
     // ---------- UUEncode ----------

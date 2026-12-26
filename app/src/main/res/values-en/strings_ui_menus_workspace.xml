@@ -156,6 +156,22 @@
     <string name="menu_toolbox_tag_hide">Tags: hidden</string>
     <string name="menu_toolbox_export">Export subtitles &amp; filters</string>
     <string name="menu_toolbox_history">Version snapshots</string>
+    <string name="menu_toolbox_stitch_timings">Timing stitcher</string>
+    <string name="menu_toolbox_style_overlap">Same-style overlap check</string>
+    <string name="menu_toolbox_framerate">Convert frame rate</string>
+    <string name="menu_toolbox_bookmarks">Time bookmarks</string>
+    <string name="menu_toolbox_styling_assistant">Styling assistant</string>
+    <string name="menu_toolbox_translation_assistant">Translation assistant</string>
+    <string name="menu_toolbox_style_replace">Replace styles in bulk</string>
+    <string name="menu_toolbox_jump_to">Jump to time / frame</string>
+    <string name="menu_toolbox_video_details">Video &amp; timecode details</string>
+    <string name="menu_toolbox_properties">Script properties</string>
+    <string name="menu_toolbox_fonts_collector">Font usage check</string>
+    <string name="menu_toolbox_mkv_import">Import from MKV</string>
+    <string name="menu_toolbox_lua_automation">Run Lua script</string>
+    <string name="menu_toolbox_font_picker">Set line font</string>
+    <string name="menu_toolbox_exact_preview_on">Exact preview (libass): On</string>
+    <string name="menu_toolbox_exact_preview_off">Exact preview (libass): Off</string>
 
     <!-- Workspace (WorkspaceScreen) -->
     <string name="ws_keyframes_exported">Keyframes file exported</string>

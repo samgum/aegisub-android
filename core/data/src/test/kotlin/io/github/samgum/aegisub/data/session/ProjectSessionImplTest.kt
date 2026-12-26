@@ -48,7 +48,7 @@ class ProjectSessionImplTest {
     """.trimIndent()
 
     private fun session(repo: ProjectRepository): ProjectSessionImpl =
-        ProjectSessionImpl(projectId = 42, repo = repo).also { it.start() }
+        ProjectSessionImpl(projectId = 42, repo = repo, computeDispatcher = dispatcher).also { it.start() }
 
     @Test fun loads_script_and_assigns_stable_ids() = runTest(dispatcher) {
         val s = session(FakeRepo(assSample))
@@ -267,7 +267,33 @@ class ProjectSessionImplTest {
         assertEquals("Default", s.script.value!!.styles.first().name)
     }
 
-    private class FakeRepo(
+    @Test fun edit_during_in_flight_save_keeps_session_dirty() = runTest(dispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val repo = object : FakeRepo(assSample) {
+            override suspend fun updateContent(id: Long, content: String, now: Long) {
+                if (saved.isEmpty()) gate.await()
+                super.updateContent(id, content, now)
+            }
+        }
+        val s = session(repo)
+        advanceUntilIdle()
+        val id = s.script.value!!.events.first().id
+        s.editEvent(id) { it.copy(text = "First") }
+        s.flush()
+        // 让第一次 save 挂起在 repo.updateContent 上
+        advanceTimeBy(1)
+        // 保存进行期间再次编辑
+        s.editEvent(id) { it.copy(text = "Second") }
+        // 放行第一次保存
+        gate.complete(Unit)
+        advanceUntilIdle()
+        // 即使第一次保存成功，由于 editRevision 已递增，dirty 仍为 true，防抖或 flush 会保存第二次修改
+        s.flush()
+        advanceUntilIdle()
+        assertTrue(repo.saved.last().contains("Second"))
+    }
+
+    private open class FakeRepo(
         private val content: String = "",
         private val throwOnGet: Boolean = false,
     ) : ProjectRepository {

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Subtitle grid (AegisubSubtitleGrid) -->
+    <string name="grid_empty">No subtitle lines yet</string>
     <string name="grid_selected_count">%1$d of %2$d rows selected</string>
     <string name="grid_move_up">Move up</string>
     <string name="grid_move_down">Move down</string>

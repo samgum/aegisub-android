@@ -25,6 +25,7 @@ import io.github.samgum.aegisub.data.repository.BookmarkRepository
 import io.github.samgum.aegisub.data.repository.ProjectRepository
 import io.github.samgum.aegisub.data.repository.Snapshot
 import io.github.samgum.aegisub.data.repository.SnapshotRepository
+import io.github.samgum.aegisub.data.session.ProjectSession
 import io.github.samgum.aegisub.data.session.ProjectSessionManager
 import io.github.samgum.aegisub.data.settings.LayoutMode
 import io.github.samgum.aegisub.data.settings.SettingsRepository
@@ -67,6 +68,7 @@ import io.github.samgum.aegisub.domain.format.WriteOptions
 import io.github.samgum.aegisub.domain.model.AssAttachment
 import io.github.samgum.aegisub.domain.model.AssColor
 import io.github.samgum.aegisub.domain.model.AssEvent
+import io.github.samgum.aegisub.domain.model.AssInfo
 import io.github.samgum.aegisub.domain.model.AssStyle
 import io.github.samgum.aegisub.domain.model.AssScript
 import io.github.samgum.aegisub.domain.model.AttachmentGroup
@@ -98,6 +100,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -163,9 +166,16 @@ class WorkspaceViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    val projectId: Long = savedStateHandle.get<String>("projectId")!!.toLong()
+    private val rawProjectId: Long? = runCatching { savedStateHandle.get<Long>("projectId") }.getOrNull()
+        ?: savedStateHandle.get<String>("projectId")?.toLongOrNull()
+    val projectId: Long = rawProjectId?.takeIf { it > 0L } ?: -1L
+    private val hasValidProjectId: Boolean = projectId > 0L
     private val sessionManager = manager
-    private val session = manager.open(projectId)
+    private val session: ProjectSession = if (hasValidProjectId) {
+        manager.open(projectId)
+    } else {
+        InvalidProjectSession("Invalid or missing projectId")
+    }
 
     val videoPlayer: VideoPlayer get() = player
 
@@ -243,6 +253,7 @@ class WorkspaceViewModel @Inject constructor(
     private val _embeddedFonts = MutableStateFlow<Map<String, FontFamily>>(emptyMap())
     val embeddedFonts: StateFlow<Map<String, FontFamily>> = _embeddedFonts.asStateFlow()
     private var embeddedFontsKey: String? = null
+    private var embeddedFontsJob: Job? = null
     /** 内嵌字体解包后的文件（按小写字体族名），供 Lua `text_extents` 用系统字体引擎测量。 */
     private var embeddedFontFiles: Map<String, java.io.File> = emptyMap()
 
@@ -318,16 +329,22 @@ class WorkspaceViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, WorkspaceUiState.Loading)
 
     init {
-        viewModelScope.launch {
-            projectRepo.touchLastOpened(projectId, System.currentTimeMillis())
-            val settings = settingsRepo.settings.first()
-            player.setHdrPreviewOptimize(settings.hdrPreviewOptimize)
-            val uri = projectRepo.getMediaUri(projectId)
-            if (uri != null) {
-                player.setMedia(uri)
-                _hasMedia.value = true
-                extractAudioAndKeyframes(uri)
+        if (hasValidProjectId) {
+            viewModelScope.launch {
+                projectRepo.touchLastOpened(projectId, System.currentTimeMillis())
+                val uri = projectRepo.getMediaUri(projectId)
+                if (uri != null) {
+                    player.setMedia(uri)
+                    _hasMedia.value = true
+                    extractAudioAndKeyframes(uri)
+                }
             }
+        }
+        viewModelScope.launch {
+            settingsRepo.settings
+                .map { it.hdrPreviewOptimize }
+                .distinctUntilChanged()
+                .collect { player.setHdrPreviewOptimize(it) }
         }
         // [Fonts] 内嵌字体：解包到缓存目录后交给预览渲染层，保证预览字体与压制结果一致
         viewModelScope.launch {
@@ -340,11 +357,13 @@ class WorkspaceViewModel @Inject constructor(
         val key = fonts.joinToString("|") { "${it.fileName}:${attHash(it)}" }
         if (key == embeddedFontsKey) return
         embeddedFontsKey = key
+        embeddedFontsJob?.cancel()
         if (fonts.isEmpty()) {
             _embeddedFonts.value = emptyMap()
+            embeddedFontFiles = emptyMap()
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        embeddedFontsJob = viewModelScope.launch(Dispatchers.IO) {
             val dir = File(appContext.cacheDir, "embedded-fonts").apply { mkdirs() }
             val map = HashMap<String, FontFamily>()
             val files = HashMap<String, File>()
@@ -657,6 +676,16 @@ class WorkspaceViewModel @Inject constructor(
         session.editEvent(eventId) { it.copy(text = text) }
     }
 
+    fun updateEventsTextBatch(updates: Map<Long, String>) {
+        if (updates.isEmpty()) return
+        session.editEvents { list ->
+            list.map { ev ->
+                val updated = updates[ev.id]
+                if (updated != null && updated != ev.text) ev.copy(text = updated) else ev
+            }
+        }
+    }
+
     fun updateEventTimes(eventId: Long, startMs: Long, endMs: Long) {
         val durLimit = player.state.value.durationMs
         val (s, e) = TimingConstraints.constrain(SubTime.ofMillis(startMs), SubTime.ofMillis(endMs), durLimit)
@@ -784,12 +813,12 @@ class WorkspaceViewModel @Inject constructor(
         val events = session.script.value?.events.orEmpty()
         if (sel.isNotEmpty()) {
             // 删除后把活动行移到最高被删行之后的第一个幸存行（否则最低被删行之前的最后一个），避免网格跳回第 1 行
+            val firstDeletedIdx = events.indexOfFirst { it.id in sel }.coerceAtLeast(0)
+            val lastDeletedIdx = events.indexOfLast { it.id in sel }.coerceAtLeast(0)
+            val survivor = events.drop(lastDeletedIdx + 1).firstOrNull { it.id !in sel }
+                ?: events.take(firstDeletedIdx).lastOrNull { it.id !in sel }
             session.editEvents { SelectionOps.deleteByIds(it, sel) }
             _selectedIds.value = emptySet()
-            val remaining = session.script.value?.events.orEmpty()
-            val lastDeletedIdx = events.indexOfLast { it.id in sel }.coerceAtLeast(0)
-            val survivor = remaining.getOrNull((lastDeletedIdx + 1).coerceAtMost(remaining.size - 1))
-                ?: remaining.getOrNull((events.indexOfFirst { it.id in sel }.coerceAtLeast(1)) - 1)
             survivor?.let { _activeEventId.value = it.id }
         } else {
             val id = activeEvent()?.id ?: return
@@ -1353,6 +1382,8 @@ class WorkspaceViewModel @Inject constructor(
         }
     }
 
+    fun flushSession() = session.flush()
+
     fun undo() = session.undo()
 
     // ---------------- MKV 字幕轨 / 附件导入 ----------------
@@ -1377,7 +1408,9 @@ class WorkspaceViewModel @Inject constructor(
     /** 读取 MKV 的轨道 / 附件信息（不解码音视频）。 */
     fun loadMkvInfo(uri: String) {
         viewModelScope.launch {
-            _mkvImport.value = MkvImportState(loading = true, uri = uri, fileName = contentResolverFileName(uri))
+            _mkvImport.value = MkvImportState(loading = true, uri = uri)
+            val fileName = withContext(Dispatchers.IO) { contentResolverFileName(uri) }
+            _mkvImport.update { it.copy(fileName = fileName) }
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     java.io.BufferedInputStream(appContext.contentResolver.openInputStream(Uri.parse(uri))!!).use { MatroskaDemuxer.readInfo(it) }
@@ -1385,7 +1418,7 @@ class WorkspaceViewModel @Inject constructor(
             }
             _mkvImport.value = MkvImportState(
                 uri = uri,
-                fileName = _mkvImport.value.fileName,
+                fileName = fileName,
                 info = result.getOrNull(),
                 error = result.exceptionOrNull()?.let { it.message ?: it.toString() },
             )
@@ -1435,23 +1468,30 @@ class WorkspaceViewModel @Inject constructor(
         }
     }
 
-    /** 把 MKV 里的字体 / 图片附件内嵌进当前工程。 */
+    /** 把 MKV 里的字体 / 图片附件内嵌进当前工程（单次撤销点批量写入）。 */
     fun importMkvAttachments() {
-        val uri = _mkvImport.value.uri ?: return
         val attachments = _mkvImport.value.info?.attachments ?: return
         if (_mkvImport.value.loading) return
         viewModelScope.launch {
             _mkvImport.update { it.copy(loading = true) }
-            var fonts = 0; var images = 0
-            for (att in attachments) {
-                val isFont = att.mimeType.contains("font", ignoreCase = true) || att.fileName.endsWith(".ttf", true) || att.fileName.endsWith(".otf", true)
-                val group = if (isFont) AttachmentGroup.FONT else AttachmentGroup.GRAPHIC
-                val encoded = withContext(Dispatchers.Default) { AssAttachment.fromBytes(att.fileName, group, att.data) }
-                session.editScript { cur ->
-                    val filtered = cur.attachments.filterNot { it.fileName.equals(encoded.fileName, ignoreCase = true) }
-                    cur.withAttachments(filtered + encoded)
+            var fonts = 0
+            var images = 0
+            val encodedList = withContext(Dispatchers.Default) {
+                attachments.map { att ->
+                    val isFont = att.mimeType.contains("font", ignoreCase = true) ||
+                        att.fileName.endsWith(".ttf", true) ||
+                        att.fileName.endsWith(".otf", true)
+                    val group = if (isFont) AttachmentGroup.FONT else AttachmentGroup.GRAPHIC
+                    if (isFont) fonts++ else images++
+                    AssAttachment.fromBytes(att.fileName, group, att.data)
                 }
-                if (isFont) fonts++ else images++
+            }
+            if (encodedList.isNotEmpty()) {
+                val addedNames = encodedList.mapTo(HashSet()) { it.fileName.lowercase() }
+                session.editScript { cur ->
+                    val filtered = cur.attachments.filterNot { it.fileName.lowercase() in addedNames }
+                    cur.withAttachments(filtered + encodedList)
+                }
             }
             postBanner(R.string.vm_mkv_attachments_embedded, fonts, images)
             _mkvImport.update { it.copy(loading = false) }
@@ -1534,7 +1574,8 @@ class WorkspaceViewModel @Inject constructor(
     /** 载入用户选择的 .lua 脚本并执行顶层代码，收集 `register_macro` 注册的宏。 */
     fun loadLuaScript(uri: String) {
         viewModelScope.launch {
-            val name = contentResolverFileName(uri)
+            _lua.value = LuaState(loading = true)
+            val name = withContext(Dispatchers.IO) { contentResolverFileName(uri) }
             _lua.value = LuaState(loading = true, scriptName = name)
             val source = runCatching {
                 withContext(Dispatchers.IO) { appContext.contentResolver.openInputStream(Uri.parse(uri))!!.bufferedReader().readText().removePrefix("\uFEFF") }
@@ -1559,7 +1600,7 @@ class WorkspaceViewModel @Inject constructor(
         viewModelScope.launch {
             _lua.value = _lua.value.copy(running = true, error = null, log = emptyList(), progressTask = null)
             val result = try {
-                withContext(Dispatchers.Default) { loaded.run(index, script, _selectedIds.value, _activeEventId.value, luaHost) }
+                withContext(Dispatchers.IO) { loaded.run(index, script, _selectedIds.value, _activeEventId.value, luaHost) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loaded.cancel()
                 throw e
@@ -1588,6 +1629,11 @@ class WorkspaceViewModel @Inject constructor(
         _luaDialogRequest.value?.respond(null)
     }
 
+    fun respondLuaDialog(request: LuaDialogRequest, button: Int?) {
+        _luaDialogRequest.compareAndSet(request, null)
+        request.respond(button)
+    }
+
     fun clearLuaDialogRequest() { _luaDialogRequest.value?.respond(null); _luaDialogRequest.value = null }
 
     /** 字体选择对话框可列出的脚本内嵌字体（带解包后的文件，可按字体预览）。 */
@@ -1596,7 +1642,7 @@ class WorkspaceViewModel @Inject constructor(
 
     /** 当前行（无多选时）或首个选中行里的 `\fn` 字体名；没有则为空串。 */
     fun activeEventFont(): String {
-        val id = _activeEventId.value ?: return ""
+        val id = activeEvent()?.id ?: return ""
         val event = session.script.value?.events?.firstOrNull { it.id == id } ?: return ""
         return Regex("""\\fn([^\\}]*)""", RegexOption.IGNORE_CASE).find(event.text)?.groupValues?.get(1)?.trim().orEmpty()
     }
@@ -1606,12 +1652,12 @@ class WorkspaceViewModel @Inject constructor(
     private val emptyBlock = Regex("""\{\s*\}""")
 
     /**
-     * 为选中的行（无多选时为当前行）加上 `{n字体}`；[font] 为空时移除行内已有的 `n`。
-     * 只替换 `n` 标签本身，同一块里的其它标签保留；新标签前置，确保它是最后一个生效的 `n`。
+     * 为选中的行（无多选时为当前行）加上 `{\fn字体}`；[font] 为空时移除行内已有的 `\fn`。
+     * 只替换 `\fn` 标签本身，同一块里的其它标签保留；新标签前置，确保它是最后一个生效的 `\fn`。
      * 作为一步撤销写回。
      */
     fun setLineFont(font: String?) {
-        val sel = _selectedIds.value.ifEmpty { setOfNotNull(_activeEventId.value) }
+        val sel = _selectedIds.value.ifEmpty { setOfNotNull(activeEvent()?.id) }
         if (sel.isEmpty()) return
         val name = font?.trim().orEmpty()
         var count = 0
@@ -1632,14 +1678,34 @@ class WorkspaceViewModel @Inject constructor(
 
     override fun onCleared() {
         // 防抖自动保存可能还差几百毫秒：离开页面前同步写盘并释放会话（撤销栈不再常驻内存，重开工程会新建会话）
-        runCatching { session.closeAndFlush() }
-        sessionManager.close(projectId)
+        if (hasValidProjectId) {
+            runCatching { session.closeAndFlush() }
+            sessionManager.close(projectId)
+        }
+        embeddedFontsJob?.cancel()
         extractionJobs.forEach { it.cancel() }
         luaCancelRequested.set(true)
         luaLoaded?.cancel()
         clearLuaDialogRequest()
         player.release()
         super.onCleared()
+    }
+
+    private class InvalidProjectSession(message: String) : ProjectSession {
+        override val projectId: Long = -1L
+        override val script: StateFlow<AssScript?> = MutableStateFlow(null)
+        override val errorMessage: StateFlow<String?> = MutableStateFlow(message)
+        override val canUndo: StateFlow<Boolean> = MutableStateFlow(false)
+        override val canRedo: StateFlow<Boolean> = MutableStateFlow(false)
+        override fun editEvent(eventId: Long, transform: (AssEvent) -> AssEvent) = Unit
+        override fun editAllEvents(transform: (AssEvent) -> AssEvent) = Unit
+        override fun editEvents(transform: (List<AssEvent>) -> List<AssEvent>) = Unit
+        override fun editStyles(transform: (List<AssStyle>) -> List<AssStyle>) = Unit
+        override fun editInfo(transform: (List<AssInfo>) -> List<AssInfo>) = Unit
+        override fun editScript(transform: (AssScript) -> AssScript) = Unit
+        override fun restoreFromContent(content: String) = Unit
+        override fun undo() = Unit
+        override fun redo() = Unit
     }
 
     private companion object {

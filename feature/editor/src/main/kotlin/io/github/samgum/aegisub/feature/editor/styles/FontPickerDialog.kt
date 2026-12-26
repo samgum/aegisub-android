@@ -1,11 +1,13 @@
 package io.github.samgum.aegisub.feature.editor.styles
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.samgum.aegisub.feature.editor.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
@@ -121,7 +126,12 @@ fun FontPickerDialog(
     onCancel: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    val system = remember { listSystemFonts() }
+    var system by remember { mutableStateOf<List<PickerFont>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        system = withContext(Dispatchers.IO) { listSystemFonts() }
+        loading = false
+    }
     var query by remember { mutableStateOf("") }
     val fonts = remember(system, embeddedFonts, query) {
         val all = embeddedFonts + system.filter { s -> embeddedFonts.none { it.family.equals(s.family, true) } }
@@ -152,29 +162,46 @@ fun FontPickerDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.font_picker_count, fonts.size), style = MaterialTheme.typography.labelSmall)
-                // 预览字体只按可见项加载：File 字体对象由 Compose 按文件缓存
-                LazyColumn(Modifier.weight(1f, fill = false).height(320.dp)) {
-                    items(fonts, key = { (if (it.embedded) "e:" else "s:") + it.family }) { f ->
-                        val selected = f.family.equals(current, true)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { custom = f.family; onPick(f.family) }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(f.family, style = MaterialTheme.typography.bodyMedium)
-                                val family = remember(f.file) { f.file?.let { FontFamily(Font(it, FontWeight.Normal, FontStyle.Normal)) } ?: FontFamily.Default }
-                                Text(
-                                    stringResource(R.string.font_picker_sample),
-                                    fontFamily = family,
-                                    fontSize = 16.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                if (fonts.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(if (loading) R.string.font_picker_loading else R.string.font_picker_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    // 预览字体只按可见项加载：File 字体对象由 Compose 按文件缓存
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 320.dp)) {
+                        items(fonts, key = { (if (it.embedded) "e:" else "s:") + it.family }) { f ->
+                            val selected = f.family.equals(current, true)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { custom = f.family; onPick(f.family) }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(f.family, style = MaterialTheme.typography.bodyMedium)
+                                    val family = remember(f.file) {
+                                        f.file?.let { file ->
+                                            runCatching { FontFamily(Font(file, FontWeight.Normal, FontStyle.Normal)) }.getOrNull()
+                                        } ?: FontFamily.Default
+                                    }
+                                    Text(
+                                        stringResource(R.string.font_picker_sample),
+                                        fontFamily = family,
+                                        fontSize = 16.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (f.embedded) Text(stringResource(R.string.font_picker_embedded), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             }
-                            if (f.embedded) Text(stringResource(R.string.font_picker_embedded), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

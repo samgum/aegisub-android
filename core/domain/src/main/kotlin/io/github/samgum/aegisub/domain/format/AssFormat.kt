@@ -55,23 +55,24 @@ class AssFormatBase(private val ssaMode: Boolean = false) : SubtitleFormat {
             val line = raw.trim()
             if (line.isEmpty()) continue
 
+            val knownSection = when (line.lowercase()) {
+                "[script info]" -> Section.INFO
+                "[v4+ styles]", "[v4 styles+]" -> Section.STYLES
+                "[v4 styles]" -> Section.STYLES_SSA
+                "[events]" -> Section.EVENTS
+                "[fonts]" -> Section.FONTS
+                "[graphics]" -> Section.GRAPHICS
+                else -> null
+            }
             val inAttachmentSection = section == Section.FONTS || section == Section.GRAPHICS
             val isSectionHeader = line.startsWith("[") && line.endsWith("]") && line.length > 2
-            // 附件数据行可能形如 "[q!A...z]"：只要是合法的 UUEncode 数据行就按数据处理，而不是当成段头。
+            // 附件数据行可能形如 "[q!A...z]"：未知段头若符合 UUEncode 数据行格式则按数据处理；已知标准段头始终切换段落。
             val looksLikeUuData = line.length <= 80 && line.all { it.code in 33..96 }
 
-            if (isSectionHeader && !(inAttachmentSection && pendingAttName != null && looksLikeUuData)) {
+            if (knownSection != null || (isSectionHeader && !(inAttachmentSection && pendingAttName != null && looksLikeUuData))) {
                 flushAttachment()
                 styleFormatFields = null
-                section = when (line.lowercase()) {
-                    "[script info]" -> Section.INFO
-                    "[v4+ styles]", "[v4 styles+]" -> Section.STYLES
-                    "[v4 styles]" -> Section.STYLES_SSA
-                    "[events]" -> Section.EVENTS
-                    "[fonts]" -> Section.FONTS
-                    "[graphics]" -> Section.GRAPHICS
-                    else -> Section.OTHER
-                }
+                section = knownSection ?: Section.OTHER
                 continue
             }
 

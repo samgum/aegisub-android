@@ -106,11 +106,62 @@ class LuaAutomation private constructor(
         override fun displayDialog(controls: List<LuaDialogControl>, buttons: List<String>): Int? = null
     }
 
+    private val patternRewritesBase = globalPatternRewrites.get()
+
     companion object {
         /** 单个宏的最长运行时间；超过后强制停止脚本线程。 */
         const val MACRO_TIMEOUT_MS = 5 * 60 * 1000L
         /** 脚本顶层代码（注册宏）的最长执行时间。 */
         const val LOAD_TIMEOUT_MS = 15 * 1000L
+
+        /** 全局模式重写计数（无状态包装器使用，不捕获任何 LuaAutomation 实例）。 */
+        private val globalPatternRewrites = java.util.concurrent.atomic.AtomicInteger(0)
+
+        /** 无状态的 Lua 模式包装器：不引用 LuaAutomation 实例，避免被进程级 LuaString.s_metatable 泄漏。 */
+        private class PurePatternWrapper(private val original: LuaValue) : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                if (args.narg() >= 2 && args.isstring(1) && args.isstring(2)) {
+                    val pattern = args.checkjstring(2)
+                    val fixed = escapeStrayClosingBraces(pattern)
+                    if (fixed != pattern) {
+                        globalPatternRewrites.incrementAndGet()
+                        val copy = Array(args.narg()) { i -> args.arg(i + 1) }
+                        copy[1] = LuaValue.valueOf(fixed)
+                        return original.invoke(LuaValue.varargsOf(copy))
+                    }
+                }
+                return original.invoke(args)
+            }
+        }
+
+        private fun wrapStringTable(table: LuaValue) {
+            if (!table.istable()) return
+            for (name in listOf("find", "gmatch", "gsub", "match")) {
+                val original = table.get(name)
+                if (original.isfunction() && original !is PurePatternWrapper) {
+                    table.set(name, PurePatternWrapper(original))
+                }
+            }
+        }
+
+        /**
+         * LuaJ 的 `string.find/gmatch/gsub/match` 都建立在 java.util.regex 之上，且把 Lua 模式里裸露的 `}`
+         * 原样留给 Java 正则。OpenJDK 容忍多余的 `}`，Android 的 ICU 正则却直接报 PatternSyntaxException。
+         * 这里用无状态包装器改写字符类之外未转义的 `}` 为 `[}]`，且不让 `LuaString.s_metatable` 持有任何引擎实例。
+         */
+        private fun usePureStringPatterns(globals: Globals) {
+            val stringTable = globals.get("string")
+            wrapStringTable(stringTable)
+            runCatching {
+                val meta = org.luaj.vm2.LuaString.s_metatable
+                val metaIndex = meta.get(LuaValue.INDEX)
+                if (metaIndex.istable()) {
+                    wrapStringTable(metaIndex)
+                } else if (stringTable.istable()) {
+                    meta.set(LuaValue.INDEX, stringTable)
+                }
+            }
+        }
 
     /** 把 Lua 模式中字符类 `[...]` 之外、未被 `%` 转义的 `}` 改写为单元素字符类 `[}]`（`%bxy` 的两个字符原样保留）。 */
     internal fun escapeStrayClosingBraces(pattern: String): String {
@@ -319,7 +370,7 @@ class LuaAutomation private constructor(
             val candidates = listOf("$base.lua", "${base}.moon")
             for (c in candidates) {
                 val stream = LuaAutomation::class.java.classLoader?.getResourceAsStream("automation/include/$c")
-                if (stream != null) return stream.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
+                if (stream != null) return stream.use { it.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF") }
             }
         return null
     }
@@ -349,7 +400,7 @@ class LuaAutomation private constructor(
         fun load(source: String, scriptName: String = "macro.lua"): Result {
             val engine = LuaAutomation(sandboxedGlobals(), scriptName)
             return try {
-                engine.usePureStringPatterns()
+                usePureStringPatterns(engine.globals)
                 // 顶层代码就会调用 aegisub.register_macro / include，所以 API 必须在加载前可用
                 engine.installAegisubApi(AssScript.default(), LuaTable())
                 // 与桌面 Auto4 相同的全局：script_name / script_description（karaskel 等库用它们命名注册的宏）
@@ -459,7 +510,7 @@ class LuaAutomation private constructor(
 
     /** [load] 的结果：宏列表，或错误。 */
     class Result(val macros: List<Macro>, val error: String?, private val engine: LuaAutomation?, val log: List<String>) {
-        internal fun enginePatternRewrites(): Int = engine?.patternRewrites ?: -1
+        internal fun enginePatternRewrites(): Int = engine?.let { globalPatternRewrites.get() - it.patternRewritesBase } ?: -1
         val ok: Boolean get() = error == null
 
         fun run(macroIndex: Int, script: AssScript, selectedIds: Set<Long>, activeId: Long?, host: Host): RunResult {
@@ -556,51 +607,6 @@ class LuaAutomation private constructor(
         failure[0]?.takeUnless { it is ThreadDeath }?.let { throw it }
         return true
     }
-
-    /**
-     * LuaJ 的 `string.find/gmatch/gsub/match` 都建立在 java.util.regex 之上，且把 Lua 模式里裸露的 `}`
-     * 原样留给 Java 正则。OpenJDK 容忍多余的 `}`，Android 的 ICU 正则却直接报 PatternSyntaxException。
-     * 这里给四个函数包一层：把字符类之外未转义的 `}` 改写成单元素字符类 `[}]`（LuaJ 会把 `%}` 还原成裸 `}`，所以不能用 `%}`）。
-     */
-    private fun usePureStringPatterns() {
-        // 字符串方法的元表也指向同一个 string 表，方法语法 s:gsub(...) 走的是同一批函数
-        val stringTable = globals.get("string")
-        if (!stringTable.istable()) return
-        for (name in listOf("find", "gmatch", "gsub", "match")) {
-            val original = stringTable.get(name)
-            if (!original.isfunction()) continue
-            stringTable.set(name, object : VarArgFunction() {
-                override fun invoke(args: Varargs): Varargs {
-                    if (args.narg() >= 2 && args.isstring(1) && args.isstring(2)) {
-                        val pattern = args.checkjstring(2)
-                        val fixed = escapeStrayClosingBraces(pattern)
-                        if (fixed != pattern) {
-                            patternRewrites++
-                            val copy = arrayOfNulls<LuaValue>(args.narg())
-                            for (i in 0 until args.narg()) copy[i] = args.arg(i + 1)
-                            copy[1] = LuaValue.valueOf(fixed)
-                            return original.invoke(LuaValue.varargsOf(copy.filterNotNull().toTypedArray()))
-                        }
-                    }
-                    return original.invoke(args)
-                }
-            })
-        }
-        // 方法语法 s:gsub(...) 通过 LuaString 的元表查函数，而不是全局 string 表：把元表的 __index 指到当前 string 表
-        // （LuaString.s_metatable 是进程级静态，每次创建引擎都重新指向当前引擎的表即可）
-        runCatching {
-            val metaIndex = org.luaj.vm2.LuaString.s_metatable.get(LuaValue.INDEX)
-            if (metaIndex.istable() && !metaIndex.raweq(stringTable)) {
-                for (name in listOf("find", "gmatch", "gsub", "match")) stringTable.get(name)?.let { metaIndex.set(name, it) }
-            }
-            org.luaj.vm2.LuaString.s_metatable.set(LuaValue.INDEX, stringTable)
-        }
-    }
-
-    /** 被重写过的模式数量（测试用，用来确认方法语法也经过了包装）。 */
-    internal var patternRewrites = 0
-        private set
-
 
     // ------------------------------------------------------------------ aegisub API
 
@@ -791,7 +797,6 @@ class LuaAutomation private constructor(
                     }
                     if (m == null) break
                     val block = m.value
-                    cur.setv("text", cur.get("text").optjstring("") + block)
                     val k = kTagRe.find(block)
                     if (k != null) {
                         // 上一个音节在此结束，新音节从该标签开始、时长为 \k 的厘秒数
@@ -804,6 +809,8 @@ class LuaAutomation private constructor(
                         cur.setv("end_time", startMs + durMs)
                         cur.setv("text", block)
                         kara.set(idx, cur)
+                    } else {
+                        cur.setv("text", cur.get("text").optjstring("") + block)
                     }
                     pos = m.range.last + 1
                 }
@@ -1019,10 +1026,15 @@ class LuaAutomation private constructor(
         })
         subs.set("insert", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
-                val (pos, line) = if (args.narg() >= 2 && args.isnumber(1)) args.toint(1) to args.checktable(2) else subs.length() + 1 to args.checktable(1)
+                if (args.narg() == 0) return LuaValue.NIL
                 val n = subs.length()
-                for (i in n downTo pos) subs.set(i + 1, subs.get(i))
-                subs.set(pos, line)
+                val (rawPos, startArg) = if (args.narg() >= 2 && args.isnumber(1)) args.toint(1) to 2 else (n + 1) to 1
+                val pos = rawPos.coerceIn(1, n + 1)
+                val lines = (startArg..args.narg()).map { args.checktable(it) }
+                val count = lines.size
+                if (count == 0) return LuaValue.NIL
+                for (i in n downTo pos) subs.set(i + count, subs.get(i))
+                for (j in lines.indices) subs.set(pos + j, lines[j])
                 return LuaValue.NIL
             }
         })

@@ -162,4 +162,6 @@
     <string name="font_picker_count">%1$d fonts available</string>
     <string name="font_picker_sample">Subtitle preview ABC 123 日本語 한국어</string>
     <string name="font_picker_embedded">embedded</string>
+    <string name="font_picker_loading">Loading system fonts…</string>
+    <string name="font_picker_empty">No matching fonts found</string>
 </resources>

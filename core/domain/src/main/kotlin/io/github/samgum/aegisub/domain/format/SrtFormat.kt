@@ -16,7 +16,7 @@ object SrtFormat : SubtitleFormat {
 
     // WebVTT 的每个 cue 也带 "-->"：以 "WEBVTT" 开头的文件交给 VttFormat
     override fun canRead(content: String): Boolean =
-        !content.trimStart().startsWith("WEBVTT") &&
+        !content.removePrefix("\uFEFF").trimStart().startsWith("WEBVTT", ignoreCase = true) &&
             content.replace("\r\n", "\n").lines().any { it.contains("-->") && TimedText.parseTiming(it) != null }
 
     override fun read(text: String, options: ReadOptions): AssScript = TimedText.cuesToScript(TimedText.splitCues(text))

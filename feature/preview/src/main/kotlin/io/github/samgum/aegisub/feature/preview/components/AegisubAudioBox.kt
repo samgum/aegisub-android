@@ -84,7 +84,7 @@ fun AegisubAudioBox(
         events.firstOrNull { it.id == selectedEventId }
     }
 
-    // 保持最新状态引用，防止手势协程闭包捕获旧视口起点
+    // 保持最新状态引用，防止手势协程闭包捕获旧视口起点或过期回调
     val curWindowStart by rememberUpdatedState(windowStartMs)
     val curSpan by rememberUpdatedState(visibleSpanMs)
     val curTotal by rememberUpdatedState(safeTotalMs)
@@ -92,6 +92,17 @@ fun AegisubAudioBox(
     val curSnap by rememberUpdatedState(snapToKeyframes)
     val curKeyframes by rememberUpdatedState(keyframesMs)
     val curKaraokeMode by rememberUpdatedState(karaokeMode)
+    val curOnSeek by rememberUpdatedState(onSeek)
+    val curOnCommitTimes by rememberUpdatedState(onCommitTimes)
+    val curOnCommitKaraokeText by rememberUpdatedState(onCommitKaraokeText)
+    val curOnWindowDurationChange by rememberUpdatedState(onWindowDurationChange)
+
+    LaunchedEffect(visibleSpanMs, safeTotalMs) {
+        val maxStart = (safeTotalMs - visibleSpanMs).coerceAtLeast(0L)
+        if (windowStartMs > maxStart) {
+            windowStartMs = maxStart
+        }
+    }
 
     LaunchedEffect(selectedEventId) {
         selectedEvent?.let { ev ->
@@ -148,7 +159,7 @@ fun AegisubAudioBox(
                             if (ev.keyboardModifiers.isCtrlPressed || ev.keyboardModifiers.isShiftPressed) {
                                 val factor = if (scrollAmt > 0f) 1.22f else 0.82f
                                 val nextSpan = (curSpan * factor).roundToLong().coerceIn(2_000L, 60_000L)
-                                onWindowDurationChange(nextSpan)
+                                curOnWindowDurationChange(nextSpan)
                             } else {
                                 val shiftMs = ((scrollAmt * 0.14f) * curSpan).roundToLong()
                                 windowStartMs = (curWindowStart + shiftMs).coerceIn(0L, (curTotal - curSpan).coerceAtLeast(0L))
@@ -160,18 +171,18 @@ fun AegisubAudioBox(
                             val targetEv = curSelected
                             if (ev.buttons.isSecondaryPressed && targetEv != null) {
                                 val snapped = if (curSnap) KeyframesIo.snapToNearest(clickedMs, curKeyframes, 140L) else clickedMs
-                                onCommitTimes(targetEv.id, minOf(targetEv.start.millis, snapped), snapped.coerceAtLeast(targetEv.start.millis + 40L))
+                                curOnCommitTimes(targetEv.id, minOf(targetEv.start.millis, snapped), snapped.coerceAtLeast(targetEv.start.millis + 40L))
                                 ev.changes.forEach { it.consume() }
                             } else if (ev.keyboardModifiers.isShiftPressed && targetEv != null) {
                                 val snapped = if (curSnap) KeyframesIo.snapToNearest(clickedMs, curKeyframes, 140L) else clickedMs
-                                onCommitTimes(targetEv.id, snapped, maxOf(targetEv.end.millis, snapped + 100L))
+                                curOnCommitTimes(targetEv.id, snapped, maxOf(targetEv.end.millis, snapped + 100L))
                                 ev.changes.forEach { it.consume() }
                             }
                         } else if (ev.changes.size >= 2) {
                             val zoom = ev.calculateZoom()
                             if (zoom != 1f && zoom > 0.1f) {
                                 val nextSpan = (curSpan / zoom).roundToLong().coerceIn(2_000L, 60_000L)
-                                onWindowDurationChange(nextSpan)
+                                curOnWindowDurationChange(nextSpan)
                                 ev.changes.forEach { it.consume() }
                             }
                         }
@@ -182,7 +193,7 @@ fun AegisubAudioBox(
                 detectTapGestures { offset ->
                     if (size.width <= 0) return@detectTapGestures
                     val tappedMs = curWindowStart + ((offset.x / size.width) * curSpan).roundToLong()
-                    onSeek(tappedMs.coerceIn(0L, curTotal))
+                    curOnSeek(tappedMs.coerceIn(0L, curTotal))
                 }
             }
             // 只消费横向拖动：纵向滑动交给外层编辑区滚动（否则波形区会吞掉整列的手势）
@@ -246,18 +257,22 @@ fun AegisubAudioBox(
                         when (val k = dragKind) {
                             is AudioDragKind.StartHandle -> {
                                 val snapped = if (curSnap) KeyframesIo.snapToNearest(liveStartMs, curKeyframes, 140L) else liveStartMs
-                                onCommitTimes(k.eventId, snapped.coerceIn(0L, liveEndMs), liveEndMs)
+                                val clampedEnd = liveEndMs.coerceIn(0L, curTotal)
+                                val maxStart = (clampedEnd - 20L).coerceAtLeast(0L)
+                                curOnCommitTimes(k.eventId, snapped.coerceIn(0L, maxStart), clampedEnd)
                             }
                             is AudioDragKind.EndHandle -> {
                                 val snapped = if (curSnap) KeyframesIo.snapToNearest(liveEndMs, curKeyframes, 140L) else liveEndMs
-                                onCommitTimes(k.eventId, liveStartMs, snapped.coerceAtLeast(liveStartMs))
+                                val clampedStart = liveStartMs.coerceIn(0L, curTotal)
+                                val minEnd = (clampedStart + 20L).coerceAtMost(curTotal)
+                                curOnCommitTimes(k.eventId, clampedStart, snapped.coerceIn(minEnd, curTotal))
                             }
                             is AudioDragKind.MoveEvent -> {
-                                onCommitTimes(k.eventId, liveStartMs.coerceAtLeast(0L), liveEndMs.coerceAtLeast(liveStartMs))
+                                curOnCommitTimes(k.eventId, liveStartMs.coerceAtLeast(0L), liveEndMs.coerceAtLeast(liveStartMs))
                             }
                             is AudioDragKind.KaraokeBoundary -> {
                                 if (liveSyllables.isNotEmpty()) {
-                                    onCommitKaraokeText(k.eventId, KaraokeSyllables.build(liveSyllables))
+                                    curOnCommitKaraokeText(k.eventId, KaraokeSyllables.build(liveSyllables))
                                 }
                             }
                             else -> Unit
@@ -498,21 +513,29 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectHo
     onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, Float) -> Unit,
 ) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = true)
         val slop = viewConfiguration.touchSlop
         var horizontal: Boolean? = null
         var lastX = down.position.x
         while (true) {
             val event = awaitPointerEvent()
+            if (event.changes.size > 1) {
+                if (horizontal == true) onDragCancel()
+                return@awaitEachGesture
+            }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (change.isConsumed) {
+                if (horizontal == true) onDragCancel()
+                return@awaitEachGesture
+            }
             if (!change.pressed) {
                 if (horizontal == true) onDragEnd()
-                break
+                return@awaitEachGesture
             }
             val dx = change.position.x - down.position.x
             val dy = change.position.y - down.position.y
             if (horizontal == null) {
-                if (abs(dy) > slop && abs(dy) >= abs(dx)) break // 纵向滑动：放弃，让外层滚动
+                if (abs(dy) > slop && abs(dy) >= abs(dx)) return@awaitEachGesture // 纵向滑动：放弃，让外层滚动
                 if (abs(dx) > slop && abs(dx) > abs(dy) * 1.2f) {
                     horizontal = true
                     change.consume()

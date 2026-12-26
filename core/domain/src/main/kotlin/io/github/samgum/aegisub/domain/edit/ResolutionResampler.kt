@@ -81,10 +81,12 @@ object ResolutionResampler {
                 "\\${g[1]}(${fmt(g[2].toDouble() * sx)},${fmt(g[3].toDouble() * sy)},${fmt(g[4].toDouble() * sx)},${fmt(g[5].toDouble() * sy)})"
             }
         }
-        // 字号/缩放/字距与样式字号一样始终缩放；描边/阴影受 scaleBorders 控制
+        // 字号按 Y 轴缩放，\fscx 仅按宽高比变化 (sx / sy) 缩放（避免与 \fs 双重缩放），\fscy 不缩放；描边/阴影受 scaleBorders 控制
         t = scaleTag(t, "fs", sy)
-        t = scaleTag(t, "fscy", sy)
-        t = scaleTag(t, "fscx", sx)
+        val aspectRatio = sx / sy
+        if (abs(aspectRatio - 1.0) > 1e-6) {
+            t = scaleTag(t, "fscx", aspectRatio)
+        }
         t = scaleTag(t, "fsp", sx)
         if (scaleBorders) {
             t = scaleTag(t, "bord", sy)

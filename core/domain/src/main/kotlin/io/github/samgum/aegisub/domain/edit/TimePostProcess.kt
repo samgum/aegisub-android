@@ -40,7 +40,7 @@ object TimePostProcess {
 
     /** 相邻行去重叠并强制最小间隙 [gapMs]。 */
     fun applyGap(events: List<AssEvent>, gapMs: Long): List<AssEvent> {
-        if (events.size < 2 || gapMs <= 0L) return events
+        if (events.size < 2 || gapMs < 0L) return events
         val gapMicros = gapMs * 1_000
         return events.mapIndexed { i, e ->
             if (i == events.lastIndex) return@mapIndexed e

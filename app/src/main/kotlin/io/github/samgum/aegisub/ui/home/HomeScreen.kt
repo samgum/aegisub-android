@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
@@ -45,12 +46,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,16 +93,14 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    externalSubtitleUri: Uri? = null,
-    onExternalUriConsumed: () -> Unit = {},
     onOpenProject: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenAbout: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     // 持久化到工程记录里的名称由 UI 层按当前语言解析后传入 ViewModel
     val untitledNameFormat = stringResource(R.string.home_untitled_format)
     val copySuffix = stringResource(R.string.home_copy_suffix)
@@ -109,20 +109,22 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var renamingProject by remember { mutableStateOf<Project?>(null) }
 
-    LaunchedEffect(externalSubtitleUri) {
-        val uri = externalSubtitleUri ?: return@LaunchedEffect
-        onExternalUriConsumed()
-        val (name, content) = readSubtitleFile(context, uri)
-        if (content.isNotBlank()) {
-            viewModel.importSubtitle(name, content, importFallbackName) { id -> onOpenProject(id) }
-        }
-    }
-
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val (name, content) = readSubtitleFile(context, uri)
-                viewModel.importSubtitle(name, content, importFallbackName) { id -> onOpenProject(id) }
+                runCatching { readSubtitleFile(context, uri) }
+                    .onSuccess { (name, content) ->
+                        if (content.isNotBlank()) {
+                            viewModel.importSubtitle(name, content, importFallbackName) { id -> onOpenProject(id) }
+                        } else {
+                            snackbarHostState.showSnackbar(context.getString(R.string.ws_load_failed, name))
+                        }
+                    }
+                    .onFailure { err ->
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.ws_load_failed, err.message ?: err.javaClass.simpleName),
+                        )
+                    }
             }
         }
     }
@@ -133,6 +135,7 @@ fun HomeScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -189,6 +192,13 @@ fun HomeScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = null)
+                            }
+                        }
+                    } else null,
                     placeholder = { Text(stringResource(R.string.home_search_placeholder)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
@@ -292,7 +302,7 @@ fun HomeScreen(
     }
 }
 
-private suspend fun readSubtitleFile(context: Context, uri: Uri): Pair<String, String> =
+internal suspend fun readSubtitleFile(context: Context, uri: Uri): Pair<String, String> =
     withContext(Dispatchers.IO) {
         val name = context.contentResolver
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -417,8 +427,8 @@ private fun ProjectCard(
                         }
                     }
                 }
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.home_more_actions), modifier = Modifier.size(18.dp))
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.home_more_actions), modifier = Modifier.size(20.dp))
                 }
             }
         }

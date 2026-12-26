@@ -77,6 +77,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.samgum.aegisub.R
 import io.github.samgum.aegisub.data.hotkeys.rememberHotkeyController
@@ -162,6 +164,10 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
         viewModel.clearBanner()
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.flushSession()
+    }
+
     val pickMediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -174,10 +180,15 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     val importKeyframesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val content = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    }
+                }.onSuccess { content ->
+                    if (content.isNotBlank()) viewModel.importKeyframesText(content)
+                }.onFailure { err ->
+                    viewModel.postBanner(err.message ?: err.javaClass.simpleName)
                 }
-                if (content.isNotBlank()) viewModel.importKeyframesText(content)
             }
         }
     }
@@ -185,20 +196,34 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     val exportKeyframesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
             val content = viewModel.exportKeyframesText()
-            scope.launch(Dispatchers.IO) {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: error("Cannot open output stream")
+                        stream.bufferedWriter().use { it.write(content) }
+                    }
+                }.onSuccess {
+                    viewModel.postBanner(msgKeyframesExported)
+                }.onFailure { err ->
+                    viewModel.postBanner(err.message ?: err.javaClass.simpleName)
+                }
             }
-            viewModel.postBanner(msgKeyframesExported)
         }
     }
 
     val importTimecodesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val content = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    }
+                }.onSuccess { content ->
+                    if (content.isNotBlank()) viewModel.importTimecodesText(content)
+                }.onFailure { err ->
+                    viewModel.postBanner(err.message ?: err.javaClass.simpleName)
                 }
-                if (content.isNotBlank()) viewModel.importTimecodesText(content)
             }
         }
     }
@@ -206,10 +231,19 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
     val exportTimecodesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
             val content = viewModel.exportTimecodesText()
-            scope.launch(Dispatchers.IO) {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: error("Cannot open output stream")
+                        stream.bufferedWriter().use { it.write(content) }
+                    }
+                }.onSuccess {
+                    viewModel.postBanner(msgTimecodesExported)
+                }.onFailure { err ->
+                    viewModel.postBanner(err.message ?: err.javaClass.simpleName)
+                }
             }
-            viewModel.postBanner(msgTimecodesExported)
         }
     }
 
@@ -218,11 +252,18 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
         pendingExportSelection = null
         if (uri != null && sel != null) {
             scope.launch {
-                val bytes = viewModel.exportBytesWithPipeline(sel.format, sel.filters, sel.charset)
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                runCatching {
+                    val bytes = viewModel.exportBytesWithPipeline(sel.format, sel.filters, sel.charset)
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: error("Cannot open output stream")
+                        stream.use { it.write(bytes) }
+                    }
+                }.onSuccess {
+                    viewModel.postBanner(msgExportedAs.format(sel.format.name.uppercase(), sel.charset.charsetName))
+                }.onFailure { err ->
+                    viewModel.postBanner(err.message ?: err.javaClass.simpleName)
                 }
-                viewModel.postBanner(msgExportedAs.format(sel.format.name.uppercase(), sel.charset.charsetName))
             }
         }
     }
@@ -317,8 +358,10 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
             // 保证 Ctrl+Z / G / Space 等热键在任何时候都能触发。
             val workspaceFocusRequester = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { workspaceFocusRequester.requestFocus() } }
-            LaunchedEffect(isTextInputFocused) {
-                if (!isTextInputFocused) runCatching { workspaceFocusRequester.requestFocus() }
+            LaunchedEffect(isTextInputFocused, activeDialog) {
+                if (!isTextInputFocused && activeDialog == null) {
+                    runCatching { workspaceFocusRequester.requestFocus() }
+                }
             }
 
             Scaffold(
@@ -337,10 +380,16 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                             return@onPreviewKeyEvent true
                         }
 
-                        // 当用户正在编辑框打字时，仅响应带 Ctrl / Alt 修饰键的全局热键，绝不吞噬普通字母、空格与方向键！
+                        // 当用户正在编辑框打字时，仅响应带 Ctrl / Alt 修饰键的全局热键，绝不吞噬普通字母、空格、方向键与标准删词/按词移动光标
                         if (isTextInputFocused) {
                             if (!keyEv.isCtrlPressed && !keyEv.isAltPressed) return@onPreviewKeyEvent false
                             val action = hotkeys.match(keyEv) ?: return@onPreviewKeyEvent false
+                            if (action == HotkeyAction.DELETE_LINE ||
+                                action == HotkeyAction.FRAME_BACK ||
+                                action == HotkeyAction.FRAME_FORWARD
+                            ) {
+                                return@onPreviewKeyEvent false
+                            }
                             dispatchHotkey(action)
                             return@onPreviewKeyEvent true
                         }
@@ -664,11 +713,11 @@ val fontResolver = remember(embeddedFonts) { { name: String -> embeddedFonts[nam
                     },
                 )
                 // aegisub.dialog.display：Lua 脚本在后台线程阻塞等待这里的回应
+                val luaDialogRequest by viewModel.luaDialogRequest.collectAsStateWithLifecycle()
                 LuaScriptDialogHost(
-                    request = viewModel.luaDialogRequest.collectAsStateWithLifecycle().value,
+                    request = luaDialogRequest,
                     onRespond = { button ->
-                        viewModel.luaDialogRequest.value?.respond(button)
-                        viewModel.clearLuaDialogRequest()
+                        luaDialogRequest?.let { req -> viewModel.respondLuaDialog(req, button) }
                     },
                 )
             }

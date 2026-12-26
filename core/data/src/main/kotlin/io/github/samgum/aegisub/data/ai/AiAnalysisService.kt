@@ -81,7 +81,8 @@ class AiAnalysisService @Inject constructor() {
             return@withContext Result.failure(AiTaskException(ErrorKind.EMPTY_INPUT, "Subtitle line is empty"))
         }
 
-        val cacheKey = "${mode.name}|${settings.aiBaseUrl}|${settings.aiModel}|${settings.aiTargetLang}|$subtitleText"
+        val contextKey = contextLines.joinToString("\u001F")
+        val cacheKey = "${mode.name}|${settings.aiBaseUrl}|${settings.aiModel}|${settings.aiTargetLang}|$contextKey|$subtitleText"
         if (settings.aiCacheSession) {
             cache[cacheKey]?.let { return@withContext Result.success(it) }
         }
@@ -134,14 +135,18 @@ class AiAnalysisService @Inject constructor() {
                 setRequestProperty("Authorization", "Bearer $key")
             }
 
-            conn.outputStream.use { os ->
-                os.write(payload.toString().toByteArray(Charsets.UTF_8))
-            }
+            val (code, rawResp) = try {
+                conn.outputStream.use { os ->
+                    os.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
 
-            val code = conn.responseCode
-            val rawResp = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            conn.disconnect()
+                val statusCode = conn.responseCode
+                val body = (if (statusCode in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                statusCode to body
+            } finally {
+                conn.disconnect()
+            }
 
             if (code !in 200..299) {
                 error("HTTP $code: ${rawResp.take(400)}")

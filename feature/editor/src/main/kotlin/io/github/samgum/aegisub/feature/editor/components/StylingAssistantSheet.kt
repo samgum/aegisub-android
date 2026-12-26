@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -102,15 +102,28 @@ fun StylingAssistantSheet(
             Text(stringResource(R.string.styling_hint), style = MaterialTheme.typography.labelMedium)
 
             // 样式列表
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-            ) {
-                items(styles, key = { it.name }) { style ->
-                    StyleChoiceRow(
-                        style = style,
-                        selected = style.name == event.style,
-                        onClick = { onAssign(style.name) },
+            if (styles.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.style_list_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                ) {
+                    itemsIndexed(styles, key = { i, s -> "${s.name}#$i" }) { _, style ->
+                        StyleChoiceRow(
+                            style = style,
+                            selected = style.name == event.style,
+                            onClick = { onAssign(style.name) },
+                        )
+                    }
                 }
             }
         }

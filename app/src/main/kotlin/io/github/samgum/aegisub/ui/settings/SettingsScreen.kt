@@ -76,8 +76,8 @@ fun SettingsScreen(
     val hotkeyVM = rememberHotkeyEditor()
     val hotkeys by hotkeyVM.hotkeys.collectAsStateWithLifecycle()
     var capturingAction by remember { mutableStateOf<HotkeyAction?>(null) }
-    /** 刚刚因冲突被解除绑定的动作（空表示无冲突）。 */
-    var conflictNotice by remember { mutableStateOf<String?>(null) }
+    /** 刚刚因冲突被解除绑定的动作列表（空表示无冲突）。 */
+    var conflictActions by remember { mutableStateOf<List<HotkeyAction>>(emptyList()) }
 
     // 数值字段改为“提交式”：键入过程不再因外部值变化被重置/钳制（例如输入 5000 会被立刻改写成 2000），
     // 只在 IME Done / 失焦时解析，超出范围则标红提示
@@ -217,11 +217,13 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle(stringResource(R.string.settings_section_hotkeys))
-            conflictNotice?.let { names ->
+            if (conflictActions.isNotEmpty()) {
+                val names = conflictActions.map { it.label() }.joinToString(", ")
                 Text(
                     stringResource(R.string.settings_hotkey_conflict, names),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
                 HorizontalDivider()
             }
@@ -233,7 +235,13 @@ fun SettingsScreen(
                     modifier = Modifier.clickable { capturingAction = action },
                 )
             }
-            TextButton(onClick = { hotkeyVM.resetAll() }, modifier = Modifier.padding(start = 12.dp)) {
+            TextButton(
+                onClick = {
+                    hotkeyVM.resetAll()
+                    conflictActions = emptyList()
+                },
+                modifier = Modifier.padding(start = 12.dp),
+            ) {
                 Text(stringResource(R.string.settings_hotkey_reset_all))
             }
 
@@ -241,7 +249,7 @@ fun SettingsScreen(
             SectionTitle(stringResource(R.string.settings_section_about))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_about)) },
-                leadingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onOpenAbout),
             )
         }
@@ -263,16 +271,25 @@ fun SettingsScreen(
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown) {
                             val code = e.nativeKeyEvent.keyCode
-                            // 单独按修饰键、返回键、音量键不作为快捷键；它们是组合键的一部分，等真正的主键按下再记录
-                            val junk = android.view.KeyEvent.isModifierKey(code) || code == android.view.KeyEvent.KEYCODE_BACK ||
-                                code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ||
-                                code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE || code == android.view.KeyEvent.KEYCODE_MENU
+                            // 返回键关闭对话框，音量键放行给系统调节音量
+                            if (code == android.view.KeyEvent.KEYCODE_BACK) {
+                                capturingAction = null
+                                return@onPreviewKeyEvent false
+                            }
+                            if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+                                code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ||
+                                code == android.view.KeyEvent.KEYCODE_VOLUME_MUTE
+                            ) {
+                                return@onPreviewKeyEvent false
+                            }
+                            // 单独按修饰键或菜单键不作为快捷键；等真正的主键按下再记录
+                            val junk = android.view.KeyEvent.isModifierKey(code) || code == android.view.KeyEvent.KEYCODE_MENU
                             if (junk) return@onPreviewKeyEvent true
                             val conflicts = hotkeyVM.setBinding(
                                 action,
                                 KeyCombo(e.isCtrlPressed || e.nativeKeyEvent.metaState.and(android.view.KeyEvent.META_META_ON) != 0, e.isShiftPressed, e.isAltPressed, code.toLong()),
                             )
-                            if (conflicts.isNotEmpty()) conflictNotice = conflicts.joinToString(", ") { it.name }
+                            conflictActions = conflicts
                             capturingAction = null
                             true
                         } else false
